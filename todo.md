@@ -342,7 +342,16 @@ The answers below were given by approving the drafted issues with the defaults p
 - **Storage — Decided (Q43):** one INI file per profile in `/etc/pact/profiles/`, root-only (`0600`), read and written with `configparser`. The pilot used INI, the standard library reads and writes it, and an admin or a management tool can deploy a profile as a plain file. Changing or deleting a file backs it up first (1.10).
 - **Secrets — Decided (Q44):** a profile's secrets live only in its NetworkManager profile (Q38). pact's own files never hold them. A later `apply`, such as the daily run, reuses the stored ones. If someone deletes the NetworkManager profile, the secret must be entered again.
 - **Files — Decided (Q42):** files a profile refers to (CA certificate, client certificate, private key) are copied into a root-only directory under `/var/lib/pact/` when the profile is applied, and NetworkManager uses the copies, so nobody can swap or delete them behind pact's back.
-- **Proposed:** at most one profile per target and scope, because the backend keeps one NetworkManager profile per target and switches its settings between machine and user.
+- **NetworkManager profiles — Decided (Q45):** every pact profile gets its own NetworkManager profile, with its own settings and secrets: a target's machine profile and each of its user profiles. Switching between machine and user only changes which one is active, so no secret is ever overwritten. This changes #18's backend, which kept one NetworkManager profile per target: its profile ID and name now include the scope and, for a user profile, the user.
+- **Who a user profile is for — Decided (Q46):** one named local account, or any user, which covers everyone without a profile of their own (e.g. domain-login SSO later). A target has at most one machine profile, one profile per named user and one any-user profile.
+- **Proposed:** until the switching issue, user profiles are created with autoconnect off, so the machine profile stays in use.
+- **Proposed (#28's implementation):**
+  - File layout (Q50): a `[profile]` section with `wired = <interface>` or `wifi = <SSID>`, `scope`, `user` (user profiles; left out for any user) and `connector`, and a `[settings]` section with the connector's settings by field name. Booleans are written `yes`/`no`. `%` is plain text, and keys keep their case.
+  - A copy is named after its content's hash (`/var/lib/pact/files/<profile>/<field>-<hash>.<ext>`), so applying the same file again changes nothing, and a failed change can go back to the old copy. `save` writes the copies' paths into the profile, so the original files may go. The connector checks the copy, so what is checked is what NetworkManager uses.
+  - Copies no longer in use are backed up, then deleted (Q47).
+  - A connector's secret field gets back the stored secret with the same `EapSettings` name (`password`, `private_key_password`). A secret field with another name must be given at every `apply`.
+  - A profile file that someone other than root could change is refused (Q48), and so is a secret written into a profile file (Q49). Read errors never quote the file's content.
+  - If the backend fails on a profile it already had, the old profile file and copies are put back, as the backend puts its old settings back (Q39). A new profile is kept.
 
 ---
 
@@ -484,7 +493,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #25 `NoAuth` connector (needs #24)
   - [x] #26 `UserPassword` connector (PEAP and TTLS) (needs #24)
   - [x] #27 `Certificate` connector (EAP-TLS) and certificate checks (needs #24)
-  - [ ] #28 Profiles: store pact's profiles and apply them
+  - [x] #28 Profiles: store pact's profiles and apply them
   - [ ] #29 Check the NetworkManager backend on Pardus 25
 - [x] Link the local folder to the GitHub repo
 
@@ -521,8 +530,10 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
-
-*None open right now.*
+| Q47 | When a profile's copied file (a certificate or private key) is replaced or the profile deleted, is the old copy backed up? Backups are never deleted automatically, so old private keys pile up in `/var/backups/pact` (root-only). | (a) back up, as rule 3 of 1.10 says; (b) don't back up pact's own copies; (c) back up, but keep only the last few | (a), as implemented in #28 *(Proposed)* |
+| Q48 | A profile file that someone other than root could change (not owned by root, writable by group or others, a symlink, or in such a directory): | (a) refuse it; (b) use it with a warning | (a), as implemented in #28 *(Proposed)* |
+| Q49 | A secret (e.g. `password`) written by hand into a profile file: | (a) refuse the profile until it is removed; (b) ignore the secret with a warning; (c) use it | (a), as implemented in #28 *(Proposed)* |
+| Q50 | How a profile file names its target | (a) `wired = eno1` or `wifi = Corp`; (b) `target = wired:eno1`; (c) `type = wired` plus `interface = eno1` / `ssid = Corp` | (a), as implemented in #28 *(Proposed)* |
 
 ---
 
@@ -530,6 +541,9 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Solved #28: profiles are stored as root-only INI files in `/etc/pact/profiles/` without secrets, their files copied under `/var/lib/pact/files/`, and applied through the backend. The backend now keeps one NetworkManager profile per target and owner (Q45, Q46) and can read its stored secrets back. Q47–Q50 are implemented with their proposed defaults.
+- **2026-12-18**: Opened Q47–Q50 while solving #28, for choices its implementation had to make: backing up replaced copies of certificates and keys (Q47), profile files others could change (Q48), secrets written into profile files (Q49), and how a profile file names its target (Q50). Each is implemented with its proposed default. The other implementation choices are listed as Proposed in 2.6.
+- **2026-12-18**: Answered Q45 and Q46, raised while planning #28. Q45: every pact profile gets its own NetworkManager profile (the machine one and each user one), because with one NetworkManager profile per target, switching to a user profile would overwrite the machine's secret, which by Q44 is stored nowhere else. Q46: a user profile is for one named local account or for any user. Recorded in 2.6; #28 needs its text updated, including the backend change.
 - **2026-12-18**: Solved #27: `pact.certificates.check_client_certificate()` reads a client certificate and its key (separate PEM or DER files, one PEM file holding both, or a PKCS#12 file) and reports, at most once per part: unreadable files, a missing, unneeded or wrong password, a key that does not match, a certificate outside its validity dates, and one not made for client authentication. The `Certificate` connector reports them on its fields; with one file holding both, that file is the key too. `cryptography>=43` is pact's first runtime dependency (Pardus: `python3-cryptography` 43.0.0). The RADIUS server-check fields moved to `pact.connectors.server`, shared with `UserPassword`. Still to check on Pardus 25 (#29): whether NetworkManager takes a DER key, or a PEM file holding both, as the private key.
 - **2026-12-18**: Solved #26: `UserPassword` (`user-password`, "Username and password") for machine and user scope: `method` (`peap-mschapv2` by default, `ttls-pap`, `ttls-mschapv2`), `identity`, `password`, `anonymous_identity`, `ca_cert`, `server_name` and `check_server` (yes by default). While the server is checked, a missing CA certificate or server name is reported on its field. The connector base gained `with_defaults()` and `is_missing()`. Known gaps: choices show as their ids, since `Field` has no per-choice labels; a password with a line break or edge spaces passes `validate()` but the NetworkManager backend refuses it at apply time.
 - **2026-12-18**: Solved #25: `NoAuth` (`none`, "No authentication") for machine and user scope, with no settings; `build()` returns `None`, so the backend removes pact's profile. It is the first connector registered in the `pact.connectors` entry-point group in `pyproject.toml`; a development install must be reinstalled (`pip install -e .`) for `discover()` to see it.

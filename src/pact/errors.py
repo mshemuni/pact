@@ -1,9 +1,13 @@
 """pact's errors. Every failure is a ``PactError`` (todo.md 1.9)."""
 
-from typing import ClassVar
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, ClassVar
 
 from pact import utils
 from pact.i18n import N_, translate
+
+if TYPE_CHECKING:
+    from pact.connectors import Problem
 
 
 class PactError(Exception):
@@ -64,3 +68,29 @@ class BackupFailed(PactError):
 
     code = "backup-failed"
     template = N_("could not back up {path}, so it was not changed: {reason}")
+
+
+class ProfileNotFound(PactError):
+    """No profile has this name. Values: ``name``."""
+
+    code = "profile-not-found"
+    template = N_("there is no profile named {name}")
+
+
+class InvalidProfile(PactError):
+    """A profile can't be saved or applied as it is. Values: ``name``.
+
+    ``problems`` lists every problem found, one per setting (Q37), for each
+    client to show in its own language. ``str()`` adds them in English, for logs.
+    """
+
+    code = "invalid-profile"
+    template = N_("profile {name} can't be used as it is")
+
+    def __init__(self, problems: Iterable["Problem"] = (), **values: object) -> None:
+        self.problems: tuple[Problem, ...] = tuple(problems)
+        super().__init__(**values)
+
+    def __str__(self) -> str:
+        details = "; ".join(f"{p.field}: {p.message()}" for p in self.problems)
+        return f"{super().__str__()}: {details}" if details else super().__str__()

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-18 15:50+0300\n"
+"POT-Creation-Date: 2026-12-18 16:17+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -54,12 +54,12 @@ msgid "not a private key: use PEM or DER"
 msgstr "özel anahtar değil: PEM ya da DER kullanın"
 
 #: src/pact/certificates.py
-msgid "the PKCS#12 file holds no certificate"
-msgstr "PKCS#12 dosyasında sertifika yok"
-
-#: src/pact/certificates.py
 msgid "the PKCS#12 file holds no private key"
 msgstr "PKCS#12 dosyasında özel anahtar yok"
+
+#: src/pact/certificates.py
+msgid "the PKCS#12 file holds no certificate"
+msgstr "PKCS#12 dosyasında sertifika yok"
 
 #: src/pact/certificates.py
 #, python-brace-format
@@ -99,11 +99,11 @@ msgstr "zorunlu, çünkü sertifika dosyasında anahtar yok"
 msgid "doesn't match the certificate"
 msgstr "sertifikayla eşleşmiyor"
 
-#: src/pact/connectors/base.py
+#: src/pact/connectors/base.py src/pact/profiles.py
 msgid "unknown setting"
 msgstr "bilinmeyen ayar"
 
-#: src/pact/connectors/base.py
+#: src/pact/connectors/base.py src/pact/profiles.py
 msgid "required"
 msgstr "zorunlu"
 
@@ -119,7 +119,7 @@ msgstr "sayı olmalı"
 msgid "must be yes or no"
 msgstr "evet ya da hayır olmalı"
 
-#: src/pact/connectors/base.py
+#: src/pact/connectors/base.py src/pact/profiles.py
 #, python-brace-format
 msgid "must be one of: {choices}"
 msgstr "şunlardan biri olmalı: {choices}"
@@ -251,3 +251,84 @@ msgstr "{command} {status} çıkış koduyla başarısız oldu: {output}"
 #, python-brace-format
 msgid "could not back up {path}, so it was not changed: {reason}"
 msgstr "{path} yedeklenemediği için değiştirilmedi: {reason}"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "there is no profile named {name}"
+msgstr "{name} adında bir profil yok"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "profile {name} can't be used as it is"
+msgstr "{name} profili bu haliyle kullanılamaz"
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "must be 1 to {max} letters, digits, '.', '_' or '-', starting with a letter or digit"
+msgstr "harf ya da rakamla başlayan, 1 ile {max} arasında harf, rakam, '.', '_' veya '-' olmalı"
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "no connector named {connector} is installed"
+msgstr "{connector} adında bir bağlayıcı kurulu değil"
+
+#: src/pact/profiles.py
+msgid "not supported by this connector"
+msgstr "bu bağlayıcı tarafından desteklenmiyor"
+
+#: src/pact/profiles.py
+msgid "only a user profile has a user"
+msgstr "yalnızca bir kullanıcı profilinin kullanıcısı olur"
+
+#: src/pact/profiles.py
+msgid "not a valid user name"
+msgstr "geçerli bir kullanıcı adı değil"
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "this network already has a machine profile: {other}"
+msgstr "bu ağın zaten bir makine profili var: {other}"
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "this network already has a profile for any user: {other}"
+msgstr "bu ağın zaten her kullanıcı için bir profili var: {other}"
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "this network already has a profile for user {user}: {other}"
+msgstr "bu ağın zaten {user} kullanıcısı için bir profili var: {other}"
+
+#: src/pact/profiles.py
+msgid "must be a readable file"
+msgstr "okunabilir bir dosya olmalı"
+
+#: src/pact/profiles.py
+msgid "must be a regular file that only root can change"
+msgstr "yalnızca root'un değiştirebildiği normal bir dosya olmalı"
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "can't be read: {reason}"
+msgstr "okunamıyor: {reason}"
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "unknown section [{section}]"
+msgstr "bilinmeyen bölüm [{section}]"
+
+#: src/pact/profiles.py
+msgid "the [profile] section is missing"
+msgstr "[profile] bölümü eksik"
+
+#: src/pact/profiles.py
+msgid "give exactly one of wired or wifi"
+msgstr "wired ya da wifi'den yalnızca birini verin"
+
+#: src/pact/profiles.py
+msgid "not a valid interface or network name"
+msgstr "geçerli bir arayüz ya da ağ adı değil"
+
+#: src/pact/profiles.py
+msgid "a secret can't be kept in a profile file"
+msgstr "gizli bir bilgi profil dosyasında tutulamaz"
