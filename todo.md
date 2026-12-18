@@ -8,7 +8,7 @@
 - Target: Pardus 25 (Debian 13)
 - Distribution: `.deb` packages only (no PyPI). Working name `pact`.
 
-Items marked **Decided** were agreed on. Items marked **Proposed** are suggestions waiting for an answer; each one has a matching entry under [Open questions](#open-questions).
+Items marked **Decided** were decided by the user. Where a decision is Claude's reading of an answer rather than the user's own words, it says *(Claude's reading of the answer)*. Items marked **Proposed** are Claude's suggestions and are **not decided**: the main choices among them are listed under [Open questions](#open-questions), and any Proposed item still needs the user's yes before it is built.
 
 ---
 
@@ -25,7 +25,7 @@ pact has three user interfaces:
 
 **GUI look — Decided (Q21):** the GUI looks like Pardus's native GTK apps. The reference is Pardus's "Bilgisayarım" app (`pardus-mycomputer`, GTK 3): a header bar with icon buttons, a sidebar list, and a main area divided into sections.
 
-That means **plain GTK 4 without libadwaita**. A libadwaita app always draws its own Adwaita style and ignores the system GTK theme, so it wouldn't pick up the Pardus theme the way the reference app does. For the record: most Pardus Python apps are still GTK 3 (27 of the 32 repositories found on 2026-12-18), and 4 of the 5 GTK 4 ones (e.g. Parental Control) use libadwaita. If the GUI should follow those instead, switching to libadwaita is easy: `gir1.2-adw-1` 1.7.6 is in Debian 13.
+That means **plain GTK 4 without libadwaita** *(Claude's reading of the answer)*. A libadwaita app always draws its own Adwaita style and ignores the system GTK theme, so it wouldn't pick up the Pardus theme the way the reference app does. For the record: most Pardus Python apps are still GTK 3 (27 of the 32 repositories found on 2026-12-18), and 4 of the 5 GTK 4 ones (e.g. Parental Control) use libadwaita. If the GUI should follow those instead, switching to libadwaita is easy: `gir1.2-adw-1` 1.7.6 is in Debian 13.
 
 **Proposed:** the layout follows the reference. The sidebar lists the network interfaces and profiles, and the main area shows each interface's status in sections.
 
@@ -33,7 +33,7 @@ That means **plain GTK 4 without libadwaita**. A libadwaita app always draws its
 
 | # | Mode | Machine auth | User auth | EAP method (Proposed) |
 |---|------|:---:|:---:|---|
-| 1 | No authentication (no cert, no login) | — | — | none: 802.1X turned off on the interface (Wi-Fi: see Q17) |
+| 1 | No authentication (no cert, no login) | — | — | none: pact removes its own 802.1X settings from the interface (wired or Wi-Fi) |
 | 2 | Login (username + password) | yes | yes | PEAP-MSCHAPv2 or EAP-TTLS/PAP |
 | 3 | Certificate | yes | yes | EAP-TLS |
 | 4 | LDAP (directory: RADIUS, Active Directory, …) | yes | yes | PEAP-MSCHAPv2 or EAP-TTLS/PAP (see 1.5) |
@@ -45,8 +45,76 @@ That means **plain GTK 4 without libadwaita**. A libadwaita app always draws its
 ### 1.3 Extensibility — Decided
 Authentication methods are **connectors**. There is an abstract base connector, and pact ships concrete ones (`UserPassword`, `DirectoryService`, `SingleSignOn`, …). Other developers can write new connectors without changing pact itself.
 
-### 1.4 Existing code — Decided
-The user has existing code that is known to work. It will be shared, and the base classes will be designed around it.
+### 1.4 Existing code
+**Decided:** pact's base classes are designed around the existing code, which is known to work.
+
+The existing code is a pilot package, `pardus-8021x` 0.3.0 ("Pardus NAC"), running at one organization on Pardus 25. Its files are kept locally in `data/`, which git ignores because they contain that organization's internal settings.
+
+What it does:
+- **Scope:** machine authentication only, using **EAP-TLS**, on wired and Wi-Fi. It needs a domain-joined machine with a machine keytab (`/etc/krb5.keytab`).
+- **Enrollment:** gets a machine certificate from **AD CS over RPC** (MS-ICPR), authenticating with the machine's Kerberos keytab (`kinit -k`). The RPC client is `certipy-ad` 5.1.0, installed with pinned dependencies into a venv under `/opt` from bundled wheels (offline install).
+- **AD check:** reads the computer object over LDAP (GSSAPI) to confirm its `dNSHostName`. If allowed, it *writes* to AD to replace a short `dNSHostName` with the FQDN, then waits for replication (Q26).
+- **Validation before use:** the chain to the issuing CA, the key matching the certificate, the Client Authentication EKU, the validity dates, and a DNS SAN equal to the machine's FQDN. A certificate issued with only the short name is kept aside for revocation review and not used, and the request is retried once.
+- **Certificate store:** each enrollment gets its own root-only directory, and a `current` symlink is switched atomically to the validated one. A `pending` marker records a request in flight. If a result is unclear, automatic retries stop until someone checks the CA, so no duplicate certificates are issued.
+- **NetworkManager:** creates or updates system profiles through `nmcli` with:
+  - a deterministic UUID, derived from `machine-id` and the interface;
+  - identity `host/<fqdn>`;
+  - the CA bundle, and `domain-match` on the RADIUS server name;
+  - an authentication timeout.
+
+  Wi-Fi uses WPA-EAP (RSN) and can pin the trusted root CAs by SHA-1 fingerprint.
+- **Commands:**
+  - `check`: read-only;
+  - `apply`;
+  - `status`;
+  - `import-pfx`: adopts an existing PFX;
+  - `wifi-pilot`: a one-off with organization values hard-coded.
+- **Renewal:** a systemd timer runs `apply` daily, with a random delay. A new certificate is requested `renew_days` before the current one expires.
+- **Configuration:** one INI file holding:
+  - domain, realm and DC;
+  - CA host, CA name and certificate template;
+  - CA files and the RADIUS server name;
+  - interface, plus overrides for the machine account and FQDN;
+  - renewal window, key size, autoconnect and the Wi-Fi settings.
+- **Messages** are in Turkish (Q27).
+
+**Proposed: what pact takes from it:**
+- It is the reference implementation of a machine `EnrolledCertificateSSO` with an **AD CS (RPC)** enrollment source (1.6), on both wired and Wi-Fi.
+- **Decided (Q23):** pact replaces `certipy-ad` with its **own AD CS RPC client**, built on `python3-impacket` (RPC transport, endpoint mapper, Kerberos from `kinit -k`) and `python3-cryptography` (key and CSR). certipy defines the MS-ICPR request calls itself on top of impacket, in a few hundred lines, and its code is MIT-licensed, so pact can follow it, keeping certipy's copyright notice on adapted parts. certipy targets impacket 0.13, while the Pardus repository has 0.12, so the parts pact uses must be checked against 0.12. This drops the venv, the bundled wheels and the penetration-testing dependencies.
+- Its certificate store (generation directories, atomic `current` switch, `pending` marker, no automatic retry after an unclear result) becomes pact's store for every certificate-based connector.
+- Its validation list becomes pact's check before any certificate is activated.
+- Its `check` / `apply` / `status` / `import-pfx` split becomes the shape of the CLI: a read-only check, and an `apply` that can safely run again.
+- Deterministic NetworkManager profile UUIDs keep repeated `apply` runs from creating duplicates.
+- Its INI fields become the settings that the AD CS source and the Certificate connector declare (2.3).
+- Nothing organization-specific lives in code. Names, fingerprints and paths come only from configuration; the pilot hard-codes some of them for `wifi-pilot`.
+- It confirms the point in 1.5: on an SSSD join, machine auth works without the machine password by using an enrolled certificate.
+
+**Pilot machines — Decided (Q28):** fresh installs only. pact doesn't import the pilot's settings, certificate store or NetworkManager profiles.
+
+**Proposed (not decided):**
+- pact's package declares `Conflicts: pardus-8021x`, so the two can't be installed together. The pilot's renewal timer and pact would otherwise both manage certificates and profiles.
+- `check` warns if the pilot's NetworkManager profiles are still present, because two 802.1X profiles on one interface compete. It suggests removing them, asking yes/no as in Q31.
+
+**Short `dNSHostName` — Decided (Q26):** pact keeps the repair, since it works. *How* it is done is decided (Q30, below). *When* it runs is decided (Q31, below).
+- Why it's needed: the AD CS machine template builds the certificate's DNS name from the computer object's `dNSHostName`. A short value produces a short-name certificate, which can't be used (1.4).
+- Why the machine may do it itself: AD lets every computer account change its own `dNSHostName` ("Validated write to DNS host name"), as long as the domain part matches the AD domain or an allowed DNS suffix. That's why the pilot can fix it with the machine keytab and no admin rights.
+- Without access to the CA there is no other way. The certificate name comes from AD, so the value in AD has to be fixed. Changing the template needs CA admin rights, and letting the request supply its own name is a known AD CS weakness (ESC1).
+
+**How — Decided (Q30): way 2, adcli.** It makes the same change as the pilot's hand-built `ldapmodify` (way 1), but with the tools instead of by hand: `kinit -k` with the machine account, then `adcli update --login-ccache=<that cache> --host-fqdn=<fqdn>`. It must be tested on a pilot machine before it replaces the pilot's code.
+- adcli is already installed by the join and is in the Pardus repositories.
+- With a ticket cache it may change `dNSHostName`, and it keeps the `host/` service principal names consistent with it.
+- It only changes the machine password if that password is older than its lifetime (30 days by default).
+
+**Prevention — Decided (Q32):** pact can't prevent a short `dNSHostName`. pact runs after Ahenk, and Ahenk is what joins the machine to the domain. The fix (Q30) handles it. **Decided (Q33):** no change is proposed to the Ahenk project.
+
+**When — Decided (Q31):** never automatically. When pact finds a short `dNSHostName`, it reports it and **asks yes/no** before fixing it.
+
+**Proposed (not decided):**
+- Where a person can answer (the CLI in a terminal, the TUI, the GUI), pact asks, defaulting to *no*.
+- Where nobody can answer (the daemon's renewal timer, a CLI without a terminal), pact never fixes it. It logs the problem and suggests `pact fix dns-hostname` (the Q25 pattern).
+- `pact fix dns-hostname` asks yes/no too.
+- The pilot's `repair_short_dns` setting is dropped, since it only existed to allow the automatic fix.
+- Keep the pilot's wait-and-re-read for AD replication after the change.
 
 ### 1.5 LDAP mode
 **Decided:** "LDAP" means authenticating against the organization's directory infrastructure: a RADIUS server backed by Active Directory, LDAP and similar.
@@ -60,7 +128,7 @@ The user has existing code that is known to work. It will be shared, and the bas
 - Like Login, it is password-based, so the `DirectoryService` connector can extend `UserPassword` and add the directory specifics: identity format, domain, machine account.
 - The RADIUS server's certificate must be validated (CA certificate + server name). Without that, a fake access point can capture the password hashes. Turning validation off must be an explicit, visible choice.
 
-**Machine credentials — Decided (Q12):** both sources are supported, chosen per profile:
+**Machine credentials — Decided (Q12):** both sources are supported, chosen per profile *(Claude's reading of the answer)*:
 - (a) the Active Directory computer account of a domain-joined device;
 - (b) a machine username and password configured in pact.
 
@@ -80,7 +148,21 @@ The user has existing code that is known to work. It will be shared, and the bas
   - `ad_update_samba_machine_account_password = true` in `sssd.conf` keeps it updated when SSSD changes the password.
 
   pact checks both. If either is missing, it logs it and raises an error that says what to change (1.9).
-- Pardus Domain Joiner, Pardus's own join tool, supports both SSSD and winbind joins. Its source doesn't mention `--add-samba-data` or `ad_update_samba_machine_account_password`, so its SSSD joins most likely lack Samba's copy of the password. What pact does about that: Q25.
+- Pardus Domain Joiner, Pardus's own join tool, supports both SSSD and winbind joins. Its source doesn't mention `--add-samba-data` or `ad_update_samba_machine_account_password`, so its SSSD joins most likely lack Samba's copy of the password.
+- The machines pact targets are joined with **Ahenk** (the Lider Ahenk agent), not Pardus Domain Joiner. Ahenk joins with `realm join` (SSSD + adcli) and writes `sssd.conf` from its own template, which doesn't set `ad_update_samba_machine_account_password`. Re-registering through Ahenk rewrites `sssd.conf`, so a fix made there can be undone later.
+
+**Missing Samba password copy — Decided (Q25):** not a blocker:
+- Certificate-based machine auth needs only the keytab; the existing code works this way (1.4).
+- When the computer-account *password* option meets a join without Samba's copy, pact **reports it** (log + error, 1.9) and **suggests a fix subcommand**, every time it finds the problem.
+- The subcommand fixes it: it sets `ad_update_samba_machine_account_password = true` in the domain's section of `sssd.conf` and runs `adcli update --add-samba-data`. It backs up `sssd.conf`, `secrets.tdb` and the keytab first (1.10).
+
+**Proposed:** this becomes the general pattern for known, fixable problems:
+1. `check` (and every `apply`) detects the problem.
+2. The error names the exact command that fixes it.
+3. A root-only `pact fix <problem>` subcommand does the fix and verifies it.
+4. Where a person is present, pact may offer to run the fix right away, asking yes/no first, as decided for the `dNSHostName` fix (Q31).
+
+Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits the same pattern.
 - No RC4-key fallback, since many domains are turning RC4 off. On a plain SSSD join, machine auth should use an enrolled machine certificate instead (1.6): cepces gets it with the machine's Kerberos keytab, so no password is needed.
 
 ### 1.6 Single sign-on mode
@@ -97,8 +179,8 @@ The user has existing code that is known to work. It will be shared, and the bas
 - *Domain login*, further proposals:
   - Each profile has a setting `password` / `certificate` / `auto`, defaulting to `auto`. `auto` uses the certificate way when the profile has an AD CS enrollment source and enrollment succeeds, and falls back to the password way otherwise.
   - The PAM hook (e.g. `pam_exec` with `expose_authtok`) hands the password only to the daemon, over its local API. The daemon accepts it only from root, and never logs it or writes it to disk.
-  - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking; see the `certmonger-session` note in 1.8.
-- *Enrolled certificate*: works for machine and user, then EAP-TLS, as in Certificate mode. Certificates must be renewed before they expire.
+  - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking. pact's own RPC client (Q23) can use the user's ticket just as it uses the machine's; `certmonger-session` (1.8) is the other option.
+- *Enrolled certificate*: works for machine and user, then EAP-TLS, as in Certificate mode. Certificates must be renewed before they expire. AD CS can be reached two ways: over RPC (MS-ICPR), which every AD CS offers and which the existing code uses (1.4), or through the optional CEP/CES web services, which is all `cepces` speaks.
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
   - `DomainLoginSSO` extends `DirectoryService`
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
@@ -106,25 +188,38 @@ The user has existing code that is known to work. It will be shared, and the bas
 ### 1.7 Network types
 **Decided:** both **wired** and **wireless**.
 
+**Scope — Decided (Q17):** pact is **not a network manager**; it only handles **802.1X**. Open and WPA-Personal Wi-Fi, and every other network setting, stay with NetworkManager. "No authentication" means pact removes its own 802.1X settings and leaves the connection to NetworkManager.
+
 **Proposed:**
 - *Wired*: 802.1X settings on an Ethernet connection (plain `wpa_supplicant` uses its wired driver). A profile binds to an interface. When authentication fails or times out, a switch may block the port or move it to a guest VLAN / MAC-based bypass (MAB). pact doesn't fall back to an unauthenticated link; see 1.9.
 - *Wireless*: WPA2-Enterprise and WPA3-Enterprise. A profile binds to an SSID. The supplicant handles roaming between access points.
 - A device can use both at once (e.g. a docked laptop). Each interface gets its own profile, and machine/user switching applies to all of them.
+- Profiles that pact creates use automatic IP settings (DHCP/SLAAC), as the pilot does. Anything else (static IP, routes, bonding) is configured in NetworkManager, not in pact.
 
 ### 1.8 Reuse existing tools
 **Decided (Q15):** don't reinvent the wheel. If a service or package already does a job, pact uses it instead of building its own.
 
-What exists in Debian 13 (checked 2026-12-18):
+**Decided (Q23): where dependencies come from,** in this order:
+1. **The Pardus repositories only.** For Pardus 25 that means `yirmibes` (Pardus's own packages) and `yirmibes-deb` (Debian 13 packages, at the same versions).
+2. **Our own code,** when nothing in the Pardus repositories does the job.
+3. **Bundled wheel files,** only when there is no other choice.
+
+What exists (checked 2026-12-18). Every package below is in Pardus 25's `yirmibes-deb` at the version shown:
 
 | Job | Tool | Debian 13 package |
 |---|---|---|
 | Run the 802.1X / EAP exchange | wpa_supplicant | `wpasupplicant` 2.10 |
-| Manage network connections | NetworkManager, used through libnm (Proposed, instead of parsing `nmcli` output) | `network-manager` 1.52, `gir1.2-nm-1.0` |
+| Manage network connections | NetworkManager, through `nmcli` (Decided, 1.10) | `network-manager` 1.52 |
+| Talk to the daemon over D-Bus | Gio/GDBus through PyGObject (Decided, Q34) | `python3-gi` 3.50, `gir1.2-glib-2.0` 2.84 |
 | Join AD; machine account | realmd, adcli, SSSD, Samba winbind | `realmd` 0.17.1, `adcli` 0.9.2, `sssd` 2.10.1, `winbind` 4.22 |
 | Track and renew certificates; SCEP enrollment | certmonger, with its `scep-submit` helper | `certmonger` 0.79.20 |
 | EST enrollment | libest's `estclient` | `libest-utils` 3.2.0 |
 | Join Pardus to AD | Pardus Domain Joiner (`pardus-lib-domain-joiner`, GPL-3.0), with a GUI and a CLI | Pardus 25 repository. Joins with SSSD (realmd/adcli) or winbind. |
-| AD CS enrollment | cepces, a certmonger helper | **Not packaged** in any Debian release and not on PyPI. Upstream (github.com/openSUSE/cepces) is active. Q23. |
+| Join Pardus to AD (used by the target machines) | Ahenk, the Lider Ahenk agent (LGPL-3.0) | Not in the Pardus 25 repositories (`yirmibes`, `yirmibes-deb`). Joins with `realm join` (SSSD + adcli). |
+| AD CS enrollment over RPC | pact's own client (Q23), on `python3-impacket` 0.12 and `python3-cryptography` 43 | `python3-impacket` 0.12.0. The existing code's `certipy-ad` is **not used**: it isn't in the Pardus repositories and needs impacket 0.13 and cryptography 42. |
+| AD CS enrollment over CEP/CES web services | cepces, a certmonger helper | Not in the Pardus repositories. **Not needed:** every AD CS answers over RPC, which pact's own client covers. |
+| Kerberos and LDAP from the machine account | `kinit`, `ldapsearch` with GSSAPI | `krb5-user` 1.21.3, `ldap-utils` 2.6.10, `libsasl2-modules-gssapi-mit`; `python3-gssapi` 1.9.0 |
+| Certificate checks | python cryptography, `openssl` | `python3-cryptography` 43.0.0, `openssl` |
 | CLI | Click | `python3-click` 8.1.8 (PyPI: 8.5.1) |
 | TUI | Textual | `python3-textual` 2.1.2 (PyPI: 8.2.8). pact uses this one (Q24). |
 | GUI | GTK 4 through PyGObject | `python3-gi` 3.50, `gir1.2-gtk-4.0` 4.18 |
@@ -142,11 +237,35 @@ Notes:
 - Logs go to the systemd journal. The daemon's output under systemd lands there automatically, so nothing new is needed (1.8). An entry names the interface, profile, connector, EAP method and the reason NetworkManager or wpa_supplicant gives. It never contains a password, key or other secret.
 - Errors are exception classes under one base class, `PactError`, for example `AuthenticationFailed` and `AuthenticationTimeout`. The daemon passes them on to the clients: the CLI prints the message and exits with a non-zero status; the TUI and GUI show it.
 
+### 1.10 Changing the system
+**Decided:**
+1. pact avoids changing system files by hand as much as possible; it uses the system's own tools.
+2. Network changes go through **`nmcli`**.
+3. Whenever a system file is going to be modified, pact first makes a **backup copy**.
+
+**Proposed (not decided):**
+- Rule 3 applies whether pact edits a file itself or runs a tool that changes it. pact backs up the files it knows the tool will touch, for example:
+  - `pam-auth-update` changes `/etc/pam.d/common-*`;
+  - `adcli update` can change `/etc/krb5.keytab`, and with `--add-samba-data` also Samba's `secrets.tdb`;
+  - `nmcli` writes profiles under `/etc/NetworkManager/system-connections/`.
+- Backups go to `/var/backups/pact/<date-time>/<original path>`, keeping owner and permissions. The directory is root-only, because some backed-up files hold secrets (keytab, `secrets.tdb`). Each change is logged with its backup path, and backups are never deleted automatically.
+- When activating a changed profile, pact uses NetworkManager's checkpoints (`nmcli device checkpoint`), so a failed change rolls back by itself, as the pilot's install guide does for testing.
+- Where no tool exists, pact edits the file with a format-aware writer (never `sed`), after the backup, and checks the result with the owner's checker where one exists. Example: no tool sets `ad_update_samba_machine_account_password` (Q25), so pact writes it into `sssd.conf`, runs `sssctl config-check` (`sssd-tools`, in the Pardus repositories), then restarts SSSD.
+- `nmcli` output is read in its terse, script-friendly form (`-t` / `-g`), as the pilot does.
+- Files installed by pact's own package (systemd units, D-Bus and polkit policies, the `pam-auth-update` profile) are managed by dpkg, not edited at run time.
+
 ---
 
-## 2. Architecture — Proposed
+## 2. Architecture
 
-All of section 2 is a proposal until open question Q6 is answered.
+**Decided (Q6):** the architecture in this section:
+- pact doesn't reimplement 802.1X (2.1);
+- auth connectors and supplicant backends are separate plugin points (2.2);
+- connectors describe their own settings (2.3);
+- a root daemon serves thin CLI, TUI and GUI clients (2.4);
+- clients talk to the daemon over **D-Bus** (Q7).
+
+Still **not decided**: the interface sketches in 2.2 and the package layout in 2.5 (Proposed, to be settled when the issues are written), and the D-Bus details in 2.4.
 
 ### 2.1 Don't reimplement 802.1X
 Linux already has a supplicant (`wpa_supplicant`) that runs the EAP exchange, usually managed by NetworkManager. Pardus uses NetworkManager. pact **configures and controls** the supplicant; it does not speak EAP itself.
@@ -156,18 +275,20 @@ Linux already has a supplicant (`wpa_supplicant`) that runs the EAP exchange, us
 | Abstraction | Job | Examples |
 |---|---|---|
 | **Auth connector** | Provides credentials and turns them into EAP settings | `NoAuth`, `UserPassword`, `Certificate`, `DirectoryService`, `SingleSignOn` |
-| **Supplicant backend** | Applies EAP settings to a network interface and reports status | `NetworkManager` (D-Bus or `nmcli`), plain `wpa_supplicant`, `systemd-networkd` |
+| **Supplicant backend** | Applies EAP settings to a network interface and reports status | `NetworkManager` (through `nmcli`, 1.10), plain `wpa_supplicant`, `systemd-networkd` |
 
 They stay separate, so a new connector never has to contain NetworkManager code.
 
-Connector interface (sketch):
+**Proposed:** NetworkManager is the first and, for now, only backend, since Pardus uses it. The others in the table are examples of what the backend plug-in point allows.
+
+Connector interface (sketch, Proposed):
 - name
 - which scopes it supports (machine, user, or both)
 - configuration fields: name, type, required, secret
 - `validate(config)`
 - `build_eap_settings(config)`, returning settings a backend can apply
 
-Backend interface (sketch):
+Backend interface (sketch, Proposed):
 - `apply(profile, interface)`
 - `remove(interface)`
 - `status(interface)`
@@ -181,9 +302,20 @@ Each connector declares its configuration fields. The CLI, TUI and GUI build the
 
 So:
 - a **privileged daemon** (root) holds all logic, secrets and the backends;
-- the **CLI, TUI and GUI are thin clients** that talk to the daemon over D-Bus or a Unix socket, all through the same API.
+- the **CLI, TUI and GUI are thin clients** that talk to the daemon through the same API, over **D-Bus** (Decided, Q7).
 
-### 2.5 Package layout (sketch)
+**D-Bus — Proposed (not decided):**
+- The daemon is on the **system bus** as `tr.org.pardus.pact`, following Pardus's `tr.org.pardus.<app>` naming. The name changes with the final package name (Q19).
+- It runs as a systemd service of `Type=dbus`, with a D-Bus activation file, so a client call starts it if it isn't running. Its D-Bus policy file ships in the `pact` package.
+- **Authorization through polkit** (`polkitd` 126, in the Pardus repositories):
+  - any local user may read status;
+  - changing settings, enrolling and `pact fix` need admin authentication (`auth_admin_keep`);
+  - the PAM hook's password handoff is accepted only from a root caller, checked through the bus.
+  - The policy file follows Pardus's naming: `tr.org.pardus.pact.policy`.
+- Errors travel as D-Bus error names such as `tr.org.pardus.pact.Error.AuthenticationFailed`, carrying their values, so clients translate them (3.5).
+- **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pact needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
+
+### 2.5 Package layout (sketch) — Proposed
 ```
 pact/
   utils.py
@@ -196,7 +328,7 @@ pact/
   tui/
   gui/
 ```
-Third-party connectors are discovered through Python entry points, so they can be installed as separate packages.
+Third-party connectors are discovered through Python entry points, so they can ship as separate `.deb` packages.
 
 ---
 
@@ -235,14 +367,14 @@ class Checker(_Checker):
     def is_eap_method(value) -> bool: ...
 ```
 
-### 3.2 Rules that follow from 3.1 — Decided
+### 3.2 Rules that follow from 3.1 — Proposed
 - A parent's `utils.py` **never imports from its subpackages**. Each child imports its parent's `utils`, so the reverse would be a circular import.
 - Static methods have no `cls`. When one method calls another by class name (`Fixer.string(...)`), it gets the parent's version even when called from a subclass. This is an accepted limitation, to be documented.
 
 ### 3.3 Fixer / Checker behavior
 **Decided:**
-- `Fixer` raises `ValueError` when a value can't be fixed. It never silently returns an unfixed value.
-- `Checker` never raises. Wrong input returns `False`.
+- `Fixer` raises `ValueError` when a value can't be fixed. It never silently returns an unfixed value. *(Claude's reading of the answer)*
+- `Checker` never raises. Wrong input returns `False`. *(Claude's reading of the answer)*
 - `Fixer.number`:
   - `bool` → `0` / `1`
   - `int` / `float` → unchanged
@@ -256,9 +388,10 @@ class Checker(_Checker):
 - Target: Pardus 25 (Debian 13).
 - `requires-python = ">=3.12"`. Development uses Python 3.12.
 - **Distribution: `.deb` packages only, no PyPI (Q20).** This replaces the PyPI plan from Q9.
-- **Working name (Q19):** `pact`, for the package, the import package and the command, for now. The final name is chosen later. Renaming the import package changes every import: that's mechanical, but the work grows with the code.
+- **Working name (Q19):** `pact` *(Claude's reading of the answer)*, for the package, the import package and the command, for now. The final name is chosen later. Renaming the import package changes every import: that's mechanical, but the work grows with the code.
 - The TUI uses Debian 13's own Textual (`python3-textual` 2.1.2) and is written against its API (Q24).
-- `src/` layout: `src/pact/…` (Q9). It still helps without PyPI: tests run against the installed package, so a file missing from the package is caught before it ships.
+- Every runtime dependency comes from the Pardus repositories, at the version they ship (Q23, Q24). Bundled wheels are a last resort (1.8).
+- `src/` layout: `src/pact/…` (Q9; Claude's reading of "we want PyPI"). It still helps without PyPI: tests run against the installed package, so a file missing from the package is caught before it ships.
 
 **Constraints found (2026-12-18):**
 - The name `pact` is free in Debian 13 and in the Pardus 25 repository: no package, no `/usr/bin/pact`, no Python module of that name.
@@ -272,9 +405,21 @@ class Checker(_Checker):
   - `pact`: the daemon, the CLI, the connectors and the system files: systemd service, D-Bus policy, and the PAM hook as a `pam-auth-update` profile (Debian's standard way to add to the PAM stack);
   - `pact-tui`: adds the TUI; depends on `python3-textual`;
   - `pact-gui`: adds the GUI; depends on `python3-gi` and `gir1.2-gtk-4.0`.
-- Every runtime dependency is a Debian 13 package, used at the version Debian 13 ships (as with Textual, Q24).
 - CI (GitHub Actions) runs the tests inside a Debian 13 container with those system packages, builds the `.deb` files and attaches them to a GitHub release. Getting them into the Pardus repository is a separate step.
 - In a development venv, a constraints file pins Debian 13's versions. PyGObject compiles under pip and needs system development packages (GObject introspection and cairo headers), so the GUI may be easier to develop in a Debian 13 / Pardus 25 VM or container.
+
+### 3.5 Languages
+**Decided (Q27):** pact speaks **English and Turkish**, and the language can be set. It picks the language in this order:
+1. **Settings:** the language set in pact's settings.
+2. **Locale:** the system locale, if it is English or Turkish.
+3. **English**, otherwise.
+
+**Proposed:**
+- English source strings with a Turkish translation, through gettext: Python's standard `gettext` module, `.po` files in `po/`, and compiled `.mo` files installed under `/usr/share/locale/`. Pardus apps and GTK use the same mechanism, and it needs no extra dependency (`gettext` is only needed at build time and is in the Pardus repositories).
+- The setting is `language = auto | en | tr`, defaulting to `auto`, which means steps 2–3. There is a system-wide default in pact's configuration, which a user's own setting overrides for the CLI, TUI and GUI. The CLI also takes `--language` for a single command.
+- The locale is read the standard way: the first supported language found in `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG`, using only the language part (`tr_TR.UTF-8` → `tr`).
+- The daemon runs as root with the system locale, while each user may use another language. So the daemon sends errors to clients as a code plus values, and each client shows them in its own language.
+- **Decided (Q29): logs are always in English,** whatever the settings or locale. Admins read, search and share the journal, and one language keeps that simple.
 
 ---
 
@@ -289,7 +434,7 @@ When the user says **"ship"** or **"ship it"** (plain words, not the `/ship` com
 2. Create a new branch.
 3. Commit and push to that branch.
 4. Open a pull request.
-5. Merge the pull request. Merge method: squash, by default (Q8).
+5. Merge the pull request. Merge method: **squash** (Decided, Q8), so each pull request becomes one commit on `main`.
 6. Delete the branch.
 
 If the tests fail, stop and report instead of merging.
@@ -304,8 +449,8 @@ If the tests fail, stop and report instead of merging.
 ## 5. Todo
 
 ### Now
-- [ ] Share the existing working code (user)
-- [ ] Answer the open questions
+- [x] Share the existing working code (in git-ignored `data/`; summary in 1.4)
+- [x] Answer the open questions
 - [ ] Create the first GitHub issues (drafted, not created yet):
   - [ ] Ignore `.idea/` in `.gitignore` (the line is commented out at the moment)
   - [ ] Project scaffolding: `pyproject.toml`, `src/pact/`, pytest, a smoke test
@@ -317,7 +462,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Abstract auth connector base class
 - [ ] Abstract supplicant backend base class + NetworkManager backend
 - [ ] Machine / user profiles and identity switching on login and logout
-- [ ] Daemon and its API
+- [ ] Daemon and its D-Bus API: bus name, polkit actions, error names
 - [ ] Connectors: `NoAuth`, `UserPassword`, `Certificate`, `DirectoryService`, `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
 - [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
@@ -326,9 +471,13 @@ If the tests fail, stop and report instead of merging.
 - [ ] System files in the `.deb`: systemd service, D-Bus policy, PAM hook through `pam-auth-update`
 - [ ] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases
 - [x] Check which runtime dependencies are packaged in Debian 13 (results in 1.8)
-- [ ] Get cepces onto Pardus 25 for AD CS enrollment (Q23)
-- [ ] Test user certificate enrollment through `certmonger-session` with the user's Kerberos ticket
+- [ ] Test user certificate enrollment with the user's Kerberos ticket (pact's RPC client, or `certmonger-session`)
+- [ ] Certificate store from the existing code: generation directories, atomic `current` switch, `pending` marker, validation before activation
+- [ ] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code)
+- [ ] `pact fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25), short `dNSHostName` (Q26)
+- [ ] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix, on a pilot machine
 - [ ] Logging to the journal and the `PactError` exception classes
+- [ ] Translations: gettext setup, Turkish `.po` file, language resolution (setting → locale → English), errors as code + values
 - [ ] CLI
 - [ ] TUI
 - [ ] GUI
@@ -342,12 +491,8 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
-| Q6 | Confirm the **architecture** in section 2: separate connectors and backends; root daemon + thin clients. | yes / change | as in section 2 |
-| Q7 | **Daemon ↔ client communication** | D-Bus / Unix socket | D-Bus |
-| Q8 | **Merge method** when shipping | squash / merge commit / rebase | squash |
-| Q17 | **"No authentication" on Wi-Fi**: does pact manage non-802.1X Wi-Fi? | (a) no: pact removes its 802.1X settings and leaves open/WPA-Personal networks to NetworkManager; (b) yes: pact also manages open and WPA-Personal networks | (a) |
-| Q23 | **cepces** (AD CS enrollment) isn't packaged for Debian or on PyPI. How does it get onto Pardus 25? | (a) package it as its own `.deb` (and offer it to Debian/Pardus); (b) bundle it inside pact's `.deb`; (c) install it from upstream during setup | (a) |
-| Q25 | **SSSD joins without Samba's password copy** (likely the case for Pardus Domain Joiner): the computer-account option can't work on them as they are. What does pact do? | (a) only report it: log + error (Q16); (b) offer a command that fixes it: set `ad_update_samba_machine_account_password = true` and run `adcli update --add-samba-data`; (c) fix it automatically; (d) also propose the change to Pardus Domain Joiner (GPL-3.0) | (b) + (d) |
+
+*None open right now.*
 
 ---
 
@@ -355,6 +500,25 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Answered Q8: "ship it" merges pull requests with squash. No open questions remain.
+- **2026-12-18**: Answered Q34: pact uses Gio/GDBus through PyGObject for D-Bus everywhere (daemon, CLI, TUI, GUI); the TUI calls it from Textual worker threads. No separate D-Bus library.
+- **2026-12-18**: Decided how pact changes the system: avoid editing system files by hand and use the system's tools; change the network through `nmcli`; back up every system file before it is modified. This replaces the earlier libnm proposal. Added the proposed details (section 1.10): backups under `/var/backups/pact/`, `nmcli` checkpoints, and format-aware edits plus `sssctl config-check` where no tool exists.
+- **2026-12-18**: Answered Q7: clients talk to the daemon over D-Bus. Proposed the system bus name `tr.org.pardus.pact` (Pardus naming), a `Type=dbus` systemd service with activation, polkit authorization, and D-Bus error names for `PactError` codes. Checked that polkit, dbus and the Python D-Bus libraries are in the Pardus 25 repositories. Opened Q34 (which D-Bus library).
+- **2026-12-18**: Answered Q6: the section 2 architecture is confirmed. pact doesn't reimplement 802.1X; connectors and backends are separate plug-in points; connectors describe their own settings; a root daemon serves thin CLI/TUI/GUI clients. The interface sketches and package layout stay Proposed. Proposed NetworkManager as the only backend for now.
+- **2026-12-18**: Answered Q17: pact is not a network manager and handles only 802.1X. Open and WPA-Personal Wi-Fi stay with NetworkManager; "No authentication" means pact removes its own 802.1X settings. Proposed that pact's profiles use automatic IP settings, with anything else left to NetworkManager.
+- **2026-12-18**: Answered Q28: fresh installs only; pact doesn't import pilot (`pardus-8021x`) installs. Removed the import todo item. Proposed `Conflicts: pardus-8021x` and a `check` warning about leftover pilot NetworkManager profiles.
+- **2026-12-18**: Answered Q31: the short-`dNSHostName` fix never runs automatically; pact asks yes/no first. Proposed: ask only where a person can answer (CLI in a terminal, TUI, GUI), otherwise log and suggest `pact fix dns-hostname`; drop the pilot's `repair_short_dns` setting.
+- **2026-12-18**: Answered Q33: no change is proposed to the Ahenk project; pact's adcli fix (Q30) handles short `dNSHostName` values.
+- **2026-12-18**: Answered Q32: pact can't prevent a short `dNSHostName`, because it runs after Ahenk, which is what joins the machine to the domain. The adcli fix (Q30) handles it. Opened Q33 (whether to propose the FQDN change to the Ahenk project).
+- **2026-12-18**: Answered Q30: a short `dNSHostName` is fixed with `adcli update --login-ccache --host-fqdn` using the machine's own ticket (way 2). It does what the pilot's code does, but with the tools instead of by hand. It must be tested on a pilot machine before it replaces the pilot's code. Opened Q32 (also prevent it at the source).
+- **2026-12-18**: Correction, after the user pointed out it was never decided. Q26 only decided to *keep* the `dNSHostName` repair; Claude had closed it without asking how and when. Opened Q30 (how) and Q31 (when). Also relabeled 3.2 as Proposed (the user never decided those rules), marked five decisions that are Claude's reading of an answer (Q5 error rules, Q9 `src/`, Q12 per profile, Q19 `pact`, Q21 no libadwaita), and corrected the note on labels: Proposed items are not decided.
+- **2026-12-18**: Answered Q29: journal logs are always in English, whatever the language setting or locale.
+- **2026-12-18**: Answered Q27: pact speaks English and Turkish, and the language can be set. It picks one in this order: settings, then the system locale (if English or Turkish), then English. Proposed gettext, a `language = auto | en | tr` setting with a CLI `--language` override, and errors sent from the daemon as code + values so each client translates them. Opened Q29 (log language).
+- **2026-12-18**: Answered Q26: keep the short-`dNSHostName` repair, since it works. Without CA access there's no other way: the certificate name comes from AD. Proposed doing it through `adcli update --host-fqdn` with the machine's own ticket (the computer account's "Validated write to DNS host name"), following the Q25 report-and-suggest pattern, and preventing it by setting the FQDN before Ahenk joins.
+- **2026-12-18**: Answered Q25: a missing Samba password copy isn't a blocker. Certificate-based machine auth needs only the keytab, and the existing code works that way. The target machines are joined with Ahenk, which uses `realm join` (SSSD) and rewrites `sssd.conf` from a template without the option. pact reports the problem and suggests a fix subcommand every time it finds it. Proposed `pact fix <problem>` as the general pattern.
+- **2026-12-18**: Answered Q23: pact writes its own AD CS RPC enrollment client instead of using `certipy-ad`. Dependencies come only from the Pardus repositories; if nothing there does the job, we write our own code; wheels are bundled only when there is no other choice. Checked that everything pact needs, including `python3-impacket` 0.12, is in Pardus 25's `yirmibes-deb`, and that certipy implements MS-ICPR itself on impacket, so no wheels are needed. `cepces` is dropped.
+- **2026-12-18**: Read the existing code: `pardus-8021x` 0.3.0, kept in git-ignored `data/`. It does machine EAP-TLS on wired and Wi-Fi, with a certificate from AD CS over RPC (`certipy-ad` in a venv), a validated, generation-based certificate store, `nmcli` profiles and a daily renewal timer. Wrote its summary and what pact takes from it into 1.4. Reframed Q23 as the choice of AD CS client, and opened Q26 (writing to AD), Q27 (message language) and Q28 (migrating pilot machines).
+- **2026-12-18**: Added `data/` to `.gitignore` at the user's request. It holds the existing code and one organization's settings and certificates, which must never be committed.
 - **2026-12-18**: Answered Q20: distribution is `.deb` packages only, no PyPI. This reverses the PyPI part of Q9; the `src/` layout stays. Checked that `pact` is free in Debian 13 and Pardus 25. Proposed `dh-python` packaging split into `pact` / `pact-tui` / `pact-gui`, the PAM hook through `pam-auth-update`, and CI that tests and builds the `.deb` files in a Debian 13 container.
 - **2026-12-18**: Answered Q19: keep `pact` as the working name for now; the final PyPI and import names are chosen later, before the first PyPI release. Added a todo item for it.
 - **2026-12-18**: Dropped Q18: `Checker.is_ip` was only an example of a `Checker` method, not a planned method. Checker methods are added when a feature needs them.
