@@ -8,6 +8,7 @@ from collections.abc import Mapping
 
 from pact.connectors import utils
 from pact.connectors.base import Connector, EapSettings, Field, FieldKind, Problem, Scope
+from pact.connectors.server import SERVER_FIELDS, server_problems
 from pact.i18n import N_
 
 
@@ -52,41 +53,11 @@ class UserPassword(Connector):
             ),
             required=False,
         ),
-        Field(
-            "ca_cert",
-            FieldKind.FILE,
-            N_("CA certificate"),
-            help=N_("The certificate of the authority that signed the RADIUS server's certificate."),
-            required=False,
-        ),
-        Field(
-            "server_name",
-            FieldKind.TEXT,
-            N_("Server name"),
-            help=N_("The RADIUS server's name as written in its certificate, such as radius.example.org."),
-            required=False,
-        ),
-        Field(
-            "check_server",
-            FieldKind.BOOLEAN,
-            N_("Check the server"),
-            help=N_(
-                "Check the RADIUS server's certificate. Without this check, a fake access point or "
-                "switch can capture the password."
-            ),
-            required=False,
-            default=True,
-        ),
+        *SERVER_FIELDS,
     )
 
     def validate(self, settings: Mapping[str, object]) -> list[Problem]:
-        problems = super().validate(settings)
-        # Anything but an explicit "no" keeps the check on.
-        if settings.get("check_server") is not False:
-            for name in ("ca_cert", "server_name"):
-                if self.is_missing(settings.get(name)):
-                    problems.append(self.problem(name, N_("required to check the RADIUS server's certificate")))
-        return problems
+        return super().validate(settings) + server_problems(settings)
 
     def build(self, settings: Mapping[str, object], scope: Scope) -> EapSettings:
         values = self.with_defaults(settings)

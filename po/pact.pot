@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-18 15:44+0300\n"
+"POT-Creation-Date: 2026-12-18 15:50+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -35,6 +35,68 @@ msgstr ""
 
 #: src/pact/backends/base.py
 msgid "failed"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "required, since the key is encrypted"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "leave it empty: the key isn't encrypted"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "wrong password"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "not a private key: use PEM or DER"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "the PKCS#12 file holds no certificate"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "the PKCS#12 file holds no private key"
+msgstr ""
+
+#: src/pact/certificates.py
+#, python-brace-format
+msgid "not valid until {date}"
+msgstr ""
+
+#: src/pact/certificates.py
+#, python-brace-format
+msgid "expired on {date}"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "not made for client authentication"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "can't be read"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "not a certificate: use PEM, DER or PKCS#12"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "leave it empty: the certificate file holds the key"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "the key in the certificate file doesn't match the certificate"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "required, since the certificate file holds no key"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "doesn't match the certificate"
 msgstr ""
 
 #: src/pact/connectors/base.py
@@ -64,6 +126,42 @@ msgstr ""
 
 #: src/pact/connectors/base.py
 msgid "must be an existing file"
+msgstr ""
+
+#: src/pact/connectors/certificate.py
+msgid "Certificate"
+msgstr ""
+
+#: src/pact/connectors/certificate.py
+msgid "Identity"
+msgstr ""
+
+#: src/pact/connectors/certificate.py
+msgid "The name the certificate is used with, such as host/pc1.example.org for a machine or user@example.org for a user."
+msgstr ""
+
+#: src/pact/connectors/certificate.py
+msgid "Client certificate"
+msgstr ""
+
+#: src/pact/connectors/certificate.py
+msgid "A PEM or DER certificate, or a PKCS#12 file (.p12, .pfx) that holds the certificate and its key."
+msgstr ""
+
+#: src/pact/connectors/certificate.py
+msgid "Private key"
+msgstr ""
+
+#: src/pact/connectors/certificate.py
+msgid "The certificate's private key, in PEM or DER. Leave it empty when the certificate file holds the key."
+msgstr ""
+
+#: src/pact/connectors/certificate.py
+msgid "Key password"
+msgstr ""
+
+#: src/pact/connectors/certificate.py
+msgid "The password of an encrypted private key or PKCS#12 file. Leave it empty if there is none."
 msgstr ""
 
 #: src/pact/connectors/none.py
@@ -102,31 +200,31 @@ msgstr ""
 msgid "Sent unencrypted instead of the username, before the encrypted tunnel is set up. Leave it empty to send the username."
 msgstr ""
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "CA certificate"
 msgstr ""
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "The certificate of the authority that signed the RADIUS server's certificate."
 msgstr ""
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "Server name"
 msgstr ""
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "The RADIUS server's name as written in its certificate, such as radius.example.org."
 msgstr ""
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "Check the server"
 msgstr ""
 
-#: src/pact/connectors/password.py
-msgid "Check the RADIUS server's certificate. Without this check, a fake access point or switch can capture the password."
+#: src/pact/connectors/server.py
+msgid "Check the RADIUS server's certificate. Without this check, a fake access point or switch can pose as the network and capture a password."
 msgstr ""
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "required to check the RADIUS server's certificate"
 msgstr ""
 

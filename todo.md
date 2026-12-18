@@ -483,7 +483,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #24 Translations: gettext, language choice and translatable connector texts
   - [x] #25 `NoAuth` connector (needs #24)
   - [x] #26 `UserPassword` connector (PEAP and TTLS) (needs #24)
-  - [ ] #27 `Certificate` connector (EAP-TLS) and certificate checks (needs #24)
+  - [x] #27 `Certificate` connector (EAP-TLS) and certificate checks (needs #24)
   - [ ] #28 Profiles: store pact's profiles and apply them
   - [ ] #29 Check the NetworkManager backend on Pardus 25
 - [x] Link the local folder to the GitHub repo
@@ -530,6 +530,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Solved #27: `pact.certificates.check_client_certificate()` reads a client certificate and its key (separate PEM or DER files, one PEM file holding both, or a PKCS#12 file) and reports, at most once per part: unreadable files, a missing, unneeded or wrong password, a key that does not match, a certificate outside its validity dates, and one not made for client authentication. The `Certificate` connector reports them on its fields; with one file holding both, that file is the key too. `cryptography>=43` is pact's first runtime dependency (Pardus: `python3-cryptography` 43.0.0). The RADIUS server-check fields moved to `pact.connectors.server`, shared with `UserPassword`. Still to check on Pardus 25 (#29): whether NetworkManager takes a DER key, or a PEM file holding both, as the private key.
 - **2026-12-18**: Solved #26: `UserPassword` (`user-password`, "Username and password") for machine and user scope: `method` (`peap-mschapv2` by default, `ttls-pap`, `ttls-mschapv2`), `identity`, `password`, `anonymous_identity`, `ca_cert`, `server_name` and `check_server` (yes by default). While the server is checked, a missing CA certificate or server name is reported on its field. The connector base gained `with_defaults()` and `is_missing()`. Known gaps: choices show as their ids, since `Field` has no per-choice labels; a password with a line break or edge spaces passes `validate()` but the NetworkManager backend refuses it at apply time.
 - **2026-12-18**: Solved #25: `NoAuth` (`none`, "No authentication") for machine and user scope, with no settings; `build()` returns `None`, so the backend removes pact's profile. It is the first connector registered in the `pact.connectors` entry-point group in `pyproject.toml`; a development install must be reinstalled (`pip install -e .`) for `discover()` to see it.
 - **2026-12-18**: Solved #24: `pact.i18n` with `resolve_language()` (setting, then the locale read as gettext reads it, then English), `translate()` and `N_()`. `PactError.message(language)` and `Problem.message(language)` translate in the client; `str(error)` stays English for logs. `Problem` is now a template plus values and a gettext domain; connectors set `domain` and report their own problems with `self.problem()`. `po/pact.pot` and `po/tr.po` hold the 17 texts so far, including the backend state names; the Turkish needs a native speaker's review. `message()` takes a language rather than a translator, so each text finds its own domain.
