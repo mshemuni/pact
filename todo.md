@@ -389,6 +389,7 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
 - Target: Pardus 25 (Debian 13).
 - `requires-python = ">=3.12"`. Development uses Python 3.12.
 - **Distribution: `.deb` packages only, no PyPI (Q20).** This replaces the PyPI plan from Q9.
+- **License — Decided (Q35): `AGPL-3.0-or-later`**, the GNU AGPL v3 in `LICENSE` or any later version. `pyproject.toml` states it as its SPDX `license`. The Debian copyright file and any per-file headers will say the same.
 - **Working name (Q19):** `pact` *(Claude's reading of the answer)*, for the package, the import package and the command, for now. The final name is chosen later. Renaming the import package changes every import: that's mechanical, but the work grows with the code.
 - The TUI uses Debian 13's own Textual (`python3-textual` 2.1.2) and is written against its API (Q24).
 - Every runtime dependency comes from the Pardus repositories, at the version they ship (Q23, Q24). Bundled wheels are a last resort (1.8).
@@ -454,7 +455,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Answer the open questions
 - [x] Create the first GitHub issues:
   - [x] #6 Ignore `.idea/` in `.gitignore` (the line is commented out at the moment)
-  - [ ] #7 Project scaffolding: `pyproject.toml`, `src/pact/`, pytest, a smoke test
+  - [x] #7 Project scaffolding: `pyproject.toml`, `src/pact/`, pytest, a smoke test
   - [ ] #8 Document the package and `utils.py` convention in `CONTRIBUTING.md`
   - [ ] #9 Root `pact/utils.py`: base `Fixer` and `Checker`, `Fixer.number` + tests (needs #7)
 - [x] Link the local folder to the GitHub repo
@@ -501,7 +502,10 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Solved #7: project scaffolding with `pyproject.toml` (setuptools, version 0.1.0, `AGPL-3.0-or-later`), `src/pact/`, and a pytest smoke test. `pip install -e ".[dev]"` and `pytest` pass on Python 3.12.1 and 3.13.0, including with pytest 8.3.5 (Pardus 25).
 - **2026-12-18**: Solved #6: `.gitignore` now ignores `.idea/`.
+- **2026-12-18**: Answered Q35: the license is `AGPL-3.0-or-later`. Set it as the SPDX `license` in `pyproject.toml`.
+- **2026-12-18**: While solving #7, found that `LICENSE` doesn't say "v3 only" or "v3 or later". Opened Q35; `pyproject.toml` lists only the license file until it is answered.
 - **2026-12-18**: Created the first GitHub issues: #6 (ignore `.idea/`), #7 (project scaffolding), #8 (`CONTRIBUTING.md` convention), #9 (root `utils.py`). Each box is ticked when its PR merges.
 - **2026-12-18**: Decided: the two rules in 3.2 are part of the convention and go into `CONTRIBUTING.md`. They are that a parent's `utils.py` never imports from its subpackages, and that static methods can't see a subclass's overrides, which is an accepted limitation.
 - **2026-12-18**: Answered Q8: "ship it" merges pull requests with squash. No open questions remain.
