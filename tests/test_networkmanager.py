@@ -7,7 +7,7 @@ import pytest
 
 import pact.backends.networkmanager as nm_module
 from pact import utils
-from pact.backends import State, Target
+from pact.backends import Owner, State, Target
 from pact.backends.networkmanager import NetworkManager, Result
 from pact.connectors import EapSettings
 from pact.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
@@ -32,6 +32,7 @@ class FakeNmcli:
         self.profiles = {}  # uuid -> {"props": {...}, "file": Path}
         self.devices = {"eno1": ["ethernet", "disconnected", ""], "wlp2s0": ["wifi", "disconnected", ""]}
         self.device_info = {}  # device -> {"GENERAL.STATE": ..., "GENERAL.REASON": ...}
+        self.active = {}  # device -> uuid of the profile active on it
         self.ssids = ["Corp"]
         self.up_results = []  # exit statuses for the next `connection up` calls; 0 when empty
         self.fail_reason = "9 (802.1X supplicant failed)"
@@ -50,6 +51,12 @@ class FakeNmcli:
     def add_foreign_profile(self, uid, name):
         self.profiles[uid] = {"props": {"connection.id": name, "connection.uuid": uid}, "file": None}
 
+    def activate(self, device, uid, state="100 (connected)"):
+        """Make a profile active on a device, as if NetworkManager had connected it."""
+        self.active[device] = uid
+        self.devices[device][1:] = ["connected" if state.startswith("100") else "connecting", self.profile(uid)["connection.id"]]
+        self.device_info[device] = {"GENERAL.STATE": state, "GENERAL.REASON": "0 (No reason given)"}
+
     # nmcli
     def __call__(self, args, stdin=None):
         self.calls.append((list(args), stdin))
@@ -59,6 +66,10 @@ class FakeNmcli:
                 if uid not in self.profiles:
                     return Result(10, "", f"Error: {uid} - no such connection profile.")
                 return Result(0, "".join(f"{k}:{escape(self._shown(k, v))}\n" for k, v in self.profile(uid).items()), "")
+            case ["--terse", "--fields", "connection.autoconnect", "connection", "show", "uuid", uid]:
+                return Result(0, f"connection.autoconnect:{self.profile(uid)['connection.autoconnect']}\n", "")
+            case ["--terse", "--fields", "UUID,DEVICE", "connection", "show", "--active"]:
+                return Result(0, "".join(f"{uid}:{escape(dev)}\n" for dev, uid in self.active.items()), "")
             case ["--terse", "--fields", "UUID", "connection", "show"]:
                 return Result(0, "".join(f"{uid}\n" for uid in self.profiles), "")
             case ["--terse", "--fields", "UUID,FILENAME", "connection", "show"]:
@@ -68,13 +79,12 @@ class FakeNmcli:
                 return Result(0, "".join(f"{d}:{t}:{s}:{escape(c)}\n" for d, (t, s, c) in self.devices.items()), "")
             case ["--terse", "--fields", "SSID", "device", "wifi", "list", "--rescan", "no"]:
                 return Result(0, "".join(f"{escape(s)}\n" for s in self.ssids), "")
-            case ["--terse", "--fields", "GENERAL.STATE,GENERAL.REASON,GENERAL.CONNECTION", "device", "show", dev]:
+            case ["--terse", "--fields", "GENERAL.STATE,GENERAL.REASON,GENERAL.CON-UUID", "device", "show", dev]:
                 if dev not in self.devices:
                     return Result(10, "", f"Error: Device '{dev}' not found.")
-                kind, state, connection = self.devices[dev]
                 info = {"GENERAL.STATE": "30 (disconnected)", "GENERAL.REASON": "0 (No reason given)"}
                 info |= self.device_info.get(dev, {})
-                info["GENERAL.CONNECTION"] = connection
+                info["GENERAL.CON-UUID"] = self.active.get(dev, "")
                 return Result(0, "".join(f"{k}:{v}\n" for k, v in info.items()), "")
             case ["connection", "add", *rest]:
                 props = dict(zip(rest[::2], rest[1::2]))
@@ -98,14 +108,16 @@ class FakeNmcli:
                 return ok
             case ["connection", "delete", "uuid", uid]:
                 self.profiles.pop(uid)["file"].unlink()
+                for dev in [dev for dev, active in self.active.items() if active == uid]:
+                    del self.active[dev]
+                    self.devices[dev][1:] = ["disconnected", ""]
                 return ok
             case ["--wait", "100", "connection", "up", "uuid", uid, "ifname", dev]:
                 status = self.up_results.pop(0) if self.up_results else 0
-                name = self.profile(uid)["connection.id"]
                 if status == 0:
-                    self.devices[dev][1:] = ["connected", name]
-                    self.device_info[dev] = {"GENERAL.STATE": "100 (connected)", "GENERAL.REASON": "0 (No reason given)"}
+                    self.activate(dev, uid)
                     return ok
+                self.active.pop(dev, None)
                 self.devices[dev][1:] = ["disconnected", ""]
                 self.device_info[dev] = {"GENERAL.STATE": "30 (disconnected)", "GENERAL.REASON": self.fail_reason}
                 return Result(status, "", "Error: Connection activation failed.")
@@ -145,6 +157,9 @@ def backend(fake):
 
 WIRED = Target.wired("eno1")
 WIFI = Target.wifi("Corp")
+MACHINE = Owner.machine()
+ALICE = Owner.for_user("alice")
+ANY_USER = Owner.for_user()
 
 
 def ttls(**overrides):
@@ -190,13 +205,13 @@ EXPECTED_8021X_TTLS = [
 
 
 def test_creates_a_wired_profile_with_exact_commands(fake, backend):
-    assert backend.apply(WIRED, ttls()) is True
+    assert backend.apply(WIRED, MACHINE, ttls()) is True
 
-    uid = backend.profile_uuid(WIRED)
+    uid = backend.profile_uuid(WIRED, MACHINE)
     assert fake.commands("connection", "add") == [
         [
             "connection", "add", "type", "ethernet", "ifname", "eno1",
-            "con-name", "pact-wired-eno1", "connection.uuid", uid,
+            "con-name", "pact-wired-eno1-machine", "connection.uuid", uid,
             "ipv4.method", "auto", "ipv6.method", "auto",
             "connection.autoconnect", "yes",
             "connection.autoconnect-priority", "50",
@@ -211,11 +226,11 @@ def test_creates_a_wired_profile_with_exact_commands(fake, backend):
 
 
 def test_creates_a_wifi_profile(fake, backend):
-    backend.apply(WIFI, tls())
+    backend.apply(WIFI, MACHINE, tls())
 
     (add,) = fake.commands("connection", "add")
     assert add[:7] == ["connection", "add", "type", "wifi", "ifname", "*", "con-name"]
-    assert add[7] == "pact-wifi-Corp"
+    assert add[7] == "pact-wifi-Corp-machine"
     pairs = dict(zip(add[8::2], add[9::2]))
     assert pairs["802-11-wireless.ssid"] == "Corp"
     assert pairs["802-11-wireless-security.key-mgmt"] == "wpa-eap"
@@ -228,8 +243,8 @@ def test_creates_a_wifi_profile(fake, backend):
 
 
 def test_server_check_off_leaves_ca_and_server_name_empty(fake, backend):
-    backend.apply(WIRED, ttls(check_server=False))
-    props = fake.profile(backend.profile_uuid(WIRED))
+    backend.apply(WIRED, MACHINE, ttls(check_server=False))
+    props = fake.profile(backend.profile_uuid(WIRED, MACHINE))
     assert props["802-1x.ca-cert"] == "" and props["802-1x.domain-match"] == ""
 
 
@@ -237,10 +252,10 @@ def test_server_check_off_leaves_ca_and_server_name_empty(fake, backend):
 
 
 def test_applying_again_changes_nothing(fake, backend, backup_dir):
-    backend.apply(WIRED, ttls())
+    backend.apply(WIRED, MACHINE, ttls())
     calls = len(fake.calls)
 
-    assert backend.apply(WIRED, ttls()) is False
+    assert backend.apply(WIRED, MACHINE, ttls()) is False
 
     changes = [args for args, _ in fake.calls[calls:] if args[0] in ("connection", "--wait")]
     assert changes == []
@@ -248,12 +263,12 @@ def test_applying_again_changes_nothing(fake, backend, backup_dir):
 
 
 def test_changed_settings_are_backed_up_then_modified(fake, backend, backup_dir):
-    backend.apply(WIRED, ttls())
-    uid = backend.profile_uuid(WIRED)
+    backend.apply(WIRED, MACHINE, ttls())
+    uid = backend.profile_uuid(WIRED, MACHINE)
     old_file = fake.profiles[uid]["file"]
     old_content = old_file.read_text()
 
-    assert backend.apply(WIRED, ttls(identity="bob@example.org")) is True
+    assert backend.apply(WIRED, MACHINE, ttls(identity="bob@example.org")) is True
 
     (directory,) = backup_dir.iterdir()
     assert (directory / old_file.relative_to(old_file.anchor)).read_text() == old_content
@@ -264,17 +279,17 @@ def test_changed_settings_are_backed_up_then_modified(fake, backend, backup_dir)
 
 
 def test_a_changed_secret_alone_goes_through_the_editor(fake, backend):
-    backend.apply(WIRED, ttls())
-    backend.apply(WIRED, ttls(password=NEW_PASSWORD))
+    backend.apply(WIRED, MACHINE, ttls())
+    backend.apply(WIRED, MACHINE, ttls(password=NEW_PASSWORD))
 
     assert fake.commands("connection", "modify") == []
-    assert fake.profile(backend.profile_uuid(WIRED))["802-1x.password"] == NEW_PASSWORD
+    assert fake.profile(backend.profile_uuid(WIRED, MACHINE))["802-1x.password"] == NEW_PASSWORD
 
 
 def test_switching_to_tls_clears_the_old_password(fake, backend):
-    backend.apply(WIRED, ttls())
-    backend.apply(WIRED, tls(private_key_password=KEY_PASSWORD))
-    props = fake.profile(backend.profile_uuid(WIRED))
+    backend.apply(WIRED, MACHINE, ttls())
+    backend.apply(WIRED, MACHINE, tls(private_key_password=KEY_PASSWORD))
+    props = fake.profile(backend.profile_uuid(WIRED, MACHINE))
     assert props["802-1x.password"] == ""
     assert props["802-1x.private-key-password"] == KEY_PASSWORD
     assert props["802-1x.private-key-password-flags"] == "0"
@@ -284,12 +299,12 @@ def test_switching_to_tls_clears_the_old_password(fake, backend):
 
 
 def test_no_secret_ever_appears_in_nmcli_arguments(fake, backend):
-    backend.apply(WIRED, ttls())
-    backend.apply(WIRED, ttls(password=NEW_PASSWORD))
-    backend.apply(WIFI, tls(private_key_password=KEY_PASSWORD))
+    backend.apply(WIRED, MACHINE, ttls())
+    backend.apply(WIRED, MACHINE, ttls(password=NEW_PASSWORD))
+    backend.apply(WIFI, MACHINE, tls(private_key_password=KEY_PASSWORD))
     fake.up_results = [4, 0]
     with pytest.raises(AuthenticationFailed):
-        backend.apply(WIRED, ttls(identity="bob@example.org", password=PASSWORD))  # rolls back to NEW_PASSWORD
+        backend.apply(WIRED, MACHINE, ttls(identity="bob@example.org", password=PASSWORD))  # rolls back to NEW_PASSWORD
 
     arguments = " ".join(fake.all_arguments())
     for secret in (PASSWORD, NEW_PASSWORD, KEY_PASSWORD):
@@ -299,7 +314,7 @@ def test_no_secret_ever_appears_in_nmcli_arguments(fake, backend):
 @pytest.mark.parametrize("password", ["line\nbreak", "carriage\rreturn", " leading", "trailing "])
 def test_secrets_that_could_break_the_editor_are_refused_before_any_change(fake, backend, password):
     with pytest.raises(ValueError):
-        backend.apply(WIRED, ttls(password=password))
+        backend.apply(WIRED, MACHINE, ttls(password=password))
     assert fake.profiles == {}
 
 
@@ -307,25 +322,25 @@ def test_secrets_that_could_break_the_editor_are_refused_before_any_change(fake,
 
 
 def test_failed_change_puts_the_previous_settings_back(fake, backend, caplog):
-    backend.apply(WIRED, ttls())
-    uid = backend.profile_uuid(WIRED)
+    backend.apply(WIRED, MACHINE, ttls())
+    uid = backend.profile_uuid(WIRED, MACHINE)
     before = dict(fake.profile(uid))
     fake.up_results = [4, 0]  # the changed profile fails, the restored one connects
 
     with caplog.at_level(logging.INFO), pytest.raises(AuthenticationFailed) as raised:
-        backend.apply(WIRED, ttls(identity="bob@example.org", password=NEW_PASSWORD))
+        backend.apply(WIRED, MACHINE, ttls(identity="bob@example.org", password=NEW_PASSWORD))
 
     assert fake.profile(uid) == before
     assert len(fake.commands("--wait")) == 3  # first apply, the failed change, the restored profile
     assert raised.value.values == {"interface": "eno1", "reason": "802.1X supplicant failed"}
-    assert "putting the previous settings of profile pact-wired-eno1 back" in caplog.text
+    assert "putting the previous settings of profile pact-wired-eno1-machine back" in caplog.text
 
 
 def test_failure_on_first_apply_keeps_the_new_profile(fake, backend):
     fake.up_results = [4]
     with pytest.raises(AuthenticationFailed):
-        backend.apply(WIRED, ttls())
-    assert backend.profile_uuid(WIRED) in fake.profiles
+        backend.apply(WIRED, MACHINE, ttls())
+    assert backend.profile_uuid(WIRED, MACHINE) in fake.profiles
     assert fake.commands("connection", "modify") == []  # nothing to go back to
 
 
@@ -333,15 +348,15 @@ def test_timeout_raises_authentication_timeout(fake, backend):
     fake.up_results = [4]
     fake.fail_reason = "11 (802.1X supplicant took too long to authenticate)"
     with pytest.raises(AuthenticationTimeout) as raised:
-        backend.apply(WIRED, ttls())
+        backend.apply(WIRED, MACHINE, ttls())
     assert raised.value.values == {"interface": "eno1", "seconds": 75}
 
 
 def test_failure_is_logged_with_interface_profile_and_reason(fake, backend, caplog):
     fake.up_results = [4]
     with caplog.at_level(logging.ERROR), pytest.raises(AuthenticationFailed):
-        backend.apply(WIRED, ttls())
-    assert "802.1X on eno1 with profile pact-wired-eno1 failed" in caplog.text
+        backend.apply(WIRED, MACHINE, ttls())
+    assert "802.1X on eno1 with profile pact-wired-eno1-machine failed" in caplog.text
     assert "802.1X supplicant failed" in caplog.text
 
 
@@ -349,7 +364,7 @@ def test_other_activation_failures_raise_command_failed(fake, backend):
     fake.up_results = [4]
     fake.fail_reason = "5 (IP configuration could not be reserved)"
     with pytest.raises(CommandFailed) as raised:
-        backend.apply(WIRED, ttls())
+        backend.apply(WIRED, MACHINE, ttls())
     assert raised.value.values["command"].startswith("nmcli --wait 100 connection up uuid ")
 
 
@@ -361,7 +376,7 @@ def test_failing_nmcli_raises_command_failed(fake, backend):
 
     backend._run = broken
     with pytest.raises(CommandFailed) as raised:
-        backend.apply(WIRED, ttls())
+        backend.apply(WIRED, MACHINE, ttls())
     assert raised.value.values["status"] == 2
     assert raised.value.values["output"] == "Error: invalid property 'foo'."
 
@@ -371,13 +386,13 @@ def test_failing_nmcli_raises_command_failed(fake, backend):
 
 def test_unplugged_cable_skips_connecting(fake, backend):
     fake.devices["eno1"][1] = "unavailable"
-    assert backend.apply(WIRED, ttls()) is True
+    assert backend.apply(WIRED, MACHINE, ttls()) is True
     assert fake.commands("--wait") == []
 
 
 def test_wifi_out_of_range_skips_connecting(fake, backend):
     fake.ssids = ["Other"]
-    backend.apply(WIFI, ttls())
+    backend.apply(WIFI, MACHINE, ttls())
     assert fake.commands("--wait") == []
 
 
@@ -386,37 +401,36 @@ def test_wifi_out_of_range_skips_connecting(fake, backend):
 
 def test_remove_deletes_only_pacts_profile_after_a_backup(fake, backend, backup_dir):
     fake.add_foreign_profile("11111111-2222-3333-4444-555555555555", "Wired connection 1")
-    backend.apply(WIRED, ttls())
-    uid = backend.profile_uuid(WIRED)
+    backend.apply(WIRED, MACHINE, ttls())
+    uid = backend.profile_uuid(WIRED, MACHINE)
     profile_file = fake.profiles[uid]["file"]
 
-    assert backend.remove(WIRED) is True
+    assert backend.remove(WIRED, MACHINE) is True
 
     assert fake.commands("connection", "delete") == [["connection", "delete", "uuid", uid]]
     assert list(fake.profiles) == ["11111111-2222-3333-4444-555555555555"]
     (directory,) = backup_dir.iterdir()
     assert (directory / profile_file.relative_to(profile_file.anchor)).is_file()
-    assert backend.remove(WIRED) is False
+    assert backend.remove(WIRED, MACHINE) is False
 
 
 # --- status ----------------------------------------------------------------------------------
 
 
 def test_status_not_configured(backend):
-    assert backend.status(WIRED).state is State.NOT_CONFIGURED
+    assert backend.status(WIRED, MACHINE).state is State.NOT_CONFIGURED
 
 
 def test_status_connected(fake, backend):
-    backend.apply(WIRED, ttls())
-    assert backend.status(WIRED).state is State.CONNECTED
+    backend.apply(WIRED, MACHINE, ttls())
+    assert backend.status(WIRED, MACHINE).state is State.CONNECTED
 
 
 def test_status_connecting(fake, backend):
     fake.devices["eno1"][1] = "unavailable"
-    backend.apply(WIRED, ttls())
-    fake.devices["eno1"][1:] = ["connecting (need authentication)", "pact-wired-eno1"]
-    fake.device_info["eno1"] = {"GENERAL.STATE": "60 (need-auth)"}
-    assert backend.status(WIRED).state is State.CONNECTING
+    backend.apply(WIRED, MACHINE, ttls())
+    fake.activate("eno1", backend.profile_uuid(WIRED, MACHINE), "60 (need-auth)")
+    assert backend.status(WIRED, MACHINE).state is State.CONNECTING
 
 
 @pytest.mark.parametrize(
@@ -427,50 +441,138 @@ def test_status_failed(fake, backend, reason):
     fake.up_results = [4]
     fake.fail_reason = reason
     with pytest.raises((AuthenticationFailed, AuthenticationTimeout)):
-        backend.apply(WIRED, ttls())
-    status = backend.status(WIRED)
+        backend.apply(WIRED, MACHINE, ttls())
+    status = backend.status(WIRED, MACHINE)
     assert status.state is State.FAILED
     assert status.reason == reason.split(" ", 1)[1].strip("()")
 
 
 def test_status_disconnected_when_another_profile_is_active(fake, backend):
     fake.devices["eno1"][1] = "unavailable"
-    backend.apply(WIRED, ttls())
-    fake.devices["eno1"][1:] = ["connected", "Wired connection 1"]
-    fake.device_info["eno1"] = {"GENERAL.STATE": "100 (connected)"}
-    assert backend.status(WIRED).state is State.DISCONNECTED
+    backend.apply(WIRED, MACHINE, ttls())
+    fake.add_foreign_profile("11111111-2222-3333-4444-555555555555", "Wired connection 1")
+    fake.activate("eno1", "11111111-2222-3333-4444-555555555555")
+    assert backend.status(WIRED, MACHINE).state is State.DISCONNECTED
 
 
 def test_status_wifi_not_in_use(fake, backend):
     fake.ssids = []
-    backend.apply(WIFI, ttls())
-    assert backend.status(WIFI).state is State.DISCONNECTED
+    backend.apply(WIFI, MACHINE, ttls())
+    assert backend.status(WIFI, MACHINE).state is State.DISCONNECTED
 
 
 def test_status_wifi_connected(fake, backend):
-    backend.apply(WIFI, ttls())
-    assert backend.status(WIFI).state is State.CONNECTED
+    backend.apply(WIFI, MACHINE, ttls())
+    assert backend.status(WIFI, MACHINE).state is State.CONNECTED
+
+
+# --- owners: one profile each (Q45) -----------------------------------------------------------
+
+
+def test_each_owner_gets_its_own_profile_and_secrets(fake, backend):
+    backend.apply(WIRED, MACHINE, tls(private_key_password=KEY_PASSWORD))
+    backend.apply(WIRED, ALICE, ttls())
+    backend.apply(WIRED, ANY_USER, ttls(identity="guest@example.org", password=NEW_PASSWORD))
+
+    machine, alice, anyone = (backend.profile_uuid(WIRED, owner) for owner in (MACHINE, ALICE, ANY_USER))
+    assert len({machine, alice, anyone}) == 3
+    assert fake.profile(machine)["connection.id"] == "pact-wired-eno1-machine"
+    assert fake.profile(alice)["connection.id"] == "pact-wired-eno1-user-alice"
+    assert fake.profile(anyone)["connection.id"] == "pact-wired-eno1-user"
+    # the user profiles didn't touch the machine's secret
+    assert fake.profile(machine)["802-1x.private-key-password"] == KEY_PASSWORD
+    assert fake.profile(alice)["802-1x.password"] == PASSWORD
+    assert fake.profile(anyone)["802-1x.password"] == NEW_PASSWORD
+
+
+def test_user_profiles_dont_connect_by_themselves(fake, backend):
+    backend.apply(WIRED, MACHINE, ttls())
+    backend.apply(WIRED, ALICE, ttls(identity="alice2@example.org"))
+
+    assert fake.profile(backend.profile_uuid(WIRED, MACHINE))["connection.autoconnect"] == "yes"
+    assert fake.profile(backend.profile_uuid(WIRED, ALICE))["connection.autoconnect"] == "no"
+    assert len(fake.commands("--wait")) == 1  # only the machine's was connected
+    assert fake.active["eno1"] == backend.profile_uuid(WIRED, MACHINE)
+
+
+def test_removing_a_user_profile_keeps_the_machine_one(fake, backend):
+    backend.apply(WIRED, MACHINE, ttls())
+    backend.apply(WIRED, ALICE, ttls())
+
+    assert backend.remove(WIRED, ALICE) is True
+    assert list(fake.profiles) == [backend.profile_uuid(WIRED, MACHINE)]
+    assert backend.status(WIRED, MACHINE).state is State.CONNECTED
+
+
+def test_status_of_a_user_profile_while_the_machine_one_is_in_use(fake, backend):
+    backend.apply(WIRED, MACHINE, ttls())
+    assert backend.status(WIRED, ALICE).state is State.NOT_CONFIGURED
+    backend.apply(WIRED, ALICE, ttls())
+    assert backend.status(WIRED, ALICE).state is State.DISCONNECTED
+    assert backend.status(WIRED, MACHINE).state is State.CONNECTED
+
+
+def test_a_failed_machine_profile_doesnt_mark_user_profiles_failed(fake, backend):
+    backend.apply(WIRED, ALICE, ttls())
+    fake.up_results = [4]
+    with pytest.raises(AuthenticationFailed):
+        backend.apply(WIRED, MACHINE, ttls())
+
+    assert backend.status(WIRED, MACHINE).state is State.FAILED
+    assert backend.status(WIRED, ALICE).state is State.DISCONNECTED
+
+
+def test_stored_secrets(fake, backend):
+    assert backend.stored_secrets(WIRED, MACHINE) == {}
+    backend.apply(WIRED, MACHINE, ttls())
+    backend.apply(WIFI, MACHINE, tls(private_key_password=KEY_PASSWORD))
+    backend.apply(WIFI, ALICE, tls())
+
+    assert backend.stored_secrets(WIRED, MACHINE) == {"password": PASSWORD}
+    assert backend.stored_secrets(WIFI, MACHINE) == {"private_key_password": KEY_PASSWORD}
+    assert backend.stored_secrets(WIFI, ALICE) == {}  # an unencrypted key: nothing stored
+
+
+def test_stored_secrets_reapplied_change_nothing(fake, backend):
+    backend.apply(WIRED, MACHINE, ttls())
+    secrets = backend.stored_secrets(WIRED, MACHINE)
+    assert backend.apply(WIRED, MACHINE, ttls(password=secrets["password"])) is False
+
+
+def test_owner():
+    assert MACHINE.label == "machine" and str(MACHINE) == "machine"
+    assert ALICE.label == "user-alice" and str(ALICE) == "user:alice"
+    assert ANY_USER.label == "user" and str(ANY_USER) == "user:*"
+    assert Owner("user", "alice") == ALICE  # the scope may be given as text
+    with pytest.raises(ValueError):
+        Owner("machine", "alice")
+    with pytest.raises(ValueError):
+        Owner("nobody")
+    for bad in ("", "a:b", "a/b", "a b", "..", "a\nb"):
+        with pytest.raises(ValueError):
+            Owner.for_user(bad)
 
 
 # --- names and nmcli ------------------------------------------------------------------------
 
 
-def test_profile_uuid_is_stable_and_per_target_and_machine(fake):
+def test_profile_uuid_is_stable_and_per_target_owner_and_machine(fake):
     one = NetworkManager(run=fake, machine_id="a" * 32)
     again = NetworkManager(run=fake, machine_id="a" * 32)
     other_machine = NetworkManager(run=fake, machine_id="b" * 32)
-    assert one.profile_uuid(WIRED) == again.profile_uuid(WIRED)
-    assert one.profile_uuid(WIRED) != one.profile_uuid(WIFI)
-    assert one.profile_uuid(WIRED) != other_machine.profile_uuid(WIRED)
+    assert one.profile_uuid(WIRED, MACHINE) == again.profile_uuid(WIRED, MACHINE)
+    assert one.profile_uuid(WIRED, MACHINE) != one.profile_uuid(WIFI, MACHINE)
+    assert one.profile_uuid(WIRED, MACHINE) != other_machine.profile_uuid(WIRED, MACHINE)
+    owners = {one.profile_uuid(WIRED, owner) for owner in (MACHINE, ALICE, ANY_USER, Owner.for_user("bob"))}
+    assert len(owners) == 4
 
 
 def test_machine_id_is_read_from_the_system_file(fake, tmp_path, monkeypatch):
     machine_id = tmp_path / "machine-id"
     machine_id.write_text("c" * 32 + "\n")
     monkeypatch.setattr(nm_module.utils, "MACHINE_ID_FILE", machine_id)
-    assert NetworkManager(run=fake).profile_uuid(WIRED) == NetworkManager(run=fake, machine_id="c" * 32).profile_uuid(
-        WIRED
-    )
+    from_file = NetworkManager(run=fake).profile_uuid(WIRED, MACHINE)
+    assert from_file == NetworkManager(run=fake, machine_id="c" * 32).profile_uuid(WIRED, MACHINE)
 
 
 def test_nmcli_runs_without_a_shell_in_the_c_locale(monkeypatch):

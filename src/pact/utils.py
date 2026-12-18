@@ -10,6 +10,13 @@ from pathlib import Path
 # Where pact backs up a system file before changing it (todo.md 1.10, Q40).
 BACKUP_DIR = Path("/var/backups/pact")
 
+# Profiles (todo.md 2.6): one root-only INI file each (Q43), and pact's own
+# root-only copies of the files they refer to, which NetworkManager uses (Q42).
+PROFILE_DIR = Path("/etc/pact/profiles")
+PROFILE_SUFFIX = ".ini"
+FILES_DIR = Path("/var/lib/pact/files")
+PROFILE_NAME_MAX = 64
+
 # Translations (todo.md 3.5). pact's own gettext domain, the languages it speaks,
 # where the compiled catalogs are installed, and the variables that give the locale.
 TEXT_DOMAIN = "pact"
@@ -24,8 +31,40 @@ class Fixer:
 
     Every method returns the fixed value or raises ``ValueError``; it never
     returns a value it couldn't fix.
-    Empty for now; methods are added when a feature needs them.
     """
+
+    @staticmethod
+    def to_boolean(value: object) -> bool:
+        """``yes``/``no``, ``true``/``false``, ``on``/``off`` or ``1``/``0`` (any case) as a ``bool``; a ``bool`` as it is."""
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            text = value.strip().lower()
+            if text in ("yes", "true", "on", "1"):
+                return True
+            if text in ("no", "false", "off", "0"):
+                return False
+        raise ValueError(f"not yes or no: {value!r}")
+
+    @staticmethod
+    def to_number(value: object) -> int | float:
+        """A number, or text holding one (``"5"``, ``"2.5"``), as an ``int`` or a finite ``float``."""
+        if Checker.is_number(value):
+            return value  # type: ignore[return-value]
+        if isinstance(value, str):
+            text = value.strip()
+            try:
+                return int(text)
+            except ValueError:
+                pass
+            try:
+                number = float(text)
+            except ValueError:
+                pass
+            else:
+                if math.isfinite(number):
+                    return number
+        raise ValueError(f"not a number: {value!r}")
 
 
 class Checker:
@@ -50,6 +89,28 @@ class Checker:
     def is_boolean(value: object) -> bool:
         """``True`` for ``True`` or ``False``."""
         return isinstance(value, bool)
+
+    @staticmethod
+    def is_profile_name(value: object) -> bool:
+        """``True`` for a profile name: 1 to ``PROFILE_NAME_MAX`` ASCII letters, digits, ``.``, ``_`` or ``-``, starting with a letter or digit.
+
+        It names the profile's file, so it can't hold a ``/`` or start with ``.``.
+        """
+        if not isinstance(value, str) or not 0 < len(value) <= PROFILE_NAME_MAX:
+            return False
+        allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+        return value[0].isascii() and value[0].isalnum() and all(c in allowed for c in value)
+
+    @staticmethod
+    def is_user_name(value: object) -> bool:
+        """``True`` for a plausible local or domain account name, such as ``alice`` or ``alice@example.org``.
+
+        Not empty, at most 256 characters, not ``.`` or ``..``, and no ``:``
+        (the ``passwd`` separator), ``/``, whitespace or control characters.
+        """
+        if not isinstance(value, str) or not 0 < len(value) <= 256 or value in (".", ".."):
+            return False
+        return not any(c in ":/" or c.isspace() or not c.isprintable() for c in value)
 
     @staticmethod
     def is_file(value: object) -> bool:

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-18 15:50+0300\n"
+"POT-Creation-Date: 2026-12-18 16:17+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -54,11 +54,11 @@ msgid "not a private key: use PEM or DER"
 msgstr ""
 
 #: src/pact/certificates.py
-msgid "the PKCS#12 file holds no certificate"
+msgid "the PKCS#12 file holds no private key"
 msgstr ""
 
 #: src/pact/certificates.py
-msgid "the PKCS#12 file holds no private key"
+msgid "the PKCS#12 file holds no certificate"
 msgstr ""
 
 #: src/pact/certificates.py
@@ -99,11 +99,11 @@ msgstr ""
 msgid "doesn't match the certificate"
 msgstr ""
 
-#: src/pact/connectors/base.py
+#: src/pact/connectors/base.py src/pact/profiles.py
 msgid "unknown setting"
 msgstr ""
 
-#: src/pact/connectors/base.py
+#: src/pact/connectors/base.py src/pact/profiles.py
 msgid "required"
 msgstr ""
 
@@ -119,7 +119,7 @@ msgstr ""
 msgid "must be yes or no"
 msgstr ""
 
-#: src/pact/connectors/base.py
+#: src/pact/connectors/base.py src/pact/profiles.py
 #, python-brace-format
 msgid "must be one of: {choices}"
 msgstr ""
@@ -250,4 +250,85 @@ msgstr ""
 #: src/pact/errors.py
 #, python-brace-format
 msgid "could not back up {path}, so it was not changed: {reason}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "there is no profile named {name}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "profile {name} can't be used as it is"
+msgstr ""
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "must be 1 to {max} letters, digits, '.', '_' or '-', starting with a letter or digit"
+msgstr ""
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "no connector named {connector} is installed"
+msgstr ""
+
+#: src/pact/profiles.py
+msgid "not supported by this connector"
+msgstr ""
+
+#: src/pact/profiles.py
+msgid "only a user profile has a user"
+msgstr ""
+
+#: src/pact/profiles.py
+msgid "not a valid user name"
+msgstr ""
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "this network already has a machine profile: {other}"
+msgstr ""
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "this network already has a profile for any user: {other}"
+msgstr ""
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "this network already has a profile for user {user}: {other}"
+msgstr ""
+
+#: src/pact/profiles.py
+msgid "must be a readable file"
+msgstr ""
+
+#: src/pact/profiles.py
+msgid "must be a regular file that only root can change"
+msgstr ""
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "can't be read: {reason}"
+msgstr ""
+
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "unknown section [{section}]"
+msgstr ""
+
+#: src/pact/profiles.py
+msgid "the [profile] section is missing"
+msgstr ""
+
+#: src/pact/profiles.py
+msgid "give exactly one of wired or wifi"
+msgstr ""
+
+#: src/pact/profiles.py
+msgid "not a valid interface or network name"
+msgstr ""
+
+#: src/pact/profiles.py
+msgid "a secret can't be kept in a profile file"
 msgstr ""

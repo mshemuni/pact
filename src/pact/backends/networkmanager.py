@@ -1,8 +1,12 @@
 """The NetworkManager backend. Every change goes through ``nmcli`` (todo.md 1.10).
 
-- One profile per target, named ``pact-<kind>-<name>``. Its UUID is derived
-  from the machine ID and the target, as in the pilot, so repeated runs find
-  the same profile. pact only ever changes or deletes these profiles.
+- One profile per target and owner (Q45), named e.g. ``pact-wired-eno1-machine``
+  or ``pact-wifi-Corp-user-alice``. Its UUID is derived from the machine ID,
+  the target and the owner, as in the pilot, so repeated runs find the same
+  profile. pact only ever changes or deletes these profiles.
+- The machine's profile connects automatically. Until switching between
+  machine and user at login exists, a user profile is created with
+  autoconnect off and isn't connected, so the machine's stays in use.
 - A profile's file is backed up before it is changed or deleted (#16).
 - Secrets are stored in the profile, NetworkManager's root-only file, and
   are written through ``nmcli connection edit`` on standard input (Q38). They
@@ -20,7 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pact.backends import utils
-from pact.backends.base import Backend, State, Status, Target, TargetKind
+from pact.backends.base import Backend, Owner, State, Status, Target, TargetKind
+from pact.connectors import Scope
 from pact.backup import backup
 from pact.connectors import EapSettings
 from pact.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed, PactError
@@ -36,6 +41,9 @@ _AUTH_FAILED = {7, 8, 9, 10}
 _AUTH_TIMEOUT = 11  # the supplicant took too long
 
 _CERTIFICATES = ("802-1x.ca-cert", "802-1x.client-cert", "802-1x.private-key")
+
+# NetworkManager's secret properties, and the EapSettings fields they hold.
+_SECRET_FIELDS = {"802-1x.password": "password", "802-1x.private-key-password": "private_key_password"}
 
 
 @dataclass(frozen=True)
@@ -139,20 +147,21 @@ class NetworkManager(Backend):
 
     # --- names ---------------------------------------------------------------
 
-    def profile_uuid(self, target: Target) -> str:
+    def profile_uuid(self, target: Target, owner: Owner) -> str:
         if self._machine_id is None:
             self._machine_id = utils.MACHINE_ID_FILE.read_text().strip()
-        return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"pact/{self._machine_id}/{target}"))
+        return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"pact/{self._machine_id}/{target}/{owner}"))
 
     @staticmethod
-    def profile_name(target: Target) -> str:
-        return f"{utils.PROFILE_PREFIX}{target.kind}-{target.name}"
+    def profile_name(target: Target, owner: Owner) -> str:
+        """A name to show; profiles are found by their UUID, never by name."""
+        return f"{utils.PROFILE_PREFIX}{target.kind}-{target.name}-{owner.label}"
 
     # --- Backend ---------------------------------------------------------------
 
-    def apply(self, target: Target, settings: EapSettings) -> bool:
-        uid, name = self.profile_uuid(target), self.profile_name(target)
-        properties, secrets = self._desired(target, settings)
+    def apply(self, target: Target, owner: Owner, settings: EapSettings) -> bool:
+        uid, name = self.profile_uuid(target, owner), self.profile_name(target, owner)
+        properties, secrets = self._desired(target, owner, settings)
         for key, value in secrets.items():
             if value:
                 _check_secret(key, value)  # before anything changes
@@ -176,6 +185,8 @@ class NetworkManager(Backend):
             self._set_secrets(uid, changed_secrets)
             log.info("updated profile %s for %s", name, target)
 
+        if owner.scope is not Scope.MACHINE:
+            return True  # a user profile isn't connected until switching at login exists
         try:
             self._activate(target, uid, name)
         except PactError:
@@ -184,8 +195,8 @@ class NetworkManager(Backend):
             raise
         return True
 
-    def remove(self, target: Target) -> bool:
-        uid, name = self.profile_uuid(target), self.profile_name(target)
+    def remove(self, target: Target, owner: Owner) -> bool:
+        uid, name = self.profile_uuid(target, owner), self.profile_name(target, owner)
         if uid not in self._uuids():
             return False
         backup(*self._files(uid))
@@ -193,11 +204,12 @@ class NetworkManager(Backend):
         log.info("deleted profile %s for %s", name, target)
         return True
 
-    def status(self, target: Target) -> Status:
-        uid, name = self.profile_uuid(target), self.profile_name(target)
+    def status(self, target: Target, owner: Owner) -> Status:
+        """``FAILED`` only for the profile in use: one that connects automatically, on a device left unconnected."""
+        uid = self.profile_uuid(target, owner)
         if uid not in self._uuids():
             return Status(State.NOT_CONFIGURED)
-        device = target.name if target.kind is TargetKind.WIRED else self._device_using(name)
+        device = self._active_device(uid) or (target.name if target.kind is TargetKind.WIRED else None)
         if device is None:
             return Status(State.DISCONNECTED)
         info = self._device_info(device)
@@ -205,25 +217,31 @@ class NetworkManager(Backend):
             return Status(State.DISCONNECTED, "the device doesn't exist")
         state = _code(info.get("GENERAL.STATE", ""))
         reason = info.get("GENERAL.REASON", "")
-        if info.get("GENERAL.CONNECTION") == name and state is not None:
+        active = info.get("GENERAL.CON-UUID", "")
+        if active == uid and state is not None:
             if state == 100:
                 return Status(State.CONNECTED)
             if 40 <= state < 100:
                 return Status(State.CONNECTING)
         code = _code(reason)
-        if code == _AUTH_TIMEOUT or code in _AUTH_FAILED:
+        if not active and (code == _AUTH_TIMEOUT or code in _AUTH_FAILED) and self._autoconnects(uid):
             return Status(State.FAILED, _reason_text(reason))
         return Status(State.DISCONNECTED, _reason_text(reason) if code else "")
+
+    def stored_secrets(self, target: Target, owner: Owner) -> dict[str, str]:
+        current = self._read(self.profile_uuid(target, owner)) or {}
+        return {field: current[key] for key, field in _SECRET_FIELDS.items() if current.get(key)}
 
     # --- profile settings ----------------------------------------------------
 
     @staticmethod
-    def _desired(target: Target, settings: EapSettings) -> tuple[dict[str, str], dict[str, str]]:
+    def _desired(target: Target, owner: Owner, settings: EapSettings) -> tuple[dict[str, str], dict[str, str]]:
         """The profile's properties and its secrets, as nmcli takes them."""
         s = settings
         check = s.check_server
         properties = {
-            "connection.autoconnect": "yes",
+            # Only the machine's profile connects by itself until switching at login exists.
+            "connection.autoconnect": "yes" if owner.scope is Scope.MACHINE else "no",
             "connection.autoconnect-priority": str(utils.AUTOCONNECT_PRIORITY),
             "connection.permissions": "",  # a system profile, for every user
         }
@@ -340,12 +358,21 @@ class NetworkManager(Backend):
         output = self._nmcli("--terse", "--fields", "DEVICE,TYPE,STATE,CONNECTION", "device").stdout
         return [fields for fields in map(_split, output.splitlines()) if len(fields) == 4]
 
-    def _device_using(self, name: str) -> str | None:
-        return next((device for device, _, _, connection in self._devices() if connection == name), None)
+    def _active_device(self, uid: str) -> str | None:
+        """The device the profile is active on, if any."""
+        output = self._nmcli("--terse", "--fields", "UUID,DEVICE", "connection", "show", "--active").stdout
+        for fields in map(_split, output.splitlines()):
+            if len(fields) == 2 and fields[0] == uid and fields[1]:
+                return fields[1]
+        return None
+
+    def _autoconnects(self, uid: str) -> bool:
+        output = self._nmcli("--terse", "--fields", "connection.autoconnect", "connection", "show", "uuid", uid).stdout
+        return _properties(output).get("connection.autoconnect") == "yes"
 
     def _device_info(self, device: str) -> dict[str, str] | None:
         result = self._nmcli(
-            "--terse", "--fields", "GENERAL.STATE,GENERAL.REASON,GENERAL.CONNECTION", "device", "show", device,
+            "--terse", "--fields", "GENERAL.STATE,GENERAL.REASON,GENERAL.CON-UUID", "device", "show", device,
             allowed=(0, NOT_FOUND),
         )  # fmt: skip
         return None if result.returncode == NOT_FOUND else _properties(result.stdout)
