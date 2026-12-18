@@ -65,3 +65,30 @@ class Checker(_Checker):
    ```
 
    In `pact.connectors.utils`, `Fixer.name(x)` still calls the parent's `string()`. This is an accepted limitation of static-only classes. If a subclass needs a method to use its own override, it overrides that method too.
+
+## Translations
+
+pact speaks English and Turkish (`todo.md` 3.5). Texts are written in English and translated with gettext; the Turkish translations are in `po/tr.po`.
+
+- **Mark every text a person reads.** A text defined at import time, such as a field label, a connector's `label`, an error `template` or a problem, is wrapped in `N_()` from `pact.i18n`. `N_()` returns the text unchanged; it only lets `xgettext` find it.
+- **Translate where the text is shown.** The daemon runs with the system's language, while each user may use another one. So the daemon sends texts as they are, and each client shows them with `translate(text, language, domain, values)`, `error.message(language)` or `problem.message(language)`.
+- **Put values in placeholders.** Write `N_("must be one of: {choices}")` and pass the value separately, never an f-string. Values are filled in after translating and are never translated. They never hold a secret.
+- **Never translate logs.** Log messages and `str(error)` stay in English.
+- **Report a connector's own problems with `self.problem(field, N_("…"), **values)`**, so they carry the connector's gettext domain.
+- **A connector from another package** sets `domain` to its own gettext domain and installs its own `.mo` files under `/usr/share/locale/<language>/LC_MESSAGES/<domain>.mo`. The base checks of `Connector.validate()` stay in pact's domain.
+
+After adding or changing a text, update the template and the Turkish file, then translate whatever `msgmerge` marks as new or fuzzy:
+
+```bash
+xgettext --language=Python --keyword=N_ --from-code=UTF-8 --add-comments=Translators: --add-location=file --no-wrap --package-name=pact --package-version=0.1.0 --copyright-holder="the pact authors" --msgid-bugs-address=https://github.com/mshemuni/pact/issues --output=po/pact.pot $(find src -name '*.py' | sort)
+```
+
+```bash
+msgmerge --update --no-wrap --backup=none po/tr.po po/pact.pot
+```
+
+```bash
+msgfmt --check --statistics --output-file=/dev/null po/tr.po
+```
+
+The tests fail when `po/pact.pot` is out of date, or when `po/tr.po` misses a text, has a fuzzy one, or changes a placeholder.

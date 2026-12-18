@@ -55,6 +55,8 @@ cover/
 # Translations
 *.mo
 *.pot
+# pact: the translation template is committed (CONTRIBUTING.md)
+!/po/pact.pot
 
 # Django stuff:
 *.log
