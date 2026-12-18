@@ -481,7 +481,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #18 Supplicant backend base class and NetworkManager backend (`nmcli`) (needs #15, #16, #17)
 - [x] Create the next issues:
   - [x] #24 Translations: gettext, language choice and translatable connector texts
-  - [ ] #25 `NoAuth` connector (needs #24)
+  - [x] #25 `NoAuth` connector (needs #24)
   - [ ] #26 `UserPassword` connector (PEAP and TTLS) (needs #24)
   - [ ] #27 `Certificate` connector (EAP-TLS) and certificate checks (needs #24)
   - [ ] #28 Profiles: store pact's profiles and apply them
@@ -530,6 +530,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Solved #25: `NoAuth` (`none`, "No authentication") for machine and user scope, with no settings; `build()` returns `None`, so the backend removes pact's profile. It is the first connector registered in the `pact.connectors` entry-point group in `pyproject.toml`; a development install must be reinstalled (`pip install -e .`) for `discover()` to see it.
 - **2026-12-18**: Solved #24: `pact.i18n` with `resolve_language()` (setting, then the locale read as gettext reads it, then English), `translate()` and `N_()`. `PactError.message(language)` and `Problem.message(language)` translate in the client; `str(error)` stays English for logs. `Problem` is now a template plus values and a gettext domain; connectors set `domain` and report their own problems with `self.problem()`. `po/pact.pot` and `po/tr.po` hold the 17 texts so far, including the backend state names; the Turkish needs a native speaker's review. `message()` takes a language rather than a translator, so each text finds its own domain.
 - **2026-12-18**: Created the next issues: #24 (translations), #25 (`NoAuth`), #26 (`UserPassword`), #27 (`Certificate` and certificate checks), #28 (profiles) and #29 (the Pardus 25 check of the NetworkManager backend). Ticked the connector and backend base-class items in the Later list, done in #17 and #18.
 - **2026-12-18**: Answered Q41–Q44 by approving the drafted issues with their proposed defaults ("Yes, create them") *(Claude's reading of the answer)*. Q41: connector texts are English source texts for gettext, translated by each client, with a gettext domain per connector. Q42: files a profile refers to are copied into a root-only directory under `/var/lib/pact/`. Q43: one root-only INI file per profile in `/etc/pact/profiles/`. Q44: a profile's secrets live only in its NetworkManager profile. Recorded in 2.6 and 3.5. No open questions remain.

@@ -14,6 +14,11 @@ license-files = ["LICENSE"]
 # Pardus 25 runs Python 3.13; development uses 3.12.
 requires-python = ">=3.12"
 
+# pact's own connectors are found the same way as third-party ones (todo.md 2.5).
+# The name on the left must match the connector's `name`.
+[project.entry-points."pact.connectors"]
+none = "pact.connectors.none:NoAuth"
+
 [project.optional-dependencies]
 # Pardus 25 ships python3-pytest 8.3.5.
 dev = ["pytest>=8.3"]

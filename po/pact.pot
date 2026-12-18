@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-18 11:52+0300\n"
+"POT-Creation-Date: 2026-12-18 11:56+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -64,6 +64,10 @@ msgstr ""
 
 #: src/pact/connectors/base.py
 msgid "must be an existing file"
+msgstr ""
+
+#: src/pact/connectors/none.py
+msgid "No authentication"
 msgstr ""
 
 #: src/pact/errors.py
