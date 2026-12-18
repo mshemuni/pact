@@ -10,6 +10,14 @@ from pathlib import Path
 # Where pact backs up a system file before changing it (todo.md 1.10, Q40).
 BACKUP_DIR = Path("/var/backups/pact")
 
+# Translations (todo.md 3.5). pact's own gettext domain, the languages it speaks,
+# where the compiled catalogs are installed, and the variables that give the locale.
+TEXT_DOMAIN = "pact"
+LANGUAGES = ("en", "tr")
+DEFAULT_LANGUAGE = "en"
+LOCALE_DIR = Path("/usr/share/locale")
+LOCALE_VARIABLES = ("LC_ALL", "LC_MESSAGES", "LANG")
+
 
 class Fixer:
     """Turns a value into the expected form. Static methods only.

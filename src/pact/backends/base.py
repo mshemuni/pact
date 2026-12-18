@@ -9,6 +9,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from pact.connectors import EapSettings
+from pact.i18n import N_
 
 
 class TargetKind(enum.StrEnum):
@@ -43,11 +44,13 @@ class Target:
 
 
 class State(enum.StrEnum):
-    NOT_CONFIGURED = "not configured"  # pact has no profile for the target
-    DISCONNECTED = "disconnected"  # the profile exists but isn't in use, e.g. cable out or Wi-Fi out of range
-    CONNECTING = "connecting"
-    CONNECTED = "connected"
-    FAILED = "failed"  # 802.1X authentication failed or timed out
+    """A target's state. Each value is an English text that clients translate (Q41)."""
+
+    NOT_CONFIGURED = N_("not configured")  # pact has no profile for the target
+    DISCONNECTED = N_("disconnected")  # the profile exists but isn't in use, e.g. cable out or Wi-Fi out of range
+    CONNECTING = N_("connecting")
+    CONNECTED = N_("connected")
+    FAILED = N_("failed")  # 802.1X authentication failed or timed out
 
 
 @dataclass(frozen=True)

@@ -141,7 +141,7 @@ def test_validate_lists_every_problem_one_per_field(settings, tmp_path):
 
     problems = Dummy().validate(settings)
 
-    assert {p.field: p.message for p in problems} == {
+    assert {p.field: p.message() for p in problems} == {
         "colour": "unknown setting",
         "identity": "required",
         "inner": "must be one of: mschapv2, pap",

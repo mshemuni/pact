@@ -13,7 +13,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
 
+from pact import utils
 from pact.connectors.utils import ENTRY_POINT_GROUP, Checker
+from pact.i18n import N_, translate
 
 log = logging.getLogger(__name__)
 
@@ -39,8 +41,9 @@ class FieldKind(enum.StrEnum):
 class Field:
     """One setting a connector declares. The CLI, TUI and GUI build their forms from these (2.3).
 
-    ``label`` and ``help`` are English; they are translated later. A ``secret``
-    field's value is never logged or shown back.
+    ``label`` and ``help`` are English source texts, marked with ``N_()``.
+    Each client translates them into its user's language, in the connector's
+    gettext domain (Q41). A ``secret`` field's value is never logged or shown back.
     """
 
     name: str
@@ -60,10 +63,22 @@ class Field:
 
 @dataclass(frozen=True)
 class Problem:
-    """Something wrong with one setting. ``message`` is English and never contains the value."""
+    """Something wrong with one setting.
+
+    ``template`` is an English source text marked with ``N_()``, in gettext
+    ``domain``. ``values`` fill in its ``{name}`` placeholders and are never
+    translated. Neither ever contains the setting's value, which may be a secret.
+    Each client shows it in its user's language with ``message(language)`` (Q41).
+    """
 
     field: str
-    message: str
+    template: str
+    values: Mapping[str, object] = field(default_factory=dict, hash=False)
+    domain: str = utils.TEXT_DOMAIN
+
+    def message(self, language: str | None = None) -> str:
+        """The message in ``language`` (``"en"``, ``"tr"``, …); English when ``None``."""
+        return translate(self.template, language, self.domain, self.values)
 
 
 class EapMethod(enum.StrEnum):
@@ -144,16 +159,22 @@ class Connector(ABC):
 
     A subclass sets ``name``, ``label``, ``scopes`` and ``fields``, and
     implements ``build``. It may extend ``validate`` with its own checks by
-    calling ``super().validate(settings)`` first.
+    calling ``super().validate(settings)`` first, and reports its own
+    problems with ``self.problem()``.
+
+    Its texts (``label``, field labels and help, problem templates) are
+    English, marked with ``N_()``. A connector from another package sets
+    ``domain`` to its own gettext domain and ships its own translations (Q41).
 
     To be found, a connector is listed in the ``pact.connectors`` entry-point
     group, under its ``name``.
     """
 
     name: ClassVar[str]  # stable id, e.g. "user-password"
-    label: ClassVar[str]  # shown in the front ends; English, translated later
+    label: ClassVar[str]  # shown in the front ends; English, marked with N_()
     scopes: ClassVar[frozenset[Scope]]
     fields: ClassVar[tuple[Field, ...]] = ()
+    domain: ClassVar[str] = utils.TEXT_DOMAIN  # gettext domain of the texts above
 
     def __init__(self) -> None:
         cls = type(self)
@@ -170,27 +191,32 @@ class Connector(ABC):
         declared = {f.name for f in self.fields}
         for key in settings:
             if key not in declared:
-                problems.append(Problem(key, "unknown setting"))
+                problems.append(Problem(key, N_("unknown setting")))
         for f in self.fields:
             problem = self._check_field(f, settings.get(f.name))
             if problem:
-                problems.append(Problem(f.name, problem))
+                problems.append(problem)
         return problems
 
+    def problem(self, field_name: str, template: str, **values: object) -> Problem:
+        """A problem with one of this connector's settings, in this connector's gettext domain."""
+        return Problem(field_name, template, values, type(self).domain)
+
     @staticmethod
-    def _check_field(f: Field, value: object) -> str | None:
+    def _check_field(f: Field, value: object) -> Problem | None:
+        """The base checks, whose texts are pact's own."""
         if value is None or (Checker.is_text(value) and not value.strip()):
-            return "required" if f.required else None
+            return Problem(f.name, N_("required")) if f.required else None
         if f.kind is FieldKind.TEXT and not Checker.is_text(value):
-            return "must be text"
+            return Problem(f.name, N_("must be text"))
         if f.kind is FieldKind.NUMBER and not Checker.is_number(value):
-            return "must be a number"
+            return Problem(f.name, N_("must be a number"))
         if f.kind is FieldKind.BOOLEAN and not Checker.is_boolean(value):
-            return "must be yes or no"
+            return Problem(f.name, N_("must be yes or no"))
         if f.kind is FieldKind.CHOICE and value not in f.choices:
-            return "must be one of: " + ", ".join(f.choices)
+            return Problem(f.name, N_("must be one of: {choices}"), {"choices": ", ".join(f.choices)})
         if f.kind is FieldKind.FILE and not Checker.is_file(value):
-            return "must be an existing file"
+            return Problem(f.name, N_("must be an existing file"))
         return None
 
     @abstractmethod

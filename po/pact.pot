@@ -1,0 +1,91 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR the pact authors
+# This file is distributed under the same license as the pact package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: pact 0.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
+"POT-Creation-Date: 2026-12-18 11:52+0300\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/pact/backends/base.py
+msgid "not configured"
+msgstr ""
+
+#: src/pact/backends/base.py
+msgid "disconnected"
+msgstr ""
+
+#: src/pact/backends/base.py
+msgid "connecting"
+msgstr ""
+
+#: src/pact/backends/base.py
+msgid "connected"
+msgstr ""
+
+#: src/pact/backends/base.py
+msgid "failed"
+msgstr ""
+
+#: src/pact/connectors/base.py
+msgid "unknown setting"
+msgstr ""
+
+#: src/pact/connectors/base.py
+msgid "required"
+msgstr ""
+
+#: src/pact/connectors/base.py
+msgid "must be text"
+msgstr ""
+
+#: src/pact/connectors/base.py
+msgid "must be a number"
+msgstr ""
+
+#: src/pact/connectors/base.py
+msgid "must be yes or no"
+msgstr ""
+
+#: src/pact/connectors/base.py
+#, python-brace-format
+msgid "must be one of: {choices}"
+msgstr ""
+
+#: src/pact/connectors/base.py
+msgid "must be an existing file"
+msgstr ""
+
+#: src/pact/errors.py
+msgid "pact failed"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "802.1X authentication failed on {interface}: {reason}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "802.1X authentication on {interface} got no answer within {seconds} seconds"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{command} failed with exit status {status}: {output}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "could not back up {path}, so it was not changed: {reason}"
+msgstr ""
