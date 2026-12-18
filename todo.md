@@ -456,7 +456,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Create the first GitHub issues:
   - [x] #6 Ignore `.idea/` in `.gitignore` (the line is commented out at the moment)
   - [x] #7 Project scaffolding: `pyproject.toml`, `src/pact/`, pytest, a smoke test
-  - [ ] #8 Document the package and `utils.py` convention in `CONTRIBUTING.md`
+  - [x] #8 Document the package and `utils.py` convention in `CONTRIBUTING.md`
   - [ ] #9 Root `pact/utils.py`: base `Fixer` and `Checker`, `Fixer.number` + tests (needs #7)
 - [x] Link the local folder to the GitHub repo
 
@@ -502,6 +502,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Solved #8: `CONTRIBUTING.md` documents the package and `utils.py` convention, both rules from 3.2, and that names in its examples are only illustrations.
 - **2026-12-18**: Solved #7: project scaffolding with `pyproject.toml` (setuptools, version 0.1.0, `AGPL-3.0-or-later`), `src/pact/`, and a pytest smoke test. `pip install -e ".[dev]"` and `pytest` pass on Python 3.12.1 and 3.13.0, including with pytest 8.3.5 (Pardus 25).
 - **2026-12-18**: Solved #6: `.gitignore` now ignores `.idea/`.
 - **2026-12-18**: Answered Q35: the license is `AGPL-3.0-or-later`. Set it as the SPDX `license` in `pyproject.toml`.
