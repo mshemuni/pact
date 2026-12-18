@@ -3,6 +3,10 @@
 See CONTRIBUTING.md for the convention.
 """
 
+import math
+import os
+from pathlib import Path
+
 
 class Fixer:
     """Turns a value into the expected form. Static methods only.
@@ -17,5 +21,31 @@ class Checker:
     """Answers yes/no questions about a value. Static methods only.
 
     Every method returns a ``bool`` and never raises: wrong input returns ``False``.
-    Empty for now; methods are added when a feature needs them.
     """
+
+    @staticmethod
+    def is_text(value: object) -> bool:
+        """``True`` for a string."""
+        return isinstance(value, str)
+
+    @staticmethod
+    def is_number(value: object) -> bool:
+        """``True`` for a finite ``int`` or ``float``. ``bool`` is not a number here."""
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False
+        return math.isfinite(value)
+
+    @staticmethod
+    def is_boolean(value: object) -> bool:
+        """``True`` for ``True`` or ``False``."""
+        return isinstance(value, bool)
+
+    @staticmethod
+    def is_file(value: object) -> bool:
+        """``True`` for a path (``str`` or path-like) to an existing regular file."""
+        if not isinstance(value, (str, os.PathLike)):
+            return False
+        try:
+            return Path(value).is_file()
+        except (OSError, ValueError):
+            return False
