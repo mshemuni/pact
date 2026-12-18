@@ -341,6 +341,7 @@ Third-party connectors are discovered through Python entry points, so they can s
 - `utils.py` holds two classes that contain **only `@staticmethod`s**:
   - **`Fixer`** takes a value, fixes it and returns it. Example: `Fixer.number(value)` converts str, float, int, bool or list to a number.
   - **`Checker`** takes a value and returns a `bool`. Example: `Checker.is_ip(value)`.
+  - `number` and `is_ip` are only examples. Neither is implemented: the root `Fixer` and `Checker` start empty and get methods when a feature needs them.
 - A subpackage's `Fixer` and `Checker` **subclass the parent package's** `Fixer` and `Checker`.
 
 ```python
@@ -376,7 +377,7 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
 **Decided:**
 - `Fixer` raises `ValueError` when a value can't be fixed. It never silently returns an unfixed value. *(Claude's reading of the answer)*
 - `Checker` never raises. Wrong input returns `False`. *(Claude's reading of the answer)*
-- `Fixer.number`:
+- **`Fixer.number` was only an example (2026-12-18)**, and pact may never need it, so it isn't implemented. If it is ever needed, Q5's answer gives its behavior:
   - `bool` → `0` / `1`
   - `int` / `float` → unchanged
   - `str` → stripped, parsed as `int`, otherwise as `float`
@@ -457,7 +458,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #6 Ignore `.idea/` in `.gitignore` (the line is commented out at the moment)
   - [x] #7 Project scaffolding: `pyproject.toml`, `src/pact/`, pytest, a smoke test
   - [x] #8 Document the package and `utils.py` convention in `CONTRIBUTING.md`
-  - [ ] #9 Root `pact/utils.py`: base `Fixer` and `Checker`, `Fixer.number` + tests (needs #7)
+  - [x] #9 Root `pact/utils.py`: base `Fixer` and `Checker`, empty for now (`Fixer.number` dropped: only an example)
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -502,7 +503,9 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Solved #9: root `src/pact/utils.py` with empty `Fixer` and `Checker`, and a test that they hold only static methods. Tests pass on Python 3.12.1 and 3.13.0.
 - **2026-12-18**: Solved #8: `CONTRIBUTING.md` documents the package and `utils.py` convention, both rules from 3.2, and that names in its examples are only illustrations.
+- **2026-12-18**: `Fixer.number` was only an example, like `Checker.is_ip` (Q18), and pact may never need it. So #9 gives the root `Fixer` and `Checker` with no methods yet, plus a test that they hold only static methods; Q5's rules stay in 3.3 in case it is ever needed. `CONTRIBUTING.md` (#8) marks its example names as illustrations.
 - **2026-12-18**: Solved #7: project scaffolding with `pyproject.toml` (setuptools, version 0.1.0, `AGPL-3.0-or-later`), `src/pact/`, and a pytest smoke test. `pip install -e ".[dev]"` and `pytest` pass on Python 3.12.1 and 3.13.0, including with pytest 8.3.5 (Pardus 25).
 - **2026-12-18**: Solved #6: `.gitignore` now ignores `.idea/`.
 - **2026-12-18**: Answered Q35: the license is `AGPL-3.0-or-later`. Set it as the SPDX `license` in `pyproject.toml`.
