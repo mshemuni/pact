@@ -1,0 +1,227 @@
+"""The auth connector base class and the EAP settings a connector produces (todo.md 2.2).
+
+A connector knows one way to authenticate and turns its settings into
+``EapSettings``. It never touches NetworkManager: a backend applies the result.
+"""
+
+import enum
+import importlib.metadata
+import logging
+from abc import ABC, abstractmethod
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import ClassVar
+
+from pact.connectors.utils import ENTRY_POINT_GROUP, Checker
+
+log = logging.getLogger(__name__)
+
+
+class Scope(enum.StrEnum):
+    """Who authenticates (todo.md 1.2)."""
+
+    MACHINE = "machine"
+    USER = "user"
+
+
+class FieldKind(enum.StrEnum):
+    """What kind of value a setting takes. Front ends pick their input widget from it."""
+
+    TEXT = "text"
+    NUMBER = "number"
+    BOOLEAN = "boolean"  # yes/no
+    CHOICE = "choice"
+    FILE = "file"  # path to an existing file
+
+
+@dataclass(frozen=True)
+class Field:
+    """One setting a connector declares. The CLI, TUI and GUI build their forms from these (2.3).
+
+    ``label`` and ``help`` are English; they are translated later. A ``secret``
+    field's value is never logged or shown back.
+    """
+
+    name: str
+    kind: FieldKind
+    label: str
+    help: str = ""
+    required: bool = True
+    secret: bool = False
+    default: object = None
+    choices: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "kind", FieldKind(self.kind))
+        if (self.kind is FieldKind.CHOICE) != bool(self.choices):
+            raise ValueError(f"field {self.name!r}: choices are given if and only if the kind is 'choice'")
+
+
+@dataclass(frozen=True)
+class Problem:
+    """Something wrong with one setting. ``message`` is English and never contains the value."""
+
+    field: str
+    message: str
+
+
+class EapMethod(enum.StrEnum):
+    TLS = "tls"
+    PEAP = "peap"
+    TTLS = "ttls"
+
+
+class InnerMethod(enum.StrEnum):
+    """The inner method of PEAP or TTLS."""
+
+    MSCHAPV2 = "mschapv2"
+    PAP = "pap"
+
+
+# Which inner methods each tunnelled method allows (todo.md 1.2: PEAP-MSCHAPv2, EAP-TTLS/PAP).
+_INNER_METHODS = {
+    EapMethod.PEAP: {InnerMethod.MSCHAPV2},
+    EapMethod.TTLS: {InnerMethod.PAP, InnerMethod.MSCHAPV2},
+}
+
+
+@dataclass(frozen=True)
+class EapSettings:
+    """What a backend needs to set up 802.1X, independent of NetworkManager.
+
+    The RADIUS server's certificate is checked against ``ca_cert`` and
+    ``server_name``. Leaving them out needs ``check_server=False``: turning the
+    check off must be an explicit, visible choice (todo.md 1.5).
+
+    Secrets are left out of ``repr``, so they can't leak into logs.
+    """
+
+    method: EapMethod
+    identity: str
+    inner_method: InnerMethod | None = None
+    anonymous_identity: str | None = None
+    password: str | None = field(default=None, repr=False)
+    client_cert: Path | None = None
+    private_key: Path | None = None
+    private_key_password: str | None = field(default=None, repr=False)
+    ca_cert: Path | None = None
+    server_name: str | None = None
+    check_server: bool = True
+
+    def __post_init__(self) -> None:
+        # Accept plain strings, as connectors read them from settings.
+        object.__setattr__(self, "method", EapMethod(self.method))
+        if self.inner_method is not None:
+            object.__setattr__(self, "inner_method", InnerMethod(self.inner_method))
+        for name in ("client_cert", "private_key", "ca_cert"):
+            value = getattr(self, name)
+            if isinstance(value, str):
+                object.__setattr__(self, name, Path(value))
+
+        if not self.identity:
+            raise ValueError("an identity is required")
+        if self.method is EapMethod.TLS:
+            if self.client_cert is None or self.private_key is None:
+                raise ValueError("TLS needs a client certificate and a private key")
+            if self.inner_method is not None or self.password is not None:
+                raise ValueError("TLS takes no inner method and no password")
+        else:
+            if self.inner_method not in _INNER_METHODS[self.method]:
+                allowed = ", ".join(sorted(_INNER_METHODS[self.method]))
+                raise ValueError(f"{self.method.upper()} needs one of these inner methods: {allowed}")
+            if not self.password:
+                raise ValueError(f"{self.method.upper()} needs a password")
+        if self.check_server and (self.ca_cert is None or not self.server_name):
+            raise ValueError(
+                "checking the RADIUS server needs a CA certificate and a server name; "
+                "set check_server=False to turn the check off"
+            )
+
+
+class Connector(ABC):
+    """Base class of every auth connector (todo.md 1.3, 2.2).
+
+    A subclass sets ``name``, ``label``, ``scopes`` and ``fields``, and
+    implements ``build``. It may extend ``validate`` with its own checks by
+    calling ``super().validate(settings)`` first.
+
+    To be found, a connector is listed in the ``pact.connectors`` entry-point
+    group, under its ``name``.
+    """
+
+    name: ClassVar[str]  # stable id, e.g. "user-password"
+    label: ClassVar[str]  # shown in the front ends; English, translated later
+    scopes: ClassVar[frozenset[Scope]]
+    fields: ClassVar[tuple[Field, ...]] = ()
+
+    def __init__(self) -> None:
+        cls = type(self)
+        for attribute in ("name", "label", "scopes"):
+            if not getattr(cls, attribute, None):
+                raise TypeError(f"{cls.__name__} must set {attribute!r}")
+        names = [f.name for f in cls.fields]
+        if len(names) != len(set(names)):
+            raise TypeError(f"{cls.__name__} declares a field name twice")
+
+    def validate(self, settings: Mapping[str, object]) -> list[Problem]:
+        """Return every problem found, at most one per field (Q37). An empty list means valid."""
+        problems = []
+        declared = {f.name for f in self.fields}
+        for key in settings:
+            if key not in declared:
+                problems.append(Problem(key, "unknown setting"))
+        for f in self.fields:
+            problem = self._check_field(f, settings.get(f.name))
+            if problem:
+                problems.append(Problem(f.name, problem))
+        return problems
+
+    @staticmethod
+    def _check_field(f: Field, value: object) -> str | None:
+        if value is None or (Checker.is_text(value) and not value.strip()):
+            return "required" if f.required else None
+        if f.kind is FieldKind.TEXT and not Checker.is_text(value):
+            return "must be text"
+        if f.kind is FieldKind.NUMBER and not Checker.is_number(value):
+            return "must be a number"
+        if f.kind is FieldKind.BOOLEAN and not Checker.is_boolean(value):
+            return "must be yes or no"
+        if f.kind is FieldKind.CHOICE and value not in f.choices:
+            return "must be one of: " + ", ".join(f.choices)
+        if f.kind is FieldKind.FILE and not Checker.is_file(value):
+            return "must be an existing file"
+        return None
+
+    @abstractmethod
+    def build(self, settings: Mapping[str, object], scope: Scope) -> EapSettings | None:
+        """Return the EAP settings to apply, or ``None`` for no 802.1X ("No authentication" mode).
+
+        Called only with settings that ``validate`` accepted and a scope in ``scopes``.
+        """
+
+
+def discover() -> dict[str, type[Connector]]:
+    """Find every connector listed in the ``pact.connectors`` entry-point group.
+
+    A connector that can't be loaded, or isn't a ``Connector``, is logged and
+    skipped, so one broken third-party package can't stop pact.
+    """
+    found: dict[str, type[Connector]] = {}
+    for entry_point in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP):
+        try:
+            cls = entry_point.load()
+        except Exception:
+            log.exception("skipping connector %r: it could not be loaded", entry_point.name)
+            continue
+        if not (isinstance(cls, type) and issubclass(cls, Connector)):
+            log.error("skipping connector %r: it is not a Connector", entry_point.name)
+            continue
+        if getattr(cls, "name", None) != entry_point.name:
+            log.error("skipping connector %r: its name is %r", entry_point.name, getattr(cls, "name", None))
+            continue
+        if entry_point.name in found:
+            log.error("skipping connector %r: the name is already taken", entry_point.name)
+            continue
+        found[entry_point.name] = cls
+    return found
