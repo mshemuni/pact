@@ -465,7 +465,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #9 Root `pact/utils.py`: base `Fixer` and `Checker`, empty for now (`Fixer.number` dropped: only an example)
 - [x] Create the next issues:
   - [x] #15 `PactError` exception classes
-  - [ ] #16 Back up system files before pact changes them (needs #15)
+  - [x] #16 Back up system files before pact changes them (needs #15)
   - [x] #17 Auth connector base class and `EapSettings`
   - [ ] #18 Supplicant backend base class and NetworkManager backend (`nmcli`) (needs #15, #16, #17)
 - [x] Link the local folder to the GitHub repo
@@ -512,6 +512,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Solved #16: `pact.backup.backup()` copies files to `/var/backups/pact/<date-time>/<original path>` (root-only, keeping content, permissions, owner and timestamps) and raises `BackupFailed` if it cannot. A file that does not exist yet is skipped and logged. `BACKUP_DIR` is in `src/pact/utils.py`.
 - **2026-12-18**: Solved #17: `pact.connectors` with `Connector`, `Field`, `Scope`, `EapSettings` and discovery through the `pact.connectors` entry-point group. The root `Checker` gained `is_text`, `is_number`, `is_boolean` and `is_file` for `validate()`. Problem messages are English for now; the Translations issue may give them codes, like `PactError`.
 - **2026-12-18**: Solved #15: `src/pact/errors.py` with `PactError` (a code, values and an English message) and `AuthenticationFailed`, `AuthenticationTimeout`, `CommandFailed` and `BackupFailed`.
 - **2026-12-18**: Created the next issues: #15 (`PactError`), #16 (backups), #17 (auth connector base and `EapSettings`), #18 (supplicant backend and NetworkManager).
