@@ -300,3 +300,13 @@ def test_discover(monkeypatch, caplog):
 def test_discover_with_nothing_installed(monkeypatch):
     monkeypatch.setattr(base.importlib.metadata, "entry_points", lambda *, group: [])
     assert discover() == {}
+
+
+def test_with_defaults_fills_in_missing_and_blank_values(settings):
+    settings.update(timeout="  ", colour="blue")  # blank counts as missing; unknown keys are left out
+    values = Dummy().with_defaults(settings)
+    assert list(values) == [f.name for f in Dummy.fields]
+    assert values["timeout"] == 75
+    assert values["anonymous"] is False
+    assert values["identity"] == settings["identity"]
+    assert "colour" not in values

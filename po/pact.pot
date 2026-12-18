@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-18 11:56+0300\n"
+"POT-Creation-Date: 2026-12-18 15:44+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -68,6 +68,66 @@ msgstr ""
 
 #: src/pact/connectors/none.py
 msgid "No authentication"
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "Username and password"
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "Method"
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "How the username and password are sent: PEAP with MSCHAPv2 (the usual choice with Active Directory), TTLS with PAP, or TTLS with MSCHAPv2."
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "Username"
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "The name to log in with, such as user@example.org or DOMAIN\\user."
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "Password"
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "Anonymous identity"
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "Sent unencrypted instead of the username, before the encrypted tunnel is set up. Leave it empty to send the username."
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "CA certificate"
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "The certificate of the authority that signed the RADIUS server's certificate."
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "Server name"
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "The RADIUS server's name as written in its certificate, such as radius.example.org."
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "Check the server"
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "Check the RADIUS server's certificate. Without this check, a fake access point or switch can capture the password."
+msgstr ""
+
+#: src/pact/connectors/password.py
+msgid "required to check the RADIUS server's certificate"
 msgstr ""
 
 #: src/pact/errors.py
