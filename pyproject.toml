@@ -13,12 +13,16 @@ license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 # Pardus 25 runs Python 3.13; development uses 3.12.
 requires-python = ">=3.12"
+# Runtime dependencies come from the Pardus repositories (todo.md 1.8, Q23).
+# Pardus 25 ships python3-cryptography 43.0.0.
+dependencies = ["cryptography>=43"]
 
 # pact's own connectors are found the same way as third-party ones (todo.md 2.5).
 # The name on the left must match the connector's `name`.
 [project.entry-points."pact.connectors"]
 none = "pact.connectors.none:NoAuth"
 user-password = "pact.connectors.password:UserPassword"
+certificate = "pact.connectors.certificate:Certificate"
 
 [project.optional-dependencies]
 # Pardus 25 ships python3-pytest 8.3.5.

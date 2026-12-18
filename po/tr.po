@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-18 15:44+0300\n"
+"POT-Creation-Date: 2026-12-18 15:50+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -37,6 +37,68 @@ msgstr "bağlı"
 msgid "failed"
 msgstr "başarısız"
 
+#: src/pact/certificates.py
+msgid "required, since the key is encrypted"
+msgstr "zorunlu, çünkü anahtar şifreli"
+
+#: src/pact/certificates.py
+msgid "leave it empty: the key isn't encrypted"
+msgstr "boş bırakın: anahtar şifreli değil"
+
+#: src/pact/certificates.py
+msgid "wrong password"
+msgstr "yanlış parola"
+
+#: src/pact/certificates.py
+msgid "not a private key: use PEM or DER"
+msgstr "özel anahtar değil: PEM ya da DER kullanın"
+
+#: src/pact/certificates.py
+msgid "the PKCS#12 file holds no certificate"
+msgstr "PKCS#12 dosyasında sertifika yok"
+
+#: src/pact/certificates.py
+msgid "the PKCS#12 file holds no private key"
+msgstr "PKCS#12 dosyasında özel anahtar yok"
+
+#: src/pact/certificates.py
+#, python-brace-format
+msgid "not valid until {date}"
+msgstr "{date} tarihine kadar geçerli değil"
+
+#: src/pact/certificates.py
+#, python-brace-format
+msgid "expired on {date}"
+msgstr "süresi {date} tarihinde doldu"
+
+#: src/pact/certificates.py
+msgid "not made for client authentication"
+msgstr "istemci kimlik doğrulaması için yapılmamış"
+
+#: src/pact/certificates.py
+msgid "can't be read"
+msgstr "okunamıyor"
+
+#: src/pact/certificates.py
+msgid "not a certificate: use PEM, DER or PKCS#12"
+msgstr "sertifika değil: PEM, DER ya da PKCS#12 kullanın"
+
+#: src/pact/certificates.py
+msgid "leave it empty: the certificate file holds the key"
+msgstr "boş bırakın: anahtar sertifika dosyasında"
+
+#: src/pact/certificates.py
+msgid "the key in the certificate file doesn't match the certificate"
+msgstr "sertifika dosyasındaki anahtar sertifikayla eşleşmiyor"
+
+#: src/pact/certificates.py
+msgid "required, since the certificate file holds no key"
+msgstr "zorunlu, çünkü sertifika dosyasında anahtar yok"
+
+#: src/pact/certificates.py
+msgid "doesn't match the certificate"
+msgstr "sertifikayla eşleşmiyor"
+
 #: src/pact/connectors/base.py
 msgid "unknown setting"
 msgstr "bilinmeyen ayar"
@@ -65,6 +127,42 @@ msgstr "şunlardan biri olmalı: {choices}"
 #: src/pact/connectors/base.py
 msgid "must be an existing file"
 msgstr "var olan bir dosya olmalı"
+
+#: src/pact/connectors/certificate.py
+msgid "Certificate"
+msgstr "Sertifika"
+
+#: src/pact/connectors/certificate.py
+msgid "Identity"
+msgstr "Kimlik"
+
+#: src/pact/connectors/certificate.py
+msgid "The name the certificate is used with, such as host/pc1.example.org for a machine or user@example.org for a user."
+msgstr "Sertifikanın birlikte kullanıldığı ad, örneğin bir makine için host/pc1.example.org, bir kullanıcı için user@example.org."
+
+#: src/pact/connectors/certificate.py
+msgid "Client certificate"
+msgstr "İstemci sertifikası"
+
+#: src/pact/connectors/certificate.py
+msgid "A PEM or DER certificate, or a PKCS#12 file (.p12, .pfx) that holds the certificate and its key."
+msgstr "PEM ya da DER biçiminde bir sertifika veya sertifikayı ve anahtarını içeren bir PKCS#12 dosyası (.p12, .pfx)."
+
+#: src/pact/connectors/certificate.py
+msgid "Private key"
+msgstr "Özel anahtar"
+
+#: src/pact/connectors/certificate.py
+msgid "The certificate's private key, in PEM or DER. Leave it empty when the certificate file holds the key."
+msgstr "Sertifikanın PEM ya da DER biçimindeki özel anahtarı. Anahtar sertifika dosyasındaysa boş bırakın."
+
+#: src/pact/connectors/certificate.py
+msgid "Key password"
+msgstr "Anahtar parolası"
+
+#: src/pact/connectors/certificate.py
+msgid "The password of an encrypted private key or PKCS#12 file. Leave it empty if there is none."
+msgstr "Şifreli bir özel anahtarın ya da PKCS#12 dosyasının parolası. Parola yoksa boş bırakın."
 
 #: src/pact/connectors/none.py
 msgid "No authentication"
@@ -102,31 +200,31 @@ msgstr "Anonim kimlik"
 msgid "Sent unencrypted instead of the username, before the encrypted tunnel is set up. Leave it empty to send the username."
 msgstr "Şifreli tünel kurulmadan önce kullanıcı adının yerine şifrelenmeden gönderilir. Kullanıcı adının gönderilmesi için boş bırakın."
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "CA certificate"
 msgstr "CA sertifikası"
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "The certificate of the authority that signed the RADIUS server's certificate."
 msgstr "RADIUS sunucusunun sertifikasını imzalayan sertifika yetkilisinin sertifikası."
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "Server name"
 msgstr "Sunucu adı"
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "The RADIUS server's name as written in its certificate, such as radius.example.org."
 msgstr "RADIUS sunucusunun sertifikasında yazan adı, örneğin radius.example.org."
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "Check the server"
 msgstr "Sunucuyu doğrula"
 
-#: src/pact/connectors/password.py
-msgid "Check the RADIUS server's certificate. Without this check, a fake access point or switch can capture the password."
-msgstr "RADIUS sunucusunun sertifikasını doğrular. Bu doğrulama olmadan sahte bir erişim noktası ya da ağ anahtarı parolayı ele geçirebilir."
+#: src/pact/connectors/server.py
+msgid "Check the RADIUS server's certificate. Without this check, a fake access point or switch can pose as the network and capture a password."
+msgstr "RADIUS sunucusunun sertifikasını doğrular. Bu doğrulama olmadan sahte bir erişim noktası ya da ağ anahtarı kendini ağ gibi gösterip bir parolayı ele geçirebilir."
 
-#: src/pact/connectors/password.py
+#: src/pact/connectors/server.py
 msgid "required to check the RADIUS server's certificate"
 msgstr "RADIUS sunucusunun sertifikasını doğrulamak için zorunlu"
 
