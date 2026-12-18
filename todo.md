@@ -367,7 +367,8 @@ class Checker(_Checker):
     def is_eap_method(value) -> bool: ...
 ```
 
-### 3.2 Rules that follow from 3.1 — Proposed
+### 3.2 Rules that follow from 3.1 — Decided
+Both rules are part of the convention and go into `CONTRIBUTING.md`.
 - A parent's `utils.py` **never imports from its subpackages**. Each child imports its parent's `utils`, so the reverse would be a circular import.
 - Static methods have no `cls`. When one method calls another by class name (`Fixer.string(...)`), it gets the parent's version even when called from a subclass. This is an accepted limitation, to be documented.
 
@@ -451,11 +452,11 @@ If the tests fail, stop and report instead of merging.
 ### Now
 - [x] Share the existing working code (in git-ignored `data/`; summary in 1.4)
 - [x] Answer the open questions
-- [ ] Create the first GitHub issues (drafted, not created yet):
-  - [ ] Ignore `.idea/` in `.gitignore` (the line is commented out at the moment)
-  - [ ] Project scaffolding: `pyproject.toml`, `src/pact/`, pytest, a smoke test
-  - [ ] Document the package and `utils.py` convention in `CONTRIBUTING.md`
-  - [ ] Root `pact/utils.py`: base `Fixer` and `Checker`, `Fixer.number` + tests (needs scaffolding)
+- [x] Create the first GitHub issues:
+  - [ ] #6 Ignore `.idea/` in `.gitignore` (the line is commented out at the moment)
+  - [ ] #7 Project scaffolding: `pyproject.toml`, `src/pact/`, pytest, a smoke test
+  - [ ] #8 Document the package and `utils.py` convention in `CONTRIBUTING.md`
+  - [ ] #9 Root `pact/utils.py`: base `Fixer` and `Checker`, `Fixer.number` + tests (needs #7)
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -500,6 +501,8 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Created the first GitHub issues: #6 (ignore `.idea/`), #7 (project scaffolding), #8 (`CONTRIBUTING.md` convention), #9 (root `utils.py`). Each box is ticked when its PR merges.
+- **2026-12-18**: Decided: the two rules in 3.2 are part of the convention and go into `CONTRIBUTING.md`. They are that a parent's `utils.py` never imports from its subpackages, and that static methods can't see a subclass's overrides, which is an accepted limitation.
 - **2026-12-18**: Answered Q8: "ship it" merges pull requests with squash. No open questions remain.
 - **2026-12-18**: Answered Q34: pact uses Gio/GDBus through PyGObject for D-Bus everywhere (daemon, CLI, TUI, GUI); the TUI calls it from Textual worker threads. No separate D-Bus library.
 - **2026-12-18**: Decided how pact changes the system: avoid editing system files by hand and use the system's tools; change the network through `nmcli`; back up every system file before it is modified. This replaces the earlier libnm proposal. Added the proposed details (section 1.10): backups under `/var/backups/pact/`, `nmcli` checkpoints, and format-aware edits plus `sssctl config-check` where no tool exists.
