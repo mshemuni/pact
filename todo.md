@@ -134,7 +134,7 @@ What it does:
 
 **Machine credentials — Proposed:**
 - (b) is stored so that only root can read it.
-- For (a), the computer account password changes automatically: by default SSSD changes it every 30 days and winbind every 7. So pact reads it each time it connects and never keeps a copy.
+- For (a), the computer account password changes automatically: by default SSSD changes it every 30 days and winbind every 7. pact reads it from the system when it applies the profile and stores the current value in its root-only NetworkManager profile (Q38). After a password change, the stored copy is out of date until pact updates the profile. Proposed: every `apply`, including the daily timer, compares the two and updates the profile; the `DirectoryService` connector issue must make sure authentication doesn't fail in between.
 - PEAP-MSCHAPv2 and EAP-TTLS/PAP need the password itself, not Kerberos keys.
   - Samba's `secrets.tdb` holds the password for winbind joins. It also holds it for SSSD joins when `ad_update_samba_machine_account_password = true` keeps Samba's copy updated.
   - A plain SSSD join keeps only Kerberos keys in `/etc/krb5.keytab`. At most its RC4 key (equal to the NT hash) works, for PEAP only, and many domains have RC4 turned off.
@@ -163,7 +163,7 @@ What it does:
 4. Where a person is present, pact may offer to run the fix right away, asking yes/no first, as decided for the `dNSHostName` fix (Q31).
 
 Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits the same pattern.
-- No RC4-key fallback, since many domains are turning RC4 off. On a plain SSSD join, machine auth should use an enrolled machine certificate instead (1.6): cepces gets it with the machine's Kerberos keytab, so no password is needed.
+- No RC4-key fallback, since many domains are turning RC4 off. On a plain SSSD join, machine auth should use an enrolled machine certificate instead (1.6): pact's own AD CS RPC client (Q23) gets it with the machine's Kerberos keytab, so no password is needed.
 
 ### 1.6 Single sign-on mode
 **Decided:** SSO means pact gets the network credentials without the user typing them. There are two kinds:
@@ -173,12 +173,12 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
 **Proposed:**
 - *Domain login* is user-only, because a machine has no login. Machine SSO is the enrolled-certificate kind.
 - *Domain login*: no common EAP method accepts a Kerberos ticket, so the ticket can't be handed to the supplicant directly. There are two ways around that. **Decided (Q14):** pact supports both, plus an automatic choice between them:
-  - **password**: a PAM hook passes the login password to the pact daemon, which uses it for PEAP-MSCHAPv2 or EAP-TTLS, as in LDAP mode. The password stays in memory only and is dropped at logout.
+  - **password**: a PAM hook passes the login password to the pact daemon, which uses it for PEAP-MSCHAPv2 or EAP-TTLS, as in LDAP mode. It is stored in pact's root-only NetworkManager profile while the user is logged in (Q38). Removing it at logout is Proposed.
   - **certificate**: the Kerberos login is used to enroll a user certificate from AD CS, and then EAP-TLS is used. No password is handled.
   - **auto**: the certificate way where AD CS is available, the password way otherwise.
 - *Domain login*, further proposals:
   - Each profile has a setting `password` / `certificate` / `auto`, defaulting to `auto`. `auto` uses the certificate way when the profile has an AD CS enrollment source and enrollment succeeds, and falls back to the password way otherwise.
-  - The PAM hook (e.g. `pam_exec` with `expose_authtok`) hands the password only to the daemon, over its local API. The daemon accepts it only from root, and never logs it or writes it to disk.
+  - The PAM hook (e.g. `pam_exec` with `expose_authtok`) hands the password only to the daemon, over its local API. The daemon accepts it only from root and never logs it. The only place it is written is that root-only profile (Q38).
   - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking. pact's own RPC client (Q23) can use the user's ticket just as it uses the machine's; `certmonger-session` (1.8) is the other option.
 - *Enrolled certificate*: works for machine and user, then EAP-TLS, as in Certificate mode. Certificates must be renewed before they expire. AD CS can be reached two ways: over RPC (MS-ICPR), which every AD CS offers and which the existing code uses (1.4), or through the optional CEP/CES web services, which is all `cepces` speaks.
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
@@ -243,13 +243,17 @@ Notes:
 2. Network changes go through **`nmcli`**.
 3. Whenever a system file is going to be modified, pact first makes a **backup copy**.
 
+**Secrets — Decided (Q38):** secrets (passwords, a private key's password) are **stored in pact's NetworkManager profile**, a root-only file, as NetworkManager does by default for system profiles. That covers machine auth at boot and the domain-login password alike. They never appear in `nmcli` arguments, which every local user can read. Instead pact writes them by feeding `nmcli connection edit` on its standard input. That must be tested on Pardus 25.
+
 **Proposed (not decided):**
 - Rule 3 applies whether pact edits a file itself or runs a tool that changes it. pact backs up the files it knows the tool will touch, for example:
   - `pam-auth-update` changes `/etc/pam.d/common-*`;
   - `adcli update` can change `/etc/krb5.keytab`, and with `--add-samba-data` also Samba's `secrets.tdb`;
   - `nmcli` writes profiles under `/etc/NetworkManager/system-connections/`.
-- Backups go to `/var/backups/pact/<date-time>/<original path>`, keeping owner and permissions. The directory is root-only, because some backed-up files hold secrets (keytab, `secrets.tdb`). Each change is logged with its backup path, and backups are never deleted automatically.
-- When activating a changed profile, pact uses NetworkManager's checkpoints (`nmcli device checkpoint`), so a failed change rolls back by itself, as the pilot's install guide does for testing.
+- **Backup location — Decided (Q40): `/var/backups/pact`**, Debian's usual place for backups. Each change gets `/var/backups/pact/<date-time>/<original path>`.
+  - Proposed: owner and permissions are kept, and the directory is root-only, because some backed-up files hold secrets (keytab, `secrets.tdb`, NetworkManager profiles). Each change is logged with its backup path, and backups are never deleted automatically.
+- **Failed change — Decided (Q39): re-apply the previous settings.** When a changed profile fails to connect, pact puts the previous settings back through `nmcli`, then logs it and raises the error (Q16). The machine stays on its last working 802.1X profile and can still be reached. `nmcli device checkpoint`, which the pilot's install guide uses for manual testing, isn't used: it waits for someone to confirm the change and otherwise rolls it back.
+  - Proposed: pact reads the profile's current settings, secrets included, before changing it. That is the same read `apply` does to compare. On a first `apply` there is no earlier pact profile to go back to. Removing the new one would leave the link without 802.1X (Q16), so pact keeps it and only logs and raises the error.
 - Where no tool exists, pact edits the file with a format-aware writer (never `sed`), after the backup, and checks the result with the owner's checker where one exists. Example: no tool sets `ad_update_samba_machine_account_password` (Q25), so pact writes it into `sssd.conf`, runs `sssctl config-check` (`sssd-tools`, in the Pardus repositories), then restarts SSSD.
 - `nmcli` output is read in its terse, script-friendly form (`-t` / `-g`), as the pilot does.
 - Files installed by pact's own package (systemd units, D-Bus and polkit policies, the `pam-auth-update` profile) are managed by dpkg, not edited at run time.
@@ -265,7 +269,7 @@ Notes:
 - a root daemon serves thin CLI, TUI and GUI clients (2.4);
 - clients talk to the daemon over **D-Bus** (Q7).
 
-Still **not decided**: the interface sketches in 2.2 and the package layout in 2.5 (Proposed, to be settled when the issues are written), and the D-Bus details in 2.4.
+Still **not decided**: the interface sketches in 2.2 and the file names in 2.5 (Proposed, to be settled when the issues are written; the flat layout is decided, Q36), and the D-Bus details in 2.4. The connector and backend issues are #17 and #18.
 
 ### 2.1 Don't reimplement 802.1X
 Linux already has a supplicant (`wpa_supplicant`) that runs the EAP exchange, usually managed by NetworkManager. Pardus uses NetworkManager. pact **configures and controls** the supplicant; it does not speak EAP itself.
@@ -285,7 +289,7 @@ Connector interface (sketch, Proposed):
 - name
 - which scopes it supports (machine, user, or both)
 - configuration fields: name, type, required, secret
-- `validate(config)`
+- `validate(config)`: **Decided (Q37):** returns every problem it finds, one per field, so a form can mark each wrong field at once and the CLI prints them all. An empty list means the settings are valid.
 - `build_eap_settings(config)`, returning settings a backend can apply
 
 Backend interface (sketch, Proposed):
@@ -315,14 +319,14 @@ So:
 - Errors travel as D-Bus error names such as `tr.org.pardus.pact.Error.AuthenticationFailed`, carrying their values, so clients translate them (3.5).
 - **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pact needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
 
-### 2.5 Package layout (sketch) — Proposed
+### 2.5 Package layout
+**Decided (Q36): flat.** Packages sit directly under `pact/`, with no `core/` level. The file names inside are a sketch (Proposed).
 ```
 pact/
   utils.py
-  core/
-    connectors/   base.py, none.py, password.py, certificate.py, directory_service.py, sso.py
-    backends/     base.py, networkmanager.py, wpa_supplicant.py
-    profiles.py   machine/user profiles, scope, switching
+  connectors/     base.py, none.py, password.py, certificate.py, directory_service.py, sso.py
+  backends/       base.py, networkmanager.py
+  profiles.py     machine/user profiles, scope, switching
   daemon/         root service + API
   cli/
   tui/
@@ -459,6 +463,11 @@ If the tests fail, stop and report instead of merging.
   - [x] #7 Project scaffolding: `pyproject.toml`, `src/pact/`, pytest, a smoke test
   - [x] #8 Document the package and `utils.py` convention in `CONTRIBUTING.md`
   - [x] #9 Root `pact/utils.py`: base `Fixer` and `Checker`, empty for now (`Fixer.number` dropped: only an example)
+- [x] Create the next issues:
+  - [ ] #15 `PactError` exception classes
+  - [ ] #16 Back up system files before pact changes them (needs #15)
+  - [ ] #17 Auth connector base class and `EapSettings`
+  - [ ] #18 Supplicant backend base class and NetworkManager backend (`nmcli`) (needs #15, #16, #17)
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -503,6 +512,13 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Created the next issues: #15 (`PactError`), #16 (backups), #17 (auth connector base and `EapSettings`), #18 (supplicant backend and NetworkManager).
+- **2026-12-18**: Answered Q40: backups go to `/var/backups/pact`. No open questions remain; the four drafted issues have no open choices left.
+- **2026-12-18**: Answered Q39: when a changed profile fails to connect, pact re-applies the previous settings through `nmcli`, then logs and raises the error. Proposed: read the old settings before the change; on a first `apply` there is nothing to go back to, so pact keeps the new profile and only reports.
+- **2026-12-18**: Answered Q38: all secrets, including the domain-login password, are stored in pact's root-only NetworkManager profile, written through `nmcli connection edit` on standard input, never as `nmcli` arguments. Updated 1.5, where the computer-account password's stored copy must be refreshed after it changes, and 1.6, where the login password is no longer memory-only.
+- **2026-12-18**: Answered Q37: a connector's `validate()` lists every problem, one per field, instead of stopping at the first.
+- **2026-12-18**: Answered Q36: the package layout is flat (`pact/connectors/`, `pact/backends/`, `pact/profiles.py`, …), with no `core/` level.
+- **2026-12-18**: Drafted the next four issues: `PactError`, backing up system files, the auth connector base class with `EapSettings`, and the supplicant backend with NetworkManager. Opened Q36–Q40 for their open choices. Found that `nmcli device checkpoint` waits for a confirmation, so the rollback proposal in 1.10 moved to Q39. Fixed a leftover `cepces` reference in 1.5 (dropped in Q23).
 - **2026-12-18**: Solved #9: root `src/pact/utils.py` with empty `Fixer` and `Checker`, and a test that they hold only static methods. Tests pass on Python 3.12.1 and 3.13.0.
 - **2026-12-18**: Solved #8: `CONTRIBUTING.md` documents the package and `utils.py` convention, both rules from 3.2, and that names in its examples are only illustrations.
 - **2026-12-18**: `Fixer.number` was only an example, like `Checker.is_ip` (Q18), and pact may never need it. So #9 gives the root `Fixer` and `Checker` with no methods yet, plus a test that they hold only static methods; Q5's rules stay in 3.3 in case it is ever needed. `CONTRIBUTING.md` (#8) marks its example names as illustrations.
