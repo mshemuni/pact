@@ -1,0 +1,25 @@
+[build-system]
+# setuptools 77 is the first with SPDX `license` and `license-files` (PEP 639).
+# Pardus 25 ships python3-setuptools 78.1.1.
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pact"
+version = "0.1.0"
+description = "Pardus Connectivity: manages 802.1X authentication on Pardus"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+# Pardus 25 runs Python 3.13; development uses 3.12.
+requires-python = ">=3.12"
+
+[project.optional-dependencies]
+# Pardus 25 ships python3-pytest 8.3.5.
+dev = ["pytest>=8.3"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
