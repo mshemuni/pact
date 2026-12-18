@@ -453,7 +453,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Share the existing working code (in git-ignored `data/`; summary in 1.4)
 - [x] Answer the open questions
 - [x] Create the first GitHub issues:
-  - [ ] #6 Ignore `.idea/` in `.gitignore` (the line is commented out at the moment)
+  - [x] #6 Ignore `.idea/` in `.gitignore` (the line is commented out at the moment)
   - [ ] #7 Project scaffolding: `pyproject.toml`, `src/pact/`, pytest, a smoke test
   - [ ] #8 Document the package and `utils.py` convention in `CONTRIBUTING.md`
   - [ ] #9 Root `pact/utils.py`: base `Fixer` and `Checker`, `Fixer.number` + tests (needs #7)
@@ -501,6 +501,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Solved #6: `.gitignore` now ignores `.idea/`.
 - **2026-12-18**: Created the first GitHub issues: #6 (ignore `.idea/`), #7 (project scaffolding), #8 (`CONTRIBUTING.md` convention), #9 (root `utils.py`). Each box is ticked when its PR merges.
 - **2026-12-18**: Decided: the two rules in 3.2 are part of the convention and go into `CONTRIBUTING.md`. They are that a parent's `utils.py` never imports from its subpackages, and that static methods can't see a subclass's overrides, which is an accepted limitation.
 - **2026-12-18**: Answered Q8: "ship it" merges pull requests with squash. No open questions remain.
