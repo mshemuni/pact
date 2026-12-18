@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# pact: local reference material (existing code, certificates, site config); never commit
+/data/
