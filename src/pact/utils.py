@@ -7,6 +7,9 @@ import math
 import os
 from pathlib import Path
 
+# Where pact backs up a system file before changing it (todo.md 1.10, Q40).
+BACKUP_DIR = Path("/var/backups/pact")
+
 
 class Fixer:
     """Turns a value into the expected form. Static methods only.
