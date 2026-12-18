@@ -297,6 +297,6 @@ def test_discover(monkeypatch, caplog):
     assert "already taken" in skipped
 
 
-def test_discover_with_nothing_installed():
-    # pact ships no connectors yet, so the real entry-point group is empty.
+def test_discover_with_nothing_installed(monkeypatch):
+    monkeypatch.setattr(base.importlib.metadata, "entry_points", lambda *, group: [])
     assert discover() == {}
