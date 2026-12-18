@@ -6,7 +6,7 @@
 - License: AGPL-3.0
 - Language: Python ≥ 3.12
 - Target: Pardus 25 (Debian 13)
-- Distribution: PyPI. Working name `pact`; the final name is chosen before the first PyPI release.
+- Distribution: `.deb` packages only (no PyPI). Working name `pact`.
 
 Items marked **Decided** were agreed on. Items marked **Proposed** are suggestions waiting for an answer; each one has a matching entry under [Open questions](#open-questions).
 
@@ -251,28 +251,30 @@ class Checker(_Checker):
   - empty `list` / `tuple`, or more than one element → `ValueError`. Raising was chosen over taking the first element, because silently dropping values would hide bad input.
   - anything else → `ValueError`
 
-### 3.4 Project setup
+### 3.4 Project setup and distribution
 **Decided:**
 - Target: Pardus 25 (Debian 13).
 - `requires-python = ">=3.12"`. Development uses Python 3.12.
-- pact is published on **PyPI**.
-- **Working name (Q19):** `pact`, for the import package and the command, for now. The final PyPI and import names are chosen later, and must be chosen before the first PyPI release, because `pact` is taken there. Renaming the import package changes every import: that's mechanical, but the work grows with the code. Until then, don't install `pact-python` in the development environment.
+- **Distribution: `.deb` packages only, no PyPI (Q20).** This replaces the PyPI plan from Q9.
+- **Working name (Q19):** `pact`, for the package, the import package and the command, for now. The final name is chosen later. Renaming the import package changes every import: that's mechanical, but the work grows with the code.
 - The TUI uses Debian 13's own Textual (`python3-textual` 2.1.2) and is written against its API (Q24).
-- `src/` layout: `src/pact/…`. This is the recommended layout for published packages: tests run against the installed package, so a file missing from the package is caught before release.
+- `src/` layout: `src/pact/…` (Q9). It still helps without PyPI: tests run against the installed package, so a file missing from the package is caught before it ships.
 
 **Constraints found (2026-12-18):**
-- The PyPI name `pact` is taken by an old promises library (last release 2019).
-- `pact-python`, an actively maintained contract-testing tool, also installs an import package called `pact`. If both are installed in one environment, they overwrite each other's files. It installs no `pact` command.
-- Debian 13 refuses `pip install` into the system Python (PEP 668). A wheel also can't install system files such as a systemd service, D-Bus policy or PAM hook. Installing them: Q20.
+- The name `pact` is free in Debian 13 and in the Pardus 25 repository: no package, no `/usr/bin/pact`, no Python module of that name.
+- `pact-python`, a contract-testing tool on PyPI, also installs an import package called `pact`. It isn't packaged in Debian, so it only matters in a development venv: don't install it there.
 
 **Proposed:**
-- Pardus 25's system Python is 3.13, and the daemon runs on it, so tests run on both 3.12 and 3.13.
+- Pardus 25's system Python is 3.13 and the `.deb` always runs on it. Development uses 3.12, so tests run on both.
 - `pyproject.toml`; tests with `pytest` in `tests/`.
-- Releases are built and uploaded by GitHub Actions using PyPI trusted publishing, so no PyPI token is stored anywhere.
-- As with Textual (Q24), pact is written against the version Debian 13 ships for every runtime dependency, so the `.deb` depends only on system packages.
-- The PyPI extras stay on the same major version (e.g. `textual>=2.1.2,<3`, `click>=8.1.8`), so a PyPI install behaves like the `.deb`.
-- Tests run with a constraints file pinning Debian 13's versions, so they cover what Pardus actually installs.
-- The TUI and GUI are optional extras (`[tui]`, `[gui]`), so a machine that only needs the daemon and CLI stays small. Under pip, PyGObject (GTK 4) compiles from source and needs system development packages; the Pardus `.deb` uses the system's `python3-gi` instead (Q20).
+- Packaging uses Debian's standard Python tooling (a `debian/` directory with `dh-python` / `pybuild`) rather than custom scripts (1.8).
+- Split into binary packages, so a machine that only needs the daemon and CLI doesn't pull in GTK:
+  - `pact`: the daemon, the CLI, the connectors and the system files: systemd service, D-Bus policy, and the PAM hook as a `pam-auth-update` profile (Debian's standard way to add to the PAM stack);
+  - `pact-tui`: adds the TUI; depends on `python3-textual`;
+  - `pact-gui`: adds the GUI; depends on `python3-gi` and `gir1.2-gtk-4.0`.
+- Every runtime dependency is a Debian 13 package, used at the version Debian 13 ships (as with Textual, Q24).
+- CI (GitHub Actions) runs the tests inside a Debian 13 container with those system packages, builds the `.deb` files and attaches them to a GitHub release. Getting them into the Pardus repository is a separate step.
+- In a development venv, a constraints file pins Debian 13's versions. PyGObject compiles under pip and needs system development packages (GObject introspection and cairo headers), so the GUI may be easier to develop in a Debian 13 / Pardus 25 VM or container.
 
 ---
 
@@ -319,9 +321,10 @@ If the tests fail, stop and report instead of merging.
 - [ ] Connectors: `NoAuth`, `UserPassword`, `Certificate`, `DirectoryService`, `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
 - [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
-- [ ] Choose the final PyPI and import names (must happen before the first PyPI release)
-- [ ] PyPI release workflow: GitHub Actions + trusted publishing (needs the final names)
-- [ ] Installing the system parts: systemd service, D-Bus policy, PAM hook (depends on Q20)
+- [ ] Choose the final package and import names (`pact` is free in Debian 13 and Pardus 25; Pardus's own apps are named `pardus-*`)
+- [ ] Debian packaging (`debian/`, `dh-python`), split into `pact`, `pact-tui` and `pact-gui`
+- [ ] System files in the `.deb`: systemd service, D-Bus policy, PAM hook through `pam-auth-update`
+- [ ] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases
 - [x] Check which runtime dependencies are packaged in Debian 13 (results in 1.8)
 - [ ] Get cepces onto Pardus 25 for AD CS enrollment (Q23)
 - [ ] Test user certificate enrollment through `certmonger-session` with the user's Kerberos ticket
@@ -343,7 +346,6 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 | Q7 | **Daemon ↔ client communication** | D-Bus / Unix socket | D-Bus |
 | Q8 | **Merge method** when shipping | squash / merge commit / rebase | squash |
 | Q17 | **"No authentication" on Wi-Fi**: does pact manage non-802.1X Wi-Fi? | (a) no: pact removes its 802.1X settings and leaves open/WPA-Personal networks to NetworkManager; (b) yes: pact also manages open and WPA-Personal networks | (a) |
-| Q20 | **Installing the system parts** (systemd service, D-Bus policy, PAM hook) | (a) a `.deb` package for Pardus; (b) install from PyPI into its own environment (e.g. pipx), then a `pact install-system` command run as root; (c) both | (c) |
 | Q23 | **cepces** (AD CS enrollment) isn't packaged for Debian or on PyPI. How does it get onto Pardus 25? | (a) package it as its own `.deb` (and offer it to Debian/Pardus); (b) bundle it inside pact's `.deb`; (c) install it from upstream during setup | (a) |
 | Q25 | **SSSD joins without Samba's password copy** (likely the case for Pardus Domain Joiner): the computer-account option can't work on them as they are. What does pact do? | (a) only report it: log + error (Q16); (b) offer a command that fixes it: set `ad_update_samba_machine_account_password = true` and run `adcli update --add-samba-data`; (c) fix it automatically; (d) also propose the change to Pardus Domain Joiner (GPL-3.0) | (b) + (d) |
 
@@ -353,6 +355,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Answered Q20: distribution is `.deb` packages only, no PyPI. This reverses the PyPI part of Q9; the `src/` layout stays. Checked that `pact` is free in Debian 13 and Pardus 25. Proposed `dh-python` packaging split into `pact` / `pact-tui` / `pact-gui`, the PAM hook through `pam-auth-update`, and CI that tests and builds the `.deb` files in a Debian 13 container.
 - **2026-12-18**: Answered Q19: keep `pact` as the working name for now; the final PyPI and import names are chosen later, before the first PyPI release. Added a todo item for it.
 - **2026-12-18**: Dropped Q18: `Checker.is_ip` was only an example of a `Checker` method, not a planned method. Checker methods are added when a feature needs them.
 - **2026-12-18**: Answered Q21: the GUI looks like Pardus's native GTK apps (reference: "Bilgisayarım"), which means plain GTK 4 without libadwaita, since libadwaita ignores the system theme. Found Pardus Domain Joiner (SSSD or winbind) in the Pardus 25 repository; its SSSD joins likely lack Samba's password copy, so opened Q25. Ruled out `libpardus` (not in the repository, no license).
