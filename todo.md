@@ -334,6 +334,16 @@ pact/
 ```
 Third-party connectors are discovered through Python entry points, so they can ship as separate `.deb` packages.
 
+### 2.6 Profiles
+A profile ties one target (a wired interface or a Wi-Fi SSID) to one connector and its settings, for machine or user scope. The issue is #28.
+
+The answers below were given by approving the drafted issues with the defaults proposed for Q41–Q44 ("Yes, create them", 2026-12-18) *(Claude's reading of the answer)*.
+
+- **Storage — Decided (Q43):** one INI file per profile in `/etc/pact/profiles/`, root-only (`0600`), read and written with `configparser`. The pilot used INI, the standard library reads and writes it, and an admin or a management tool can deploy a profile as a plain file. Changing or deleting a file backs it up first (1.10).
+- **Secrets — Decided (Q44):** a profile's secrets live only in its NetworkManager profile (Q38). pact's own files never hold them. A later `apply`, such as the daily run, reuses the stored ones. If someone deletes the NetworkManager profile, the secret must be entered again.
+- **Files — Decided (Q42):** files a profile refers to (CA certificate, client certificate, private key) are copied into a root-only directory under `/var/lib/pact/` when the profile is applied, and NetworkManager uses the copies, so nobody can swap or delete them behind pact's back.
+- **Proposed:** at most one profile per target and scope, because the backend keeps one NetworkManager profile per target and switches its settings between machine and user.
+
 ---
 
 ## 3. Code conventions
@@ -427,6 +437,7 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
 - The locale is read the standard way: the first supported language found in `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG`, using only the language part (`tr_TR.UTF-8` → `tr`).
 - The daemon runs as root with the system locale, while each user may use another language. So the daemon sends errors to clients as a code plus values, and each client shows them in its own language.
 - **Decided (Q29): logs are always in English,** whatever the settings or locale. Admins read, search and share the journal, and one language keeps that simple.
+- **Connector texts — Decided (Q41):** field labels, help texts and `validate()` problems are English source texts marked for gettext. Each connector names its gettext domain (`pact` for pact's own), so a third-party `.deb` ships its own translations. Each client translates them into its user's language. A `Problem` becomes a template plus values, like `PactError`, so values are never part of the text to translate. Decided by approving the drafted issues (2.6) *(Claude's reading of the answer)*. The issue is #24.
 
 ---
 
@@ -468,11 +479,18 @@ If the tests fail, stop and report instead of merging.
   - [x] #16 Back up system files before pact changes them (needs #15)
   - [x] #17 Auth connector base class and `EapSettings`
   - [x] #18 Supplicant backend base class and NetworkManager backend (`nmcli`) (needs #15, #16, #17)
+- [x] Create the next issues:
+  - [ ] #24 Translations: gettext, language choice and translatable connector texts
+  - [ ] #25 `NoAuth` connector (needs #24)
+  - [ ] #26 `UserPassword` connector (PEAP and TTLS) (needs #24)
+  - [ ] #27 `Certificate` connector (EAP-TLS) and certificate checks (needs #24)
+  - [ ] #28 Profiles: store pact's profiles and apply them
+  - [ ] #29 Check the NetworkManager backend on Pardus 25
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
-- [ ] Abstract auth connector base class
-- [ ] Abstract supplicant backend base class + NetworkManager backend
+- [x] Abstract auth connector base class (#17)
+- [x] Abstract supplicant backend base class + NetworkManager backend (#18)
 - [ ] Machine / user profiles and identity switching on login and logout
 - [ ] Daemon and its D-Bus API: bus name, polkit actions, error names
 - [ ] Connectors: `NoAuth`, `UserPassword`, `Certificate`, `DirectoryService`, `SingleSignOn`
@@ -512,6 +530,9 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-18**: Created the next issues: #24 (translations), #25 (`NoAuth`), #26 (`UserPassword`), #27 (`Certificate` and certificate checks), #28 (profiles) and #29 (the Pardus 25 check of the NetworkManager backend). Ticked the connector and backend base-class items in the Later list, done in #17 and #18.
+- **2026-12-18**: Answered Q41–Q44 by approving the drafted issues with their proposed defaults ("Yes, create them") *(Claude's reading of the answer)*. Q41: connector texts are English source texts for gettext, translated by each client, with a gettext domain per connector. Q42: files a profile refers to are copied into a root-only directory under `/var/lib/pact/`. Q43: one root-only INI file per profile in `/etc/pact/profiles/`. Q44: a profile's secrets live only in its NetworkManager profile. Recorded in 2.6 and 3.5. No open questions remain.
+- **2026-12-18**: Drafted the next six issues: translations (gettext, language choice, translatable connector texts), the `NoAuth`, `UserPassword` and `Certificate` connectors (the last with certificate checks), profiles (storing and applying them), and the Pardus 25 check of the NetworkManager backend left over from #18. Opened Q41–Q44 for their open choices. Not created on GitHub yet.
 - **2026-12-18**: Solved #18: `pact.backends` with `Target` (a wired interface or a Wi-Fi SSID), `State`, `Status` and the abstract `Backend`, plus the NetworkManager backend, which works only through `nmcli`. It adds an extra "disconnected" state (profile exists but is not in use), connects right after `apply` when the cable is in or the network is visible (the pilot relied on autoconnect), and keeps profiles created by the pilot apart from its own. Writing secrets through `nmcli connection edit` is still to be tested on Pardus 25.
 - **2026-12-18**: Solved #16: `pact.backup.backup()` copies files to `/var/backups/pact/<date-time>/<original path>` (root-only, keeping content, permissions, owner and timestamps) and raises `BackupFailed` if it cannot. A file that does not exist yet is skipped and logged. `BACKUP_DIR` is in `src/pact/utils.py`.
 - **2026-12-18**: Solved #17: `pact.connectors` with `Connector`, `Field`, `Scope`, `EapSettings` and discovery through the `pact.connectors` entry-point group. The root `Checker` gained `is_text`, `is_number`, `is_boolean` and `is_file` for `validate()`. Problem messages are English for now; the Translations issue may give them codes, like `PactError`.
