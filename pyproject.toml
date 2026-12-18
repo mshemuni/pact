@@ -18,6 +18,7 @@ requires-python = ">=3.12"
 # The name on the left must match the connector's `name`.
 [project.entry-points."pact.connectors"]
 none = "pact.connectors.none:NoAuth"
+user-password = "pact.connectors.password:UserPassword"
 
 [project.optional-dependencies]
 # Pardus 25 ships python3-pytest 8.3.5.

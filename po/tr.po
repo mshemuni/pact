@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-18 11:56+0300\n"
+"POT-Creation-Date: 2026-12-18 15:44+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -69,6 +69,66 @@ msgstr "var olan bir dosya olmalı"
 #: src/pact/connectors/none.py
 msgid "No authentication"
 msgstr "Kimlik doğrulama yok"
+
+#: src/pact/connectors/password.py
+msgid "Username and password"
+msgstr "Kullanıcı adı ve parola"
+
+#: src/pact/connectors/password.py
+msgid "Method"
+msgstr "Yöntem"
+
+#: src/pact/connectors/password.py
+msgid "How the username and password are sent: PEAP with MSCHAPv2 (the usual choice with Active Directory), TTLS with PAP, or TTLS with MSCHAPv2."
+msgstr "Kullanıcı adı ve parolanın nasıl gönderileceği: MSCHAPv2 ile PEAP (Active Directory ile genellikle bu seçilir), PAP ile TTLS ya da MSCHAPv2 ile TTLS."
+
+#: src/pact/connectors/password.py
+msgid "Username"
+msgstr "Kullanıcı adı"
+
+#: src/pact/connectors/password.py
+msgid "The name to log in with, such as user@example.org or DOMAIN\\user."
+msgstr "Oturum açmak için kullanılan ad, örneğin user@example.org ya da DOMAIN\\user."
+
+#: src/pact/connectors/password.py
+msgid "Password"
+msgstr "Parola"
+
+#: src/pact/connectors/password.py
+msgid "Anonymous identity"
+msgstr "Anonim kimlik"
+
+#: src/pact/connectors/password.py
+msgid "Sent unencrypted instead of the username, before the encrypted tunnel is set up. Leave it empty to send the username."
+msgstr "Şifreli tünel kurulmadan önce kullanıcı adının yerine şifrelenmeden gönderilir. Kullanıcı adının gönderilmesi için boş bırakın."
+
+#: src/pact/connectors/password.py
+msgid "CA certificate"
+msgstr "CA sertifikası"
+
+#: src/pact/connectors/password.py
+msgid "The certificate of the authority that signed the RADIUS server's certificate."
+msgstr "RADIUS sunucusunun sertifikasını imzalayan sertifika yetkilisinin sertifikası."
+
+#: src/pact/connectors/password.py
+msgid "Server name"
+msgstr "Sunucu adı"
+
+#: src/pact/connectors/password.py
+msgid "The RADIUS server's name as written in its certificate, such as radius.example.org."
+msgstr "RADIUS sunucusunun sertifikasında yazan adı, örneğin radius.example.org."
+
+#: src/pact/connectors/password.py
+msgid "Check the server"
+msgstr "Sunucuyu doğrula"
+
+#: src/pact/connectors/password.py
+msgid "Check the RADIUS server's certificate. Without this check, a fake access point or switch can capture the password."
+msgstr "RADIUS sunucusunun sertifikasını doğrular. Bu doğrulama olmadan sahte bir erişim noktası ya da ağ anahtarı parolayı ele geçirebilir."
+
+#: src/pact/connectors/password.py
+msgid "required to check the RADIUS server's certificate"
+msgstr "RADIUS sunucusunun sertifikasını doğrulamak için zorunlu"
 
 #: src/pact/errors.py
 msgid "pact failed"

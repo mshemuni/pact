@@ -202,10 +202,23 @@ class Connector(ABC):
         """A problem with one of this connector's settings, in this connector's gettext domain."""
         return Problem(field_name, template, values, type(self).domain)
 
+    def with_defaults(self, settings: Mapping[str, object]) -> dict[str, object]:
+        """Every declared field's value, with its ``default`` where the value is missing or blank.
+
+        Settings that aren't declared are left out. For ``build``, which gets
+        only settings that ``validate`` accepted.
+        """
+        return {f.name: f.default if self.is_missing(settings.get(f.name)) else settings[f.name] for f in self.fields}
+
+    @staticmethod
+    def is_missing(value: object) -> bool:
+        """``True`` for a value that counts as not given: ``None``, or blank text."""
+        return value is None or (Checker.is_text(value) and not value.strip())
+
     @staticmethod
     def _check_field(f: Field, value: object) -> Problem | None:
         """The base checks, whose texts are pact's own."""
-        if value is None or (Checker.is_text(value) and not value.strip()):
+        if Connector.is_missing(value):
             return Problem(f.name, N_("required")) if f.required else None
         if f.kind is FieldKind.TEXT and not Checker.is_text(value):
             return Problem(f.name, N_("must be text"))
