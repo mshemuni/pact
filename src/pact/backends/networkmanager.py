@@ -8,6 +8,9 @@
   ``Corp (pc1)``, the user's for a user, ``Corp (alice)``, and ``Corp (users)``
   for any user. Another profile may have the same name, so pact never looks one
   up by name.
+- A named user's profile is limited to that user (``connection.permissions``):
+  otherwise anyone logged in could connect with it and be on the network as
+  them. NetworkManager then also lets that user read and change it directly.
 - The machine's profile connects automatically. Until switching between
   machine and user at login exists, a user profile is created with
   autoconnect off and isn't connected, so the machine's stays in use.
@@ -23,29 +26,29 @@ What ``nmcli`` does was checked with NetworkManager 1.52 on Pardus 25 (#29).
 """
 
 import logging
-import os
 import socket
-import subprocess
 import time
-import unicodedata
 import uuid
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
 from pathlib import Path
 
 from pact import utils as root_utils
 from pact.backends import utils
 from pact.backends.base import Backend, Owner, State, Status, Target, TargetKind
+from pact.backends.logins import Logins
+from pact.backends.supplicant import Result, SupplicantLog, read_supplicant_log, refusal, run_command
 from pact.backends.utils import Checker
-from pact.connectors import Scope
 from pact.backup import backup
-from pact.connectors import EapSettings
+from pact.connectors import EapSettings, Scope
 from pact.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed, PactError
 
 log = logging.getLogger(__name__)
 
 # nmcli's exit status when a connection or device doesn't exist.
 NOT_FOUND = 10
+
+# NetworkManager's device state from which a device can connect. Below it, the cable is out, for example.
+_DISCONNECTED = 30
 
 # NetworkManager device-state reasons (NMDeviceStateReason) that mean 802.1X failed:
 # 7 no secrets, 8 supplicant disconnected, 9 supplicant config failed, 10 supplicant failed.
@@ -56,10 +59,7 @@ _AUTH_TIMEOUT = 11  # the supplicant took too long
 # nobody answers, then asks for new secrets, and `connection up` fails with this.
 # It fails with it at once when a stored secret is wrong, such as a key's password.
 # By then the device's own reason is gone: it is reset at once (seen on 1.52).
-_NO_SECRETS = "Secrets were required, but not provided"
-
-# NetworkManager's timer can end a little early: 9.8 of 10 seconds was seen.
-_TIMER_MARGIN = 2
+_NO_SECRETS = utils.NO_SECRETS
 
 _NAME = "connection.id"  # the name people see
 
@@ -71,40 +71,12 @@ _CERTIFICATES = ("802-1x.ca-cert", "802-1x.client-cert", "802-1x.private-key")
 # NetworkManager's secret properties, and the EapSettings fields they hold.
 _SECRET_FIELDS = {"802-1x.password": "password", "802-1x.private-key-password": "private_key_password"}
 
-
-@dataclass(frozen=True)
-class Result:
-    returncode: int
-    stdout: str
-    stderr: str
-
-
 Runner = Callable[[list[str], str | None], Result]
-SupplicantLog = Callable[[float], str]
-
-
-def _run_command(command: list[str], stdin: str | None = None) -> Result:
-    """Run a command without a shell, in English so its output can be parsed.
-
-    The locale is ``C.UTF-8``: in plain ``C``, nmcli prints every non-ASCII
-    character as ``?``, in names, paths and secrets alike.
-    """
-    env = {name: value for name, value in os.environ.items() if name != "LANGUAGE"}
-    process = subprocess.run(
-        command, input=stdin, capture_output=True, encoding="utf-8", env={**env, "LC_ALL": "C.UTF-8"}, check=False
-    )
-    return Result(process.returncode, process.stdout, process.stderr)
 
 
 def run_nmcli(args: list[str], stdin: str | None = None) -> Result:
-    return _run_command(["nmcli", *args], stdin)
-
-
-def read_supplicant_log(since: float) -> str:
-    """What wpa_supplicant wrote to the journal since ``since``, in seconds since the epoch."""
-    _run_command(["journalctl", "--sync"])  # so the latest messages are in it
-    options = ["--quiet", "--no-pager", "--output", "cat", "--unit", "wpa_supplicant", "--since", f"@{since:.6f}"]
-    return _run_command(["journalctl", *options]).stdout
+    """Run nmcli without a shell, in English."""
+    return run_command(["nmcli", *args], stdin)
 
 
 def _split(line: str) -> list[str]:
@@ -172,11 +144,6 @@ def _short_name(host_name: str) -> str:
     return name if name not in _NO_HOST_NAME and name.isprintable() else "machine"
 
 
-def _cert_error(event: str) -> str:
-    """The text in ``err='…'`` at the end of wpa_supplicant's certificate error."""
-    return event.partition(" err='")[2].removesuffix("'") or "unknown error"
-
-
 def _pairs(properties: dict[str, str]) -> list[str]:
     return [item for pair in properties.items() for item in pair]
 
@@ -184,7 +151,7 @@ def _pairs(properties: dict[str, str]) -> list[str]:
 def _check_secret(name: str, value: str) -> None:
     # A line break would end the editor command and start another one. The editor takes other
     # control characters as editing keys: a tab is dropped, Ctrl-U deletes what is before it.
-    if any(unicodedata.category(c) == "Cc" for c in value) or value != value.strip():
+    if not Checker.is_secret(value):
         raise ValueError(f"{name} can't be stored: it has a control character or leading or trailing spaces")
 
 
@@ -195,7 +162,8 @@ class NetworkManager(Backend):
     tests pass fakes. ``machine_id`` defaults to ``/etc/machine-id``.
     ``cable_prefix`` starts the names of cable profiles; it comes from pact's
     settings (``pact.settings.load()``). ``host_name`` returns the machine's
-    name, and is asked each time, as it may change.
+    name, and is asked each time, as it may change. ``logins`` holds the last
+    802.1X results, which the daemon notes there (``LoginWatcher``).
     """
 
     def __init__(
@@ -205,6 +173,7 @@ class NetworkManager(Backend):
         cable_prefix: str = root_utils.CABLE_PREFIX,
         host_name: Callable[[], str] = socket.gethostname,
         supplicant_log: SupplicantLog = read_supplicant_log,
+        logins: Logins | None = None,
     ) -> None:
         if not Checker.is_cable_prefix(cable_prefix):
             raise ValueError(f"not a valid cable prefix: {cable_prefix!r}")
@@ -213,6 +182,7 @@ class NetworkManager(Backend):
         self._cable_prefix = cable_prefix
         self._host_name = host_name
         self._supplicant_log = supplicant_log
+        self._logins = logins if logins is not None else Logins()
 
     # --- names ---------------------------------------------------------------
 
@@ -257,6 +227,7 @@ class NetworkManager(Backend):
                 log.info("renamed profile %s for %s to %s", old_name, target, name)
                 if not changed and not changed_secrets:
                     return True  # the connection itself is as it was, so it stays up
+            self._logins.forget(uid)  # the last result was with other settings
             try:
                 if changed:
                     self._nmcli("connection", "modify", "uuid", uid, *_pairs(properties))
@@ -283,32 +254,35 @@ class NetworkManager(Backend):
             return False
         backup(*self._files(uid))
         self._nmcli("connection", "delete", "uuid", uid)
+        self._logins.forget(uid)
         log.info("deleted profile %s for %s", name, target)
         return True
 
     def status(self, target: Target, owner: Owner) -> Status:
-        """``FAILED`` only for the profile in use: one that connects automatically, on a device left unconnected."""
+        """``FAILED`` when the profile's last login failed and it isn't in use, even if another profile is.
+
+        While it is connecting again, the reason says why the last login failed.
+        """
         uid = self.profile_uuid(target, owner)
         if uid not in self._uuids():
             return Status(State.NOT_CONFIGURED)
+        failure = self._logins.failure(uid)
         device = self._active_device(uid) or (target.name if target.kind is TargetKind.WIRED else None)
         if device is None:
-            return Status(State.DISCONNECTED)
+            return Status(State.DISCONNECTED) if failure is None else Status(State.FAILED, failure)
         info = self._device_info(device)
         if info is None:
             return Status(State.DISCONNECTED, "the device doesn't exist")
-        state = _code(info.get("GENERAL.STATE", ""))
-        reason = info.get("GENERAL.REASON", "")
-        active = info.get("GENERAL.CON-UUID", "")
-        if active == uid and state is not None:
+        state = _code(info.get("GENERAL.STATE", "")) or 0
+        if info.get("GENERAL.CON-UUID", "") == uid:
             if state == 100:
                 return Status(State.CONNECTED)
             if 40 <= state < 100:
-                return Status(State.CONNECTING)
-        code = _code(reason)
-        if not active and (code == _AUTH_TIMEOUT or code in _AUTH_FAILED) and self._autoconnects(uid):
-            return Status(State.FAILED, _reason_text(reason))
-        return Status(State.DISCONNECTED, _reason_text(reason) if code else "")
+                return Status(State.CONNECTING, failure or "")
+        if failure is not None and state >= _DISCONNECTED:
+            return Status(State.FAILED, failure)
+        reason = info.get("GENERAL.REASON", "")
+        return Status(State.DISCONNECTED, _reason_text(reason) if _code(reason) else "")
 
     def stored_secrets(self, target: Target, owner: Owner) -> dict[str, str]:
         current = self._read(self.profile_uuid(target, owner)) or {}
@@ -325,7 +299,8 @@ class NetworkManager(Backend):
             # Only the machine's profile connects by itself until switching at login exists.
             "connection.autoconnect": "yes" if owner.scope is Scope.MACHINE else "no",
             "connection.autoconnect-priority": str(utils.AUTOCONNECT_PRIORITY),
-            "connection.permissions": "",  # a system profile, for every user
+            # A named user's profile is for that user alone. The others are for every user.
+            "connection.permissions": f"user:{owner.user}" if owner.user is not None else "",
         }
         if target.kind is TargetKind.WIFI:
             properties |= {
@@ -463,10 +438,6 @@ class NetworkManager(Backend):
                 return fields[1]
         return None
 
-    def _autoconnects(self, uid: str) -> bool:
-        output = self._nmcli("--terse", "--fields", "connection.autoconnect", "connection", "show", "uuid", uid).stdout
-        return _properties(output).get("connection.autoconnect") == "yes"
-
     def _device_info(self, device: str) -> dict[str, str] | None:
         result = self._nmcli(
             "--terse", "--fields", "GENERAL.STATE,GENERAL.REASON,GENERAL.CON-UUID", "device", "show", device,
@@ -508,11 +479,11 @@ class NetworkManager(Backend):
         code = _code(reason)
         timeout = AuthenticationTimeout(interface=device, seconds=utils.AUTH_TIMEOUT)
         if _NO_SECRETS in result.stderr:
-            refusal = self._refusal(device, start)
-            if refusal is None and seconds >= utils.AUTH_TIMEOUT - _TIMER_MARGIN:
+            refused = refusal(self._supplicant_log(start), device)
+            if refused is None and Checker.is_full_timeout(seconds):
                 error: PactError = timeout
             else:
-                error = AuthenticationFailed(interface=device, reason=refusal or _NO_SECRETS)
+                error = AuthenticationFailed(interface=device, reason=refused or _NO_SECRETS)
         elif code == _AUTH_TIMEOUT:
             error = timeout
         elif code in _AUTH_FAILED:
@@ -522,21 +493,3 @@ class NetworkManager(Backend):
                                   output=result.stderr.strip())  # fmt: skip
         log.error("802.1X on %s with profile %s failed: %s", device, name, error)
         raise error
-
-    def _refusal(self, device: str, since: float) -> str | None:
-        """Why 802.1X was refused on ``device``, or ``None`` if it wasn't, e.g. when nobody answered.
-
-        Only wpa_supplicant's log tells the two apart. These messages are part of its control interface.
-        """
-        started, reason = False, "the login was refused"
-        for line in self._supplicant_log(since).split("\n"):
-            interface, _, event = line.partition(": ")
-            if interface != device:
-                continue
-            if event.startswith("CTRL-EVENT-EAP-STARTED"):
-                started = True
-            elif event.startswith("CTRL-EVENT-EAP-TLS-CERT-ERROR"):
-                reason = f"the server's certificate was not accepted ({_cert_error(event)})"
-            elif event.startswith("CTRL-EVENT-EAP-FAILURE") and started:
-                return reason  # without a start, wpa_supplicant only gave up waiting
-        return None

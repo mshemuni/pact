@@ -1,0 +1,153 @@
+"""How the CLI, TUI and GUI talk to pact's daemon (todo.md 2.4).
+
+A client runs as the user. It opens certificates and keys itself and passes
+them open, so the daemon never opens a file on a user's word (Q42). The
+daemon's errors come back as the same ``PactError`` classes, and each front end
+shows them in its user's language.
+
+A call waits for its answer, which can take minutes: someone may have to type a
+password, and a login that fails takes 75 seconds. A front end with a window
+calls it from a thread of its own.
+"""
+
+import dataclasses
+import logging
+import os
+from typing import TYPE_CHECKING
+
+from pact.backends import State, Status
+from pact.connectors import Connector, FieldKind, Problem
+from pact.daemon import utils, wire
+from pact.daemon.wire import ConnectorInfo, ProfileInfo
+from pact.errors import PactError, ServiceUnavailable
+from pact.profiles import Profile
+
+if TYPE_CHECKING:
+    from gi.repository import Gio, GLib
+
+log = logging.getLogger(__name__)
+
+__all__ = ["Client", "ConnectorInfo", "ProfileInfo"]
+
+
+class Client:
+    """pact's daemon, as Python methods. Every method raises ``PactError``.
+
+    ``interactive=False`` refuses at once what would need a password, for
+    scripts. ``connection`` is the system bus unless a test gives another.
+    """
+
+    def __init__(self, connection: "Gio.DBusConnection | None" = None, interactive: bool = True) -> None:
+        self._connection = connection
+        self._interactive = interactive
+        self._connectors: dict[str, ConnectorInfo] | None = None
+
+    # --- for everyone ------------------------------------------------------------------
+
+    def connectors(self) -> list[ConnectorInfo]:
+        """The installed connectors, with the fields each front end builds its form from (2.3)."""
+        (connectors,) = self._call("ListConnectors")
+        return [wire.unpack_connector(connector) for connector in connectors]
+
+    def profiles(self) -> list[ProfileInfo]:
+        """Every profile with its status, without its settings."""
+        (profiles,) = self._call("ListProfiles")
+        return [wire.unpack_info(profile) for profile in profiles]
+
+    def status(self, name: str) -> Status:
+        state, reason = self._call("GetStatus", "(s)", name)
+        return Status(State(state), reason)
+
+    # --- for your own profiles, or with an administrator's password -------------------------------
+
+    def read(self, name: str) -> Profile:
+        """A profile with its settings, without its secrets. Saving it again keeps the stored ones."""
+        (profile,) = self._call("ReadProfile", "(s)", name)
+        return wire.unpack_profile(profile)
+
+    def check(self, profile: Profile) -> list[Problem]:
+        """Every problem that would stop ``save``."""
+        (problems,) = self._send("CheckProfile", profile)
+        return [wire.unpack_problem(problem) for problem in problems]
+
+    def save(self, profile: Profile) -> bool:
+        """Store and apply a profile. Return whether anything changed."""
+        return self._send("SaveProfile", profile)[0]
+
+    def apply(self, name: str) -> bool:
+        """Apply a stored profile again. Return whether anything changed."""
+        return self._call("ApplyProfile", "(s)", name)[0]
+
+    def delete(self, name: str) -> bool:
+        return self._call("DeleteProfile", "(s)", name)[0]
+
+    # --- calling ------------------------------------------------------------------------------------
+
+    def _send(self, method: str, profile: Profile) -> tuple:
+        """Call a method that takes a profile, with its files open."""
+        from gi.repository import Gio, GLib
+
+        settings = {key: value for key, value in profile.settings.items() if value is not None}
+        descriptors, files = Gio.UnixFDList(), {}
+        for name in self._file_fields(profile.connector):
+            path = settings.get(name)
+            if Connector.is_missing(path):
+                continue
+            settings[name] = os.fspath(path)  # type: ignore[arg-type]
+            try:
+                fd = os.open(settings[name], os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC)
+            except (OSError, ValueError):
+                # Perhaps one of pact's own copies, from read(). The daemon knows, and refuses any other path.
+                continue
+            try:
+                files[name] = (os.path.basename(settings.pop(name)), descriptors.append(fd))
+            finally:
+                os.close(fd)  # the list has its own
+        try:
+            plain = wire.variants(wire.pack_profile(dataclasses.replace(profile, settings=settings)))
+        except TypeError as error:
+            raise ValueError(f"a setting has a value of the wrong type: {error}") from None
+        return self._call(method, GLib.Variant("(a{sv}a{s(sh)})", (plain, files)), descriptors=descriptors)
+
+    def _file_fields(self, connector: str) -> list[str]:
+        if self._connectors is None:
+            self._connectors = {info.name: info for info in self.connectors()}
+        info = self._connectors.get(connector)
+        return [field.name for field in info.fields if field.kind is FieldKind.FILE] if info is not None else []
+
+    def _call(
+        self, method: str, arguments: "GLib.Variant | str | None" = None, *values: object, descriptors: object = None
+    ) -> tuple:
+        from gi.repository import Gio, GLib
+
+        try:
+            if self._connection is None:
+                self._connection = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            message = Gio.DBusMessage.new_method_call(
+                utils.BUS_NAME, utils.OBJECT_PATH, utils.INTERFACE, method
+            )
+            if isinstance(arguments, str):
+                arguments = GLib.Variant(arguments, values)
+            if arguments is not None:
+                message.set_body(arguments)
+            if descriptors is not None and descriptors.get_length():  # type: ignore[attr-defined]
+                message.set_unix_fd_list(descriptors)
+            if self._interactive:
+                message.set_flags(Gio.DBusMessageFlags.ALLOW_INTERACTIVE_AUTHORIZATION)
+            answer, _serial = self._connection.send_message_with_reply_sync(
+                message, Gio.DBusSendMessageFlags.NONE, utils.CALL_TIMEOUT * 1000, None
+            )
+        except GLib.Error as error:
+            raise ServiceUnavailable(reason=error.message) from None
+        body = answer.get_body()
+        content = body.unpack() if body is not None else ()
+        if answer.get_message_type() is Gio.DBusMessageType.ERROR:
+            raise _error(answer.get_error_name(), content)
+        return content
+
+
+def _error(name: str, content: tuple) -> PactError:
+    """The error the daemon raised, or ``ServiceUnavailable`` for one from the bus itself."""
+    if name.startswith(utils.ERROR_PREFIX) and len(content) == 2 and isinstance(content[1], dict):
+        return wire.unpack_error(name, content[1])
+    return ServiceUnavailable(reason=str(content[0]) if content else name)

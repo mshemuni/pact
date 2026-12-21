@@ -1,0 +1,67 @@
+"""Tests for the files the package installs (#37): they must agree with the code."""
+
+import configparser
+import re
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+from pact import utils as root_utils
+from pact.daemon import utils
+
+SYSTEM = Path(__file__).parents[1] / "system"
+LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+
+
+def read_unit(name):
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    parser.read(SYSTEM / name, encoding="utf-8")
+    return parser
+
+
+def test_the_polkit_actions_are_the_ones_the_daemon_asks_for():
+    root = ElementTree.parse(SYSTEM / f"{utils.BUS_NAME}.policy").getroot()
+    actions = {
+        action.get("id"): {item.tag: item.text for item in action.find("defaults")} for action in root.iter("action")
+    }
+    assert actions == {
+        utils.OWN_PROFILES: {"allow_any": "auth_self_keep", "allow_inactive": "yes", "allow_active": "yes"},
+        utils.ALL_PROFILES: dict.fromkeys(("allow_any", "allow_inactive", "allow_active"), "auth_admin_keep"),
+    }
+
+
+def test_the_password_prompts_are_in_english_and_turkish():
+    root = ElementTree.parse(SYSTEM / f"{utils.BUS_NAME}.policy").getroot()
+    for action in root.iter("action"):
+        for tag in ("description", "message"):
+            texts = {item.get(LANG): item.text for item in action.findall(tag)}
+            assert set(texts) == {None, "tr"}
+            assert all(texts.values())
+
+
+def test_only_root_can_have_the_name_and_everyone_can_call_it():
+    root = ElementTree.parse(SYSTEM / f"{utils.BUS_NAME}.conf").getroot()
+    rules = [(dict(policy.attrib), rule.tag, dict(rule.attrib)) for policy in root.iter("policy") for rule in policy]
+    assert rules == [
+        ({"user": "root"}, "allow", {"own": utils.BUS_NAME}),
+        ({"context": "default"}, "allow", {"send_destination": utils.BUS_NAME}),
+    ]
+
+
+def test_the_daemon_starts_at_boot_and_when_it_is_called():
+    unit = read_unit("pact.service")
+    assert unit["Install"]["WantedBy"] == "multi-user.target"
+    assert unit["Service"]["BusName"] == utils.BUS_NAME
+    assert unit["Service"]["ExecStart"].endswith(" -m pact.daemon")
+    assert unit["Service"]["Restart"] == "on-failure"
+    activation = read_unit(f"{utils.BUS_NAME}.service")["D-BUS Service"]
+    assert (activation["Name"], activation["SystemdService"]) == (utils.BUS_NAME, "pact.service")
+
+
+def test_the_daemon_may_write_where_it_keeps_its_files():
+    service = read_unit("pact.service")["Service"]
+    writable = [Path("/etc") / service["ConfigurationDirectory"], Path("/var/lib") / service["StateDirectory"]]
+    writable += [Path("/run") / service["RuntimeDirectory"]]
+    writable += [Path(path) for path in re.split(r"\s+-?", service["ReadWritePaths"].lstrip("-"))]
+    for path in (root_utils.PROFILE_DIR, root_utils.FILES_DIR, root_utils.RUNTIME_DIR, root_utils.BACKUP_DIR):
+        assert any(path.is_relative_to(directory) for directory in writable), path

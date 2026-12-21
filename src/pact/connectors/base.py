@@ -222,6 +222,8 @@ class Connector(ABC):
             return Problem(f.name, N_("required")) if f.required else None
         if f.kind is FieldKind.TEXT and not Checker.is_text(value):
             return Problem(f.name, N_("must be text"))
+        if f.secret and Checker.is_text(value) and not Checker.is_secret(value):
+            return Problem(f.name, N_("can't hold control characters, or start or end with a space"))
         if f.kind is FieldKind.NUMBER and not Checker.is_number(value):
             return Problem(f.name, N_("must be a number"))
         if f.kind is FieldKind.BOOLEAN and not Checker.is_boolean(value):

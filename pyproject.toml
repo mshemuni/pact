@@ -14,7 +14,8 @@ license-files = ["LICENSE"]
 # Pardus 25 runs Python 3.13; development uses 3.12.
 requires-python = ">=3.12"
 # Runtime dependencies come from the Pardus repositories (todo.md 1.8, Q23).
-# Pardus 25 ships python3-cryptography 43.0.0.
+# Pardus 25 ships python3-cryptography 43.0.0. The daemon and its clients also need
+# PyGObject (python3-gi). It is left out here because pip has to compile it.
 dependencies = ["cryptography>=43"]
 
 # pact's own connectors are found the same way as third-party ones (todo.md 2.5).

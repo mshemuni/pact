@@ -1,0 +1,223 @@
+"""Tests for how pact knows that a login failed (Q58), with the signals NetworkManager 1.52 sent on Pardus 25."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from pact.backends import logins as logins_module
+from pact.backends import utils
+from pact.backends.logins import Logins, LoginWatcher
+
+NM = "org.freedesktop.NetworkManager"
+DEVICE = f"{NM}.Device"
+ACTIVE = f"{NM}.Connection.Active"
+ENO1 = "/org/freedesktop/NetworkManager/Devices/2"
+PACT = "4b215f7f-5041-561c-9faf-f2c0b004f83f"
+DEFAULT = "c06cdc02-49c1-3f48-86cc-6eca72bd5310"  # Pardus's own cable profile
+
+REFUSED = """\
+eno1: CTRL-EVENT-EAP-STARTED EAP authentication started
+eno1: CTRL-EVENT-EAP-FAILURE EAP authentication failed
+"""
+NO_ANSWER = "eno1: CTRL-EVENT-EAP-FAILURE EAP authentication failed\n"
+WRONG_SERVER = """\
+eno1: CTRL-EVENT-EAP-STARTED EAP authentication started
+eno1: CTRL-EVENT-EAP-TLS-CERT-ERROR reason=10 depth=0 subject='/CN=radius.example.org' err='Domain mismatch'
+eno1: CTRL-EVENT-EAP-FAILURE EAP authentication failed
+"""
+
+
+class NetworkManager:
+    """Sends a watcher what NetworkManager sends."""
+
+    def __init__(self, watcher, clock):
+        self.watcher, self.clock, self.number = watcher, clock, 0
+        watcher.added(ENO1, {DEVICE: {"Interface": "eno1"}})
+
+    def active(self, uid):
+        self.number += 1
+        path = f"/org/freedesktop/NetworkManager/ActiveConnection/{self.number}"
+        self.watcher.added(path, {ACTIVE: {"Id": "x", "Uuid": uid, "State": 1}})
+        return path
+
+    def connect(self, uid):
+        """Start connecting, as far as 802.1X."""
+        self.watcher.properties_changed(ENO1, DEVICE, {"ActiveConnection": self.active(uid)})
+        for new, old in ((40, 30), (50, 40), (60, 50), (40, 60), (50, 40)):
+            self.watcher.state_changed(ENO1, new, old, 0)
+
+    def succeed(self):
+        for new, old in ((70, 50), (80, 70), (90, 80), (100, 90)):
+            self.watcher.state_changed(ENO1, new, old, 0)
+
+    def fail(self, seconds=75, reason=7):
+        self.clock.now += seconds
+        self.watcher.state_changed(ENO1, 60, 50, 0)
+        self.watcher.state_changed(ENO1, 120, 60, reason)
+        self.watcher.removed(f"/org/freedesktop/NetworkManager/ActiveConnection/{self.number}", [ACTIVE])
+        self.watcher.properties_changed(ENO1, DEVICE, {"ActiveConnection": "/"})
+        self.watcher.state_changed(ENO1, 30, 120, 0)  # at once, and without the reason (#29)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    clock = SimpleNamespace(now=1797834000.0)
+    monkeypatch.setattr(logins_module, "time", SimpleNamespace(time=lambda: clock.now, monotonic=lambda: clock.now))
+    return clock
+
+
+@pytest.fixture
+def logins():
+    return Logins()
+
+
+@pytest.fixture
+def journal():
+    return SimpleNamespace(text="", since=None)
+
+
+@pytest.fixture
+def watcher(logins, clock, journal):
+    def read(since):
+        journal.since = since
+        return journal.text
+
+    return LoginWatcher(logins, supplicant_log=read, in_background=lambda work: work())
+
+
+@pytest.fixture
+def nm(watcher, clock):
+    return NetworkManager(watcher, clock)
+
+
+def test_no_answer(nm, logins, journal, clock):
+    started = clock.now
+    journal.text = NO_ANSWER
+    nm.connect(PACT)
+    assert logins.failure(PACT) is None
+    nm.fail()
+    assert logins.failure(PACT) == f"no answer within {utils.AUTH_TIMEOUT} seconds"
+    assert journal.since == started  # only this login's messages count
+
+
+def test_a_timer_that_ends_slightly_early_is_no_answer_too(nm, logins):
+    nm.connect(PACT)
+    nm.fail(seconds=74.8)
+    assert logins.failure(PACT) == f"no answer within {utils.AUTH_TIMEOUT} seconds"
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        (REFUSED, "the login was refused"),
+        (WRONG_SERVER, "the server's certificate was not accepted (Domain mismatch)"),
+        (REFUSED.replace("eno1", "eno2"), f"no answer within {utils.AUTH_TIMEOUT} seconds"),  # another cable's messages
+    ],
+)
+def test_a_refusal(nm, logins, journal, text, reason):
+    journal.text = text
+    nm.connect(PACT)
+    nm.fail()
+    assert logins.failure(PACT) == reason
+
+
+def test_a_wrong_stored_secret_fails_at_once(nm, logins):
+    nm.connect(PACT)
+    nm.fail(seconds=0.3)
+    assert logins.failure(PACT) == "Secrets were required, but not provided"
+
+
+def test_the_supplicants_own_failures(nm, logins):
+    nm.connect(PACT)
+    nm.fail(reason=11)
+    assert logins.failure(PACT) == "802.1X supplicant took too long to authenticate"
+
+
+def test_a_login_that_works_clears_the_failure(nm, logins):
+    nm.connect(PACT)
+    nm.fail()
+    nm.connect(PACT)
+    assert logins.failure(PACT) is not None  # not yet
+    nm.watcher.state_changed(ENO1, 70, 50, 0)  # 802.1X is done; only the address is missing
+    assert logins.failure(PACT) is None
+
+
+def test_the_profile_that_takes_over_doesnt_clear_it(nm, logins):
+    """Pardus's default cable profile connects by itself after a failure (#29)."""
+    nm.connect(PACT)
+    nm.fail()
+    nm.connect(DEFAULT)
+    nm.succeed()
+    assert logins.failure(PACT) is not None
+    assert logins.failure(DEFAULT) is None
+
+
+@pytest.mark.parametrize("reason", [40, 39, 5])  # the cable was pulled, the user disconnected, no address
+def test_other_ends_of_a_connection_are_no_failed_login(nm, logins, reason):
+    nm.connect(PACT)
+    nm.watcher.state_changed(ENO1, 20 if reason == 40 else 120, 50, reason)
+    assert logins.failure(PACT) is None
+
+
+def test_a_failure_long_after_the_login_worked(nm, logins, journal):
+    """The switch asks again after an hour, and the password has expired."""
+    nm.connect(PACT)
+    nm.succeed()
+    nm.clock.now += 3600
+    journal.text = REFUSED
+    nm.watcher.state_changed(ENO1, 60, 100, 8)
+    nm.watcher.state_changed(ENO1, 120, 60, 7)
+    assert logins.failure(PACT) == "the login was refused"
+
+
+def test_a_login_that_was_already_running_when_the_daemon_started(watcher, logins, journal, clock):
+    active = "/org/freedesktop/NetworkManager/ActiveConnection/1"
+    watcher.snapshot({
+        ENO1: {DEVICE: {"Interface": "eno1", "ActiveConnection": active}},
+        active: {ACTIVE: {"Uuid": PACT}},
+    })  # fmt: skip
+    journal.text = REFUSED
+    watcher.state_changed(ENO1, 120, 60, 7)
+    assert logins.failure(PACT) == "the login was refused"
+    assert journal.since == clock.now - utils.AUTH_TIMEOUT
+
+
+def test_a_new_network_manager_forgets_the_old_objects_but_not_the_results(nm, logins):
+    nm.connect(PACT)
+    nm.fail()
+    nm.connect(DEFAULT)
+    nm.watcher.reset()
+    nm.watcher.state_changed(ENO1, 120, 60, 7)
+    assert logins.failure(PACT) is not None
+    assert logins.failure(DEFAULT) is None
+
+
+def test_a_reason_that_comes_late_doesnt_replace_a_newer_result(logins, clock):
+    """Reading the journal takes a moment. A login may work meanwhile."""
+    later = []
+    watcher = LoginWatcher(logins, supplicant_log=lambda since: REFUSED, in_background=later.append)
+    nm = NetworkManager(watcher, clock)
+    nm.connect(PACT)
+    nm.fail()
+    assert logins.failure(PACT) == ""  # failed, but why isn't known yet
+    nm.connect(PACT)
+    nm.succeed()
+    for work in later:
+        work()
+    assert logins.failure(PACT) is None
+
+
+def test_a_failure_is_logged_without_any_secret(nm, journal, caplog):
+    journal.text = REFUSED
+    nm.connect(PACT)
+    nm.fail()
+    assert f"802.1X on eno1 with profile {PACT} failed: the login was refused" in caplog.text
+
+
+def test_unknown_objects_are_ignored(watcher, logins):
+    watcher.state_changed("/unknown", 120, 60, 7)
+    watcher.properties_changed(ENO1, DEVICE, {"ActiveConnection": "/unknown"})
+    watcher.state_changed(ENO1, 120, 60, 7)
+    watcher.removed("/unknown", [DEVICE, ACTIVE])
+    watcher.properties_changed("/x", ACTIVE, {"Uuid": ""})
+    assert logins.failure("") is None

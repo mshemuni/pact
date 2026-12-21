@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-18 16:17+0300\n"
+"POT-Creation-Date: 2026-12-21 10:02+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -103,12 +103,16 @@ msgstr ""
 msgid "unknown setting"
 msgstr ""
 
-#: src/pact/connectors/base.py src/pact/profiles.py
+#: src/pact/connectors/base.py src/pact/daemon/wire.py src/pact/profiles.py
 msgid "required"
 msgstr ""
 
 #: src/pact/connectors/base.py
 msgid "must be text"
+msgstr ""
+
+#: src/pact/connectors/base.py
+msgid "can't hold control characters, or start or end with a space"
 msgstr ""
 
 #: src/pact/connectors/base.py
@@ -119,7 +123,7 @@ msgstr ""
 msgid "must be yes or no"
 msgstr ""
 
-#: src/pact/connectors/base.py src/pact/profiles.py
+#: src/pact/connectors/base.py src/pact/daemon/wire.py src/pact/profiles.py
 #, python-brace-format
 msgid "must be one of: {choices}"
 msgstr ""
@@ -228,6 +232,36 @@ msgstr ""
 msgid "required to check the RADIUS server's certificate"
 msgstr ""
 
+#: src/pact/daemon/service.py src/pact/profiles.py
+#, python-brace-format
+msgid "no connector named {connector} is installed"
+msgstr ""
+
+#: src/pact/daemon/service.py
+msgid "doesn't take a file"
+msgstr ""
+
+#: src/pact/daemon/service.py
+msgid "must be a regular file"
+msgstr ""
+
+#: src/pact/daemon/service.py
+#, python-brace-format
+msgid "must be at most {max} KiB"
+msgstr ""
+
+#: src/pact/daemon/service.py src/pact/profiles.py
+msgid "must be a readable file"
+msgstr ""
+
+#: src/pact/daemon/wire.py src/pact/profiles.py
+msgid "give exactly one of wired or wifi"
+msgstr ""
+
+#: src/pact/daemon/wire.py src/pact/profiles.py
+msgid "not a valid interface or network name"
+msgstr ""
+
 #: src/pact/errors.py
 msgid "pact failed"
 msgstr ""
@@ -240,6 +274,23 @@ msgstr ""
 #: src/pact/errors.py
 #, python-brace-format
 msgid "802.1X authentication on {interface} got no answer within {seconds} seconds"
+msgstr ""
+
+#: src/pact/errors.py
+msgid "you are not allowed to do this"
+msgstr ""
+
+#: src/pact/errors.py
+msgid "too many requests are waiting; try again when they are done"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "pact's service can't be reached: {reason}"
+msgstr ""
+
+#: src/pact/errors.py
+msgid "something went wrong in pact's service; its log has the details"
 msgstr ""
 
 #: src/pact/errors.py
@@ -265,11 +316,6 @@ msgstr ""
 #: src/pact/profiles.py
 #, python-brace-format
 msgid "must be 1 to {max} letters, digits, '.', '_' or '-', starting with a letter or digit"
-msgstr ""
-
-#: src/pact/profiles.py
-#, python-brace-format
-msgid "no connector named {connector} is installed"
 msgstr ""
 
 #: src/pact/profiles.py
@@ -300,10 +346,6 @@ msgid "this network already has a profile for user {user}: {other}"
 msgstr ""
 
 #: src/pact/profiles.py
-msgid "must be a readable file"
-msgstr ""
-
-#: src/pact/profiles.py
 msgid "must be a regular file that only root can change"
 msgstr ""
 
@@ -319,14 +361,6 @@ msgstr ""
 
 #: src/pact/profiles.py
 msgid "the [profile] section is missing"
-msgstr ""
-
-#: src/pact/profiles.py
-msgid "give exactly one of wired or wifi"
-msgstr ""
-
-#: src/pact/profiles.py
-msgid "not a valid interface or network name"
 msgstr ""
 
 #: src/pact/profiles.py
