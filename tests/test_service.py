@@ -335,10 +335,12 @@ def test_a_missing_profile_is_reported_before_asking_for_a_password(service, pol
     assert polkit.asked == []
 
 
-# --- how many a user can have (Q60, #51) --------------------------------------------------------------
+# --- how many a user can have (Q60, #51, #54) --------------------------------------------------------------
 
 CABLE_LIMIT = "you can have only one cable profile, and you already have office"
 WIFI_LIMIT = "you can have only one Wi-Fi profile, and you already have office"
+CABLE_LIMIT_OF = "user {} can have only one cable profile, and already has {}"
+WIFI_LIMIT_OF = "user {} can have only one Wi-Fi profile, and already has {}"
 each_kind = pytest.mark.parametrize(
     "first, second, message",
     [(WIRED, Target.wired("eno2"), CABLE_LIMIT), (WIFI, Target.wifi("Guest"), WIFI_LIMIT)],
@@ -437,27 +439,73 @@ def test_someone_who_already_has_several_keeps_them(service, profiles, screen):
     assert service.save(ALICE, make(name="wifi", target=WIFI), {}) is True
 
 
+@pytest.mark.parametrize("target, second, limit", [(WIRED, Target.wired("eno2"), CABLE_LIMIT_OF), (WIFI, Target.wifi("Guest"), WIFI_LIMIT_OF)], ids=["cable", "Wi-Fi"])  # fmt: skip
+@pytest.mark.parametrize("name", ["alice", "alice@corp.example"])
+def test_an_administrator_cant_give_a_user_a_second_one(service, profiles, backend, polkit, target, second, limit, name):
+    service.save(ALICE, make(target=target), {})
+    before = dict(backend.profiles)
+    polkit.allowed = {Right.ALL}
+    for caller in (ROOT, BOB):
+        more = make(name="second", target=second, user=name)
+        assert refused(service, caller, more) == [limit.format("alice", "office")]
+    assert profiles.names() == ["office"]
+    assert backend.profiles == before
+
+
 @each_kind
-def test_an_administrator_can_give_a_user_more(service, profiles, polkit, first, second, message):
-    service.save(ALICE, make(target=first), {})
-    polkit.allowed = {Right.ALL}
-    more = make(name="second", target=second)
-    assert service.check(ROOT, more, {}) == []
-    assert service.save(ROOT, more, {}) is True
-    polkit.allowed = {Right.OWN}
-    assert service.save(ALICE, make(name="second", target=second, identity="new"), {}) is True
+def test_root_is_a_user_like_any_other(service, profiles, first, second, message):
+    service.save(ROOT, make(target=first, user="root"), {})
+    assert refused(service, ROOT, make(name="second", target=second, user="root")) == [message]
 
 
-def test_an_administrators_password_lifts_the_limit(service, profiles, polkit):
-    """Alice replaces a Wi-Fi profile that isn't hers with a second cable profile of her own."""
-    service.save(ALICE, make(), {})
-    profiles.save(make(name="shared", target=WIFI, user=None))
-    second = make(name="shared", target=Target.wired("eno2"))
-    with pytest.raises(AccessDenied):
-        service.save(ALICE, second, {})
+@each_other
+def test_giving_a_user_a_second_one_by_changing_a_profile(service, profiles, polkit, whose):
+    """Also when Alice does it herself, with an administrator's password."""
+    profiles.save(make())
+    profiles.save(make(name="shared", target=Target.wired("eno2"), **whose))
     polkit.allowed = {Right.ALL}
-    assert service.check(ALICE, second, {}) == []
-    assert service.save(ALICE, second, {}) is True
+    given = make(name="shared", target=Target.wired("eno2"))
+    assert refused(service, ROOT, given) == [CABLE_LIMIT_OF.format("alice", "office")]
+    assert refused(service, ALICE, given) == [CABLE_LIMIT]
+    assert profiles.load("shared").user == whose["user"]
+    assert service.save(ROOT, make(name="shared", target=WIFI), {}) is True  # her first one for Wi-Fi
+
+
+def test_giving_away_one_of_your_own(service, profiles, polkit):
+    """That Alice already had the profile doesn't make room for it among Bob's."""
+    profiles.save(make())
+    profiles.save(make(name="bobs", target=Target.wired("eno2"), user="bob"))
+    polkit.allowed = {Right.ALL}
+    assert refused(service, ALICE, make(user="bob")) == [CABLE_LIMIT_OF.format("bob", "bobs")]
+    assert profiles.load("office").user == "alice"
+
+
+@pytest.mark.parametrize("whose", [OTHERS["machine"], OTHERS["any user"]], ids=["machine", "any user"])
+def test_machine_and_any_user_profiles_have_no_limit(service, profiles, polkit, whose):
+    profiles.save(make())
+    polkit.allowed = {Right.ALL}
+    for number in (2, 3):
+        assert service.save(ROOT, make(name=f"p{number}", target=Target.wired(f"eno{number}"), **whose), {}) is True
+
+
+def test_an_administrator_can_change_each_of_several(service, profiles, polkit):
+    for name in ("office", "second"):
+        profiles.save(make(name=name, target=Target.wired(name)))
+    polkit.allowed = {Right.ALL}
+    for name in ("office", "second"):
+        assert service.save(ROOT, make(name=name, target=Target.wired(f"{name}2")), {}) is True
+        assert service.apply(ROOT, name) is False
+    third = make(name="third", target=Target.wired("eno3"))
+    assert refused(service, ROOT, third) == [CABLE_LIMIT_OF.format("alice", "office")]
+
+
+def test_accounts_the_system_doesnt_know_are_compared_by_name(service, profiles, polkit):
+    polkit.allowed = {Right.ALL}
+    service.save(ROOT, make(user="carol@corp.example"), {})
+    second = Target.wired("eno2")
+    message = CABLE_LIMIT_OF.format("carol@corp.example", "office")
+    assert refused(service, ROOT, make(name="second", target=second, user="carol@corp.example")) == [message]
+    assert service.save(ROOT, make(name="second", target=second, user="dave@corp.example"), {}) is True
 
 
 def test_two_requests_at_once_cant_both_get_through(service, profiles, polkit):

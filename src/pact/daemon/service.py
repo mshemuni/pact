@@ -21,7 +21,7 @@ from pact import utils as root_utils
 from pact.backends import Status, TargetKind
 from pact.connectors import Connector, FieldKind, Problem, Scope
 from pact.daemon import utils
-from pact.daemon.access import Access, Caller, Right, account_name, user_id
+from pact.daemon.access import Access, Caller, Right, account_name, same_user, user_id
 from pact.daemon.switching import Switcher
 from pact.daemon.wire import ProfileInfo
 from pact.errors import (
@@ -124,7 +124,7 @@ class Service:
         needed = self._access.right(caller, profile, *([stored] if exists else []))
         self._access.require(caller, needed)
         with self._received(profile, files) as (profile, problems):
-            problems = [*self._over_limit(caller, needed, profile, stored), *problems]
+            problems = [*self._over_limit(caller, profile, stored), *problems]
             return self._problems(profile, problems, stored, files)[1]
 
     def save(self, caller: Caller, profile: Profile, files: Files) -> bool:
@@ -143,7 +143,7 @@ class Service:
 
             def save() -> bool:
                 stored, _ = self._stored(profile.name)
-                problems = [*self._over_limit(caller, right(), profile, stored), *file_problems]
+                problems = [*self._over_limit(caller, profile, stored), *file_problems]
                 complete, problems = self._problems(received, problems, stored, files)
                 if problems:
                     raise InvalidProfile(problems, name=profile.name)
@@ -249,24 +249,33 @@ class Service:
         except ProfileNotFound:
             return None, False
 
-    def _over_limit(self, caller: Caller, needed: Right, profile: Profile, stored: Profile | None) -> list[Problem]:
-        """A problem if a user would get a second cable or a second Wi-Fi profile of their own (Q60).
+    def _over_limit(self, caller: Caller, profile: Profile, stored: Profile | None) -> list[Problem]:
+        """A problem if a named user would get a second cable or a second Wi-Fi profile (Q60).
 
-        ``stored`` is the profile being replaced. The limit is only for what
-        users do without an administrator (Q62), and only for what they add:
-        someone who already has several can still change each of them.
+        It goes by who the profile is for, whoever asks: an administrator can't
+        give anyone a second one either (Q62, Q63). ``stored`` is the profile
+        being replaced. Only what is added counts: a user who already has
+        several keeps them, and each of them can still be changed.
         """
         kind = profile.target.kind
-        if needed is not Right.OWN or (stored is not None and stored.target.kind is kind):
+        if stored is not None and stored.target.kind is kind and same_user(stored, profile):
             return []
         for name in self._profiles.names():
             other, _ = self._stored(name)
-            if other is not None and other.target.kind is kind and self._access.is_own(caller, other):
-                if kind is TargetKind.WIRED:
+            if other is None or other.target.kind is not kind or not same_user(other, profile):
+                continue
+            wired = kind is TargetKind.WIRED
+            if self._access.is_own(caller, profile):
+                if wired:
                     message = N_("you can have only one cable profile, and you already have {other}")
                 else:
                     message = N_("you can have only one Wi-Fi profile, and you already have {other}")
                 return [Problem("target", message, {"other": name})]
+            if wired:
+                message = N_("user {user} can have only one cable profile, and already has {other}")
+            else:
+                message = N_("user {user} can have only one Wi-Fi profile, and already has {other}")
+            return [Problem("target", message, {"user": profile.user, "other": name})]
         return []
 
     # --- files (Q42) ------------------------------------------------------------------------------------
