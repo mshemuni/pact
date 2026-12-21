@@ -92,3 +92,11 @@ msgfmt --check --statistics --output-file=/dev/null po/tr.po
 ```
 
 The tests fail when `po/pact.pot` is out of date, or when `po/tr.po` misses a text, has a fuzzy one, or changes a placeholder.
+
+## Tests
+
+```bash
+python3 -m pytest
+```
+
+The tests never touch the system. Those in `tests/test_bus.py` run the daemon and its client on a private D-Bus bus. They need PyGObject and `dbus-daemon`, and are skipped without them, so run them on Pardus 25 or Debian 13 (`python3-gi`, `dbus`, `python3-pytest`, `python3-cryptography`) before changing `src/pact/daemon/` or `src/pact/client.py`.

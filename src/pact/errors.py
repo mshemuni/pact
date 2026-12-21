@@ -52,6 +52,34 @@ class AuthenticationTimeout(PactError):
     template = N_("802.1X authentication on {interface} got no answer within {seconds} seconds")
 
 
+class AccessDenied(PactError):
+    """The caller may not do this, or an administrator's password wasn't given (Q51)."""
+
+    code = "access-denied"
+    template = N_("you are not allowed to do this")
+
+
+class TooManyRequests(PactError):
+    """One user has too many requests waiting in the daemon."""
+
+    code = "too-many-requests"
+    template = N_("too many requests are waiting; try again when they are done")
+
+
+class ServiceUnavailable(PactError):
+    """A client can't reach pact's daemon, or got no answer from it. Values: ``reason``."""
+
+    code = "service-unavailable"
+    template = N_("pact's service can't be reached: {reason}")
+
+
+class InternalError(PactError):
+    """Something unexpected went wrong in the daemon. Clients get no details, as those could hold anything."""
+
+    code = "internal-error"
+    template = N_("something went wrong in pact's service; its log has the details")
+
+
 class CommandFailed(PactError):
     """A system tool such as ``nmcli`` failed. Values: ``command``, ``status``, ``output``.
 

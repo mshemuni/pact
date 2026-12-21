@@ -147,6 +147,14 @@ class Profiles:
                 pass  # deleted meanwhile
         return profiles
 
+    def inspect(self, name: str) -> tuple[Profile | None, list[Problem]]:
+        """The stored profile ``name`` and the problems with its file, for a profile that ``load`` may refuse.
+
+        The profile is ``None`` when the file doesn't say which network or whom
+        it is for. Raises ``ProfileNotFound``.
+        """
+        return self._parse(name)
+
     # --- changing ----------------------------------------------------------------
 
     def check(self, profile: Profile) -> list[Problem]:
@@ -157,7 +165,7 @@ class Profiles:
         """
         connector, settings, problems = self._prepare(profile)
         if connector is not None:
-            problems = _one_per_field([*problems, *connector.validate(settings)])
+            problems = one_per_field([*problems, *connector.validate(settings)])
         return problems
 
     def save(self, profile: Profile) -> bool:
@@ -167,7 +175,10 @@ class Profiles:
         (Q42). If the backend fails on a profile it already had, it puts the
         previous settings back (Q39), and so does this: the old file and
         copies stay. A new profile is kept, as the backend keeps its new
-        profile. Raises ``InvalidProfile`` or the backend's errors.
+        profile. When the profile is now for another network or owner, its
+        backend profile for the old one is removed once the new one works, and
+        kept if it doesn't.
+        Raises ``InvalidProfile`` or the backend's errors.
         """
         return self._apply(profile, write=True)
 
@@ -226,11 +237,11 @@ class Profiles:
         if connector is None or problems:
             # Nothing is copied for a profile that is wrong as a whole, e.g. with a bad name.
             if connector is not None:
-                problems = _one_per_field([*problems, *connector.validate(settings)])
+                problems = one_per_field([*problems, *connector.validate(settings)])
             raise InvalidProfile(problems, name=profile.name)
 
         settings, created, used, problems = self._copy_files(profile.name, connector, settings)
-        problems = _one_per_field([*problems, *connector.validate(settings)])
+        problems = one_per_field([*problems, *connector.validate(settings)])
         if problems:
             _delete(created)
             raise InvalidProfile(problems, name=profile.name)
@@ -240,8 +251,12 @@ class Profiles:
         existed = self._backend.status(target, owner).state is not State.NOT_CONFIGURED
         path = self._path(profile.name)
         assert path is not None
-        old_text, wrote = None, False
+        moved_from, old_text, wrote = None, None, False
         if write:
+            if path.exists():
+                old, _ = self._parse(profile.name)
+                if old is not None and (old.target, old.owner) != (target, owner):
+                    moved_from = old
             text = self._render(dataclasses.replace(profile, settings=settings), connector)
             old_text = _read_text(path)
             if text != old_text:
@@ -258,7 +273,9 @@ class Profiles:
             else:
                 changed |= self._backend.apply(target, owner, eap)
         except PactError:
-            if existed:  # the backend went back to the previous settings (Q39)
+            if moved_from is not None and not existed:
+                self._undo_move(target, owner)
+            if existed or moved_from is not None:  # the backend is back at the previous settings (Q39)
                 if wrote:
                     if old_text is None:
                         path.unlink(missing_ok=True)
@@ -270,11 +287,21 @@ class Profiles:
                 self._prune(profile.name, used)
             raise
         self._prune(profile.name, used)
+        if moved_from is not None:
+            log.info("profile %s was for %s and %s before", profile.name, moved_from.target, moved_from.owner)
+            changed |= self._backend.remove(moved_from.target, moved_from.owner)
         if changed:
             log.info("applied profile %s", profile.name)
         else:
             log.debug("profile %s is up to date", profile.name)
         return changed
+
+    def _undo_move(self, target: Target, owner: Owner) -> None:
+        """Remove the backend profile that a moved profile just got and that doesn't work. Never raises."""
+        try:
+            self._backend.remove(target, owner)
+        except PactError as error:
+            log.error("could not remove the profile for %s and %s again: %s", target, owner, error)
 
     def _prepare(self, profile: Profile) -> tuple[Connector | None, dict[str, object], list[Problem]]:
         """The profile's connector, its settings with stored secrets filled in, and the problems with the profile as a whole."""
@@ -353,7 +380,7 @@ class Profiles:
             except OSError:
                 problems.append(Problem(f.name, N_("must be a readable file")))
                 continue
-            copy = directory / f"{f.name}-{hashlib.sha256(data).hexdigest()[:16]}{_suffix(source)}"
+            copy = directory / f"{f.name}-{hashlib.sha256(data).hexdigest()[:16]}{Fixer.to_suffix(source)}"
             if not copy.exists():
                 directory.mkdir(mode=0o700, parents=True, exist_ok=True)
                 _write(copy, data)
@@ -515,12 +542,6 @@ def _delete(paths: Iterable[Path]) -> None:
         path.unlink(missing_ok=True)
 
 
-def _suffix(path: Path) -> str:
-    """The file's extension, lowercased, if it is a plain one such as ``.pem`` or ``.p12``."""
-    suffix = path.suffix.lower()
-    return suffix if 1 < len(suffix) <= 8 and suffix[1:].isascii() and suffix[1:].isalnum() else ""
-
-
 def _typed(kind: FieldKind, text: str) -> object:
     """An INI value as its field's type. Text that doesn't convert is kept, for ``validate`` to report."""
     try:
@@ -539,7 +560,7 @@ def _text(value: object) -> str:
     return str(value)
 
 
-def _one_per_field(problems: Iterable[Problem]) -> list[Problem]:
+def one_per_field(problems: Iterable[Problem]) -> list[Problem]:
     """The first problem of each field (Q37)."""
     seen: set[str] = set()
     result = []

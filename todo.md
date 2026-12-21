@@ -328,8 +328,18 @@ So:
   - **Decided:** the daemon therefore starts at boot, not only when a client calls it. Otherwise it would miss a login that fails before anyone opens pact.
   - **Decided:** logins NetworkManager starts by itself count too, not only those from `apply`.
   - Proposed: a refusal and no answer are told apart as `apply` does, by wpa_supplicant's messages in the journal.
+  - Proposed: results are kept in memory. After the daemon restarts, a profile has none until its next login. Changing a profile forgets its last result.
 - **Files an ordinary user picks** (certificate, private key): the client opens the file as that user and passes the open file to the daemon, never a path. The daemon runs as root, so given a path it would copy files the user can't read, such as another user's private key.
 - Errors travel as D-Bus error names such as `tr.org.pardus.pact.Error.AuthenticationFailed`, carrying their values, so clients translate them (3.5).
+- **Proposed (#37's implementation, Claude's choices):**
+  - Interface `tr.org.pardus.pact` at `/tr/org/pardus/pact`: `ListConnectors`, `ListProfiles`, `GetStatus`, `ReadProfile`, `CheckProfile`, `SaveProfile`, `ApplyProfile` and `DeleteProfile`. A profile travels as a dictionary with the profile file's own words (`wired`, `scope`, `connector`, …), and files as open files by setting. Front ends use `pact.client.Client`, not D-Bus itself.
+  - The daemon starts before NetworkManager, so it also sees a login that fails at once at boot, such as one with a wrong key password.
+  - One user can have 16 requests waiting; root has no limit. A password prompt closes after 5 minutes. A client waits up to 15 minutes for an answer.
+  - A profile whose file can't be read belongs to nobody, so changing or deleting it needs an administrator.
+  - An account the system doesn't know keeps the name it was given, so an administrator can prepare a profile while the domain can't be reached. A comma can't be part of an account's name, because `nmcli` would make two users of it.
+  - Saving a profile for another network or person removes its old connection, once the new one works. If it doesn't work, everything stays as it was.
+  - The daemon reads `/etc/pact/pact.ini` when it starts, so a new cable prefix needs `systemctl restart pact`.
+  - The system files are in `system/`; the package installs them.
 - **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pact needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
 
 ### 2.5 Package layout
@@ -338,9 +348,10 @@ So:
 pact/
   utils.py
   connectors/     base.py, none.py, password.py, certificate.py, directory_service.py, sso.py
-  backends/       base.py, networkmanager.py
+  backends/       base.py, networkmanager.py, logins.py (failed logins), supplicant.py
   profiles.py     machine/user profiles, scope, switching
-  daemon/         root service + API
+  daemon/         root service + API: access.py (who may do what), service.py, bus.py, wire.py
+  client.py       how the CLI, TUI and GUI talk to the daemon
   cli/
   tui/
   gui/
@@ -365,7 +376,8 @@ The answers below were given by approving the drafted issues with the defaults p
   - As approved in #40: the machine name is the short host name (`pc1`, not `pc1.example.org`), as the system gives it. Without a usable one, such as `localhost`, it is `machine`, so a missing name never keeps a machine off the network.
   - pact finds its NetworkManager profiles by UUID, never by name, so a new prefix or machine name renames them at the next `apply`, without reconnecting.
 - **Unsafe profile files — Decided (Q53):** a profile file that someone other than root could change is refused.
-- **Proposed:** a named user's NetworkManager profile is limited to that user (`connection.permissions`). Without it, any logged-in user can connect with it and be on the network as that person. NetworkManager then also lets that user read and change the profile directly, their own password included.
+- **As approved in #37:** a named user's NetworkManager profile is limited to that user (`connection.permissions`). Without it, any logged-in user can connect with it and be on the network as that person. NetworkManager then also lets that user read and change the profile directly, their own password included. Checked on Pardus 25: another user can't see, connect or change it.
+  - **Open (Q59):** newer NetworkManager versions also check that this user can read the certificate and key files of such a connection. pact's copies are readable only by root (Q42).
 - **When the network refuses the user — Decided (Q56):** pact goes back to the machine connection. That connection is authenticated too, so this isn't the fallback Q16 rules out.
   - Proposed: pact logs the error and tells the user. Without a machine profile for that network there is nothing to go back to, so Q16 applies: pact logs and raises the error, and the PC stays off that network.
   - Proposed: pact doesn't try a refused user again until they log in again, their profile changes or they ask for it, because repeating an expired password can lock a domain account. NetworkManager's own default is 3 authentication retries per connection attempt (`connection.auth-retries`).
@@ -523,7 +535,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #29 Check the NetworkManager backend on Pardus 25
 - [x] Create the next issues:
   - [x] #36 Connection names: the SSID for Wi-Fi, a prefix for cable
-  - [ ] #37 Daemon: D-Bus service, and what an ordinary user may do
+  - [x] #37 Daemon: D-Bus service, and what an ordinary user may do
   - [x] #40 Connection names: add the machine name to machine profiles
   - [ ] #41 Switch between machine and user authentication at login and logout (needs #37)
 - [x] Link the local folder to the GitHub repo
@@ -532,14 +544,14 @@ If the tests fail, stop and report instead of merging.
 - [x] Abstract auth connector base class (#17)
 - [x] Abstract supplicant backend base class + NetworkManager backend (#18)
 - [ ] Machine / user profiles and identity switching on login and logout, going back to the machine connection when the network refuses the user (#41)
-- [ ] Daemon and its D-Bus API: bus name, polkit actions, error names, and what an ordinary (domain) user may do (#37)
+- [x] Daemon and its D-Bus API: bus name, polkit actions, error names, and what an ordinary (domain) user may do (#37)
 - [x] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pact's system-wide settings file to hold the prefix (#36)
 - [ ] Connectors: `NoAuth`, `UserPassword`, `Certificate`, `DirectoryService`, `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
 - [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
 - [ ] Choose the final package and import names (`pact` is free in Debian 13 and Pardus 25; Pardus's own apps are named `pardus-*`)
 - [ ] Debian packaging (`debian/`, `dh-python`), split into `pact`, `pact-tui` and `pact-gui`
-- [ ] System files in the `.deb`: systemd service, D-Bus policy, PAM hook through `pam-auth-update`
+- [ ] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`), PAM hook through `pam-auth-update`
 - [ ] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases
 - [x] Check which runtime dependencies are packaged in Debian 13 (results in 1.8)
 - [ ] Test user certificate enrollment with the user's Kerberos ticket (pact's RPC client, or `certmonger-session`)
@@ -562,8 +574,8 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
-
-*None open right now.*
+| Q59 | How does a named user's certificate profile keep working with newer NetworkManager versions? Since the fix for CVE-2025-9615 (1.54.3 in Debian), a connection limited to a user is refused unless that user can read its certificate and key files. pact's copies are root-only (Q42). Pardus 25 has 1.52.1, without the fix, so it works today, but a security update could bring it. | (a) Let that user read the copies of their own profile's files, and nobody else; (b) keep them root-only and don't limit certificate profiles to their user, so anyone logged in could connect as them; (c) wait until Pardus has the fix | (c): root-only, limited to the user. Recommended: (a), as they are the user's own files |
+| Q60 | Should there be a limit on what an ordinary user can store? Every change to their own profile is backed up and backups are never deleted (1.10), so a user could slowly fill the disk with profiles and backups. | (a) No limit; (b) a limit on profiles per user, and on backups kept per profile | (a) |
 
 ---
 
@@ -571,6 +583,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #37: the daemon, its D-Bus API, polkit rules, client and system files. Checked on a throwaway Pardus 25.2 VM: an account outside `sudo` and `netdev`, logged in at the screen, creates, changes and deletes its own profile without a password, is asked for an administrator's password for the machine's, and can't use another user's connection through `nmcli`; and status says "failed" after logins NetworkManager started by itself were refused or got no answer. The choices Claude made are marked Proposed in 2.4. Opened Q59 (certificate files with newer NetworkManager versions) and Q60 (limits for ordinary users).
 - **2026-12-21**: Decided two points that follow from Q58: the daemon starts at boot, and logins NetworkManager starts by itself count too, not only those from `apply`. Recorded in 2.4 and in #37.
 - **2026-12-21**: Answered Q58 with option (a), "Use the daemon": the daemon follows NetworkManager's state changes and remembers the last 802.1X result, so status can say "failed". Recorded in 2.4 and added to #37. Proposed with it: the daemon starts at boot. No open questions remain.
 - **2026-12-21**: Solved #29: checked the NetworkManager backend on a throwaway Pardus 25.2 VM (NetworkManager 1.52.1, Python 3.13), with ports nobody answers on and a small EAP-TTLS test switch. Wrong there and fixed, with tests:

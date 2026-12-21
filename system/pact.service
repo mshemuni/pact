@@ -1,0 +1,40 @@
+# pact's daemon. It goes to /usr/lib/systemd/system/pact.service.
+[Unit]
+Description=pact: 802.1X authentication
+Documentation=https://github.com/mshemuni/pact
+# Started before NetworkManager, so that the daemon sees every login, the first one at boot too (Q58).
+Before=NetworkManager.service
+
+[Service]
+Type=dbus
+BusName=tr.org.pardus.pact
+# -I: use only what is installed for the system, not PYTHON* variables or a home directory.
+ExecStart=/usr/bin/python3 -I -m pact.daemon
+Restart=on-failure
+RestartSec=2
+
+# Root-only directories: profiles, pact's copies of their files, and files a client has just sent.
+ConfigurationDirectory=pact
+StateDirectory=pact
+StateDirectoryMode=0700
+RuntimeDirectory=pact
+RuntimeDirectoryMode=0700
+UMask=0077
+
+# The daemon changes only its own files. NetworkManager's are changed by NetworkManager.
+ProtectSystem=strict
+ReadWritePaths=-/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

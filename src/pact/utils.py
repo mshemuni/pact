@@ -5,6 +5,7 @@ See CONTRIBUTING.md for the convention.
 
 import math
 import os
+import unicodedata
 from pathlib import Path
 
 # Where pact backs up a system file before changing it (todo.md 1.10, Q40).
@@ -15,6 +16,9 @@ BACKUP_DIR = Path("/var/backups/pact")
 PROFILE_DIR = Path("/etc/pact/profiles")
 PROFILE_SUFFIX = ".ini"
 FILES_DIR = Path("/var/lib/pact/files")
+# Files a user passed to the daemon, until they are checked and copied. In memory, so a
+# refused private key never reaches the disk.
+RUNTIME_DIR = Path("/run/pact")
 PROFILE_NAME_MAX = 64
 
 # pact's system-wide settings (pact/settings.py). Cable connections are named
@@ -75,6 +79,12 @@ class Fixer:
                     return number
         raise ValueError(f"not a number: {value!r}")
 
+    @staticmethod
+    def to_suffix(path: str | os.PathLike) -> str:
+        """A file's extension in lower case, such as ``.pem`` or ``.p12``. Empty if it isn't a short, plain one."""
+        suffix = Path(path).suffix.lower()
+        return suffix if 1 < len(suffix) <= 8 and suffix[1:].isascii() and suffix[1:].isalnum() else ""
+
 
 class Checker:
     """Answers yes/no questions about a value. Static methods only.
@@ -121,11 +131,22 @@ class Checker:
         """``True`` for a plausible local or domain account name, such as ``alice`` or ``alice@example.org``.
 
         Not empty, at most 256 characters, not ``.`` or ``..``, and no ``:``
-        (the ``passwd`` separator), ``/``, whitespace or control characters.
+        (the ``passwd`` separator), ``,`` (nmcli's: it would make two users of
+        one), ``/``, whitespace or control characters.
         """
         if not isinstance(value, str) or not 0 < len(value) <= 256 or value in (".", ".."):
             return False
-        return not any(c in ":/" or c.isspace() or not c.isprintable() for c in value)
+        return not any(c in ":/," or c.isspace() or not c.isprintable() for c in value)
+
+    @staticmethod
+    def is_secret(value: object) -> bool:
+        """``True`` for a secret that can be stored: text without control characters or spaces at either end.
+
+        nmcli takes secrets on its standard input, where such characters are lost or do something else (#29).
+        """
+        if not isinstance(value, str):
+            return False
+        return value == value.strip() and not any(unicodedata.category(c) == "Cc" for c in value)
 
     @staticmethod
     def is_file(value: object) -> bool:

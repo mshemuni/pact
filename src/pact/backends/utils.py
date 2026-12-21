@@ -11,6 +11,12 @@ AUTH_TIMEOUT = 75
 # Seconds `nmcli connection up` waits for the connection, as in the pilot's install guide.
 UP_WAIT = 100
 
+# What NetworkManager says when a login failed and it has no other secret to try.
+NO_SECRETS = "Secrets were required, but not provided"
+
+# Its timer can end a little early: 9.8 of 10 seconds was seen.
+TIMER_MARGIN = 2
+
 # pact's profiles win over NetworkManager's automatic ones, as in the pilot.
 AUTOCONNECT_PRIORITY = 50
 
@@ -23,4 +29,9 @@ class Fixer(_Fixer):
 
 
 class Checker(_Checker):
-    """Backend-specific checkers. Empty for now."""
+    """Backend-specific checkers."""
+
+    @staticmethod
+    def is_full_timeout(seconds: object) -> bool:
+        """``True`` when a login that failed after ``seconds`` ran into the 802.1X timeout."""
+        return Checker.is_number(seconds) and seconds >= AUTH_TIMEOUT - TIMER_MARGIN  # type: ignore[operator]

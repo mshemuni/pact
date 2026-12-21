@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-18 16:17+0300\n"
+"POT-Creation-Date: 2026-12-21 10:02+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -103,13 +103,17 @@ msgstr "sertifikayla eşleşmiyor"
 msgid "unknown setting"
 msgstr "bilinmeyen ayar"
 
-#: src/pact/connectors/base.py src/pact/profiles.py
+#: src/pact/connectors/base.py src/pact/daemon/wire.py src/pact/profiles.py
 msgid "required"
 msgstr "zorunlu"
 
 #: src/pact/connectors/base.py
 msgid "must be text"
 msgstr "metin olmalı"
+
+#: src/pact/connectors/base.py
+msgid "can't hold control characters, or start or end with a space"
+msgstr "denetim karakteri içeremez, boşlukla başlayamaz veya bitemez"
 
 #: src/pact/connectors/base.py
 msgid "must be a number"
@@ -119,7 +123,7 @@ msgstr "sayı olmalı"
 msgid "must be yes or no"
 msgstr "evet ya da hayır olmalı"
 
-#: src/pact/connectors/base.py src/pact/profiles.py
+#: src/pact/connectors/base.py src/pact/daemon/wire.py src/pact/profiles.py
 #, python-brace-format
 msgid "must be one of: {choices}"
 msgstr "şunlardan biri olmalı: {choices}"
@@ -228,6 +232,36 @@ msgstr "RADIUS sunucusunun sertifikasını doğrular. Bu doğrulama olmadan saht
 msgid "required to check the RADIUS server's certificate"
 msgstr "RADIUS sunucusunun sertifikasını doğrulamak için zorunlu"
 
+#: src/pact/daemon/service.py src/pact/profiles.py
+#, python-brace-format
+msgid "no connector named {connector} is installed"
+msgstr "{connector} adında bir bağlayıcı kurulu değil"
+
+#: src/pact/daemon/service.py
+msgid "doesn't take a file"
+msgstr "dosya almaz"
+
+#: src/pact/daemon/service.py
+msgid "must be a regular file"
+msgstr "normal bir dosya olmalı"
+
+#: src/pact/daemon/service.py
+#, python-brace-format
+msgid "must be at most {max} KiB"
+msgstr "en fazla {max} KiB olmalı"
+
+#: src/pact/daemon/service.py src/pact/profiles.py
+msgid "must be a readable file"
+msgstr "okunabilir bir dosya olmalı"
+
+#: src/pact/daemon/wire.py src/pact/profiles.py
+msgid "give exactly one of wired or wifi"
+msgstr "wired ya da wifi'den yalnızca birini verin"
+
+#: src/pact/daemon/wire.py src/pact/profiles.py
+msgid "not a valid interface or network name"
+msgstr "geçerli bir arayüz ya da ağ adı değil"
+
 #: src/pact/errors.py
 msgid "pact failed"
 msgstr "pact başarısız oldu"
@@ -241,6 +275,22 @@ msgstr "{interface} üzerinde 802.1X kimlik doğrulaması başarısız oldu: {re
 #, python-brace-format
 msgid "802.1X authentication on {interface} got no answer within {seconds} seconds"
 msgstr "{interface} üzerindeki 802.1X kimlik doğrulaması {seconds} saniye içinde yanıt alamadı"
+
+#: src/pact/errors.py
+msgid "you are not allowed to do this"
+msgstr "bunu yapma izniniz yok"
+
+#: src/pact/errors.py
+msgid "too many requests are waiting; try again when they are done"
+msgstr "çok fazla istek bekliyor; bunlar bitince yeniden deneyin"
+
+#: src/pact/errors.py
+msgid "pact's service can't be reached: {reason}"
+msgstr "pact hizmetine ulaşılamıyor: {reason}"
+
+#: src/pact/errors.py
+msgid "something went wrong in pact's service; its log has the details"
+msgstr "pact hizmetinde bir sorun oluştu; ayrıntılar hizmetin günlüğünde"
 
 #: src/pact/errors.py
 #, python-brace-format
@@ -266,11 +316,6 @@ msgstr "{name} profili bu haliyle kullanılamaz"
 #, python-brace-format
 msgid "must be 1 to {max} letters, digits, '.', '_' or '-', starting with a letter or digit"
 msgstr "harf ya da rakamla başlayan, 1 ile {max} arasında harf, rakam, '.', '_' veya '-' olmalı"
-
-#: src/pact/profiles.py
-#, python-brace-format
-msgid "no connector named {connector} is installed"
-msgstr "{connector} adında bir bağlayıcı kurulu değil"
 
 #: src/pact/profiles.py
 msgid "not supported by this connector"
@@ -300,10 +345,6 @@ msgid "this network already has a profile for user {user}: {other}"
 msgstr "bu ağın zaten {user} kullanıcısı için bir profili var: {other}"
 
 #: src/pact/profiles.py
-msgid "must be a readable file"
-msgstr "okunabilir bir dosya olmalı"
-
-#: src/pact/profiles.py
 msgid "must be a regular file that only root can change"
 msgstr "yalnızca root'un değiştirebildiği normal bir dosya olmalı"
 
@@ -320,14 +361,6 @@ msgstr "bilinmeyen bölüm [{section}]"
 #: src/pact/profiles.py
 msgid "the [profile] section is missing"
 msgstr "[profile] bölümü eksik"
-
-#: src/pact/profiles.py
-msgid "give exactly one of wired or wifi"
-msgstr "wired ya da wifi'den yalnızca birini verin"
-
-#: src/pact/profiles.py
-msgid "not a valid interface or network name"
-msgstr "geçerli bir arayüz ya da ağ adı değil"
 
 #: src/pact/profiles.py
 msgid "a secret can't be kept in a profile file"

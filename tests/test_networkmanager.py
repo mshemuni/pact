@@ -8,8 +8,10 @@ import pytest
 
 import pact.backends.networkmanager as nm_module
 from pact import utils
-from pact.backends import Owner, State, Target
-from pact.backends.networkmanager import NetworkManager, Result
+from pact.backends import Owner, State, Status, Target, supplicant
+from pact.backends.logins import Logins
+from pact.backends.networkmanager import NetworkManager
+from pact.backends.supplicant import Result
 from pact.connectors import EapSettings
 from pact.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
 
@@ -104,8 +106,6 @@ class FakeNmcli:
                 if uid not in self.profiles:
                     return Result(10, "", f"Error: {uid} - no such connection profile.")
                 return Result(0, "".join(f"{k}:{self._shown(k, v)}\n" for k, v in self.profile(uid).items()), "")
-            case ["--terse", "--fields", "connection.autoconnect", "connection", "show", "uuid", uid]:
-                return Result(0, f"connection.autoconnect:{self.profile(uid)['connection.autoconnect']}\n", "")
             case ["--terse", "--fields", "UUID,DEVICE", "connection", "show", "--active"]:
                 return Result(0, "".join(f"{uid}:{escape(dev)}\n" for dev, uid in self.active.items()), "")
             case ["--terse", "--fields", "UUID", "connection", "show"]:
@@ -195,9 +195,18 @@ def clock(fake, monkeypatch):
 
 
 @pytest.fixture
-def backend(fake):
+def logins():
+    return Logins()
+
+
+@pytest.fixture
+def backend(fake, logins):
     return NetworkManager(
-        run=fake, machine_id=MACHINE_ID, host_name=lambda: HOST_NAME, supplicant_log=lambda since: fake.supplicant_log
+        run=fake,
+        machine_id=MACHINE_ID,
+        host_name=lambda: HOST_NAME,
+        supplicant_log=lambda since: fake.supplicant_log,
+        logins=logins,
     )
 
 
@@ -584,18 +593,59 @@ def test_status_connecting(fake, backend):
     assert backend.status(WIRED, MACHINE).state is State.CONNECTING
 
 
-@pytest.mark.parametrize(
-    "reason",
-    ["9 (802.1X supplicant failed)", "11 (802.1X supplicant took too long to authenticate)"],
-)
-def test_status_failed(fake, backend, reason):
-    fake.up_results = [4]
-    fake.fail_reason = reason
-    with pytest.raises((AuthenticationFailed, AuthenticationTimeout)):
-        backend.apply(WIRED, MACHINE, ttls())
-    status = backend.status(WIRED, MACHINE)
-    assert status.state is State.FAILED
-    assert status.reason == reason.split(" ", 1)[1].strip("()")
+def test_status_after_a_failed_login_and_after_one_that_works(fake, backend, logins):
+    """NetworkManager itself no longer knows about the failure, so the daemon's record of it is used (Q58)."""
+    backend.apply(WIRED, MACHINE, ttls())
+    uid = backend.profile_uuid(WIRED, MACHINE)
+    del fake.active["eno1"]
+    fake.device_info["eno1"] = {"GENERAL.STATE": "30 (disconnected)", "GENERAL.REASON": "0 (No reason given)"}
+    assert backend.status(WIRED, MACHINE) == Status(State.DISCONNECTED)
+
+    logins.failed(uid, "the login was refused")
+    assert backend.status(WIRED, MACHINE) == Status(State.FAILED, "the login was refused")
+    fake.activate("eno1", uid, "50 (connecting (configuring))")  # NetworkManager tries again
+    assert backend.status(WIRED, MACHINE) == Status(State.CONNECTING, "the login was refused")
+    fake.activate("eno1", uid)
+    logins.worked(uid)
+    assert backend.status(WIRED, MACHINE) == Status(State.CONNECTED)
+
+
+def test_status_failed_while_another_profile_is_in_use(fake, backend, logins):
+    """On Pardus, the default cable profile takes over after a failure (#29)."""
+    backend.apply(WIRED, MACHINE, ttls())
+    logins.failed(backend.profile_uuid(WIRED, MACHINE), "no answer within 75 seconds")
+    fake.add_foreign_profile("11111111-2222-3333-4444-555555555555", "Wired connection 1")
+    fake.activate("eno1", "11111111-2222-3333-4444-555555555555")
+    assert backend.status(WIRED, MACHINE) == Status(State.FAILED, "no answer within 75 seconds")
+
+
+def test_status_is_disconnected_with_the_cable_out_even_after_a_failure(fake, backend, logins):
+    backend.apply(WIRED, MACHINE, ttls())
+    logins.failed(backend.profile_uuid(WIRED, MACHINE), "the login was refused")
+    del fake.active["eno1"]
+    fake.device_info["eno1"] = {"GENERAL.STATE": "20 (unavailable)", "GENERAL.REASON": "40 (Carrier/link changed)"}
+    assert backend.status(WIRED, MACHINE) == Status(State.DISCONNECTED, "Carrier/link changed")
+
+
+def test_status_wifi_failed(fake, backend, logins):
+    fake.ssids = []
+    backend.apply(WIFI, MACHINE, ttls())
+    logins.failed(backend.profile_uuid(WIFI, MACHINE), "the login was refused")
+    assert backend.status(WIFI, MACHINE) == Status(State.FAILED, "the login was refused")
+
+
+def test_a_changed_or_deleted_profile_forgets_its_failure(fake, backend, logins):
+    fake.ssids = []
+    backend.apply(WIFI, MACHINE, ttls())
+    uid = backend.profile_uuid(WIFI, MACHINE)
+    logins.failed(uid, "the login was refused")
+    backend.apply(WIFI, MACHINE, ttls())  # the same settings: it still counts
+    assert backend.status(WIFI, MACHINE).state is State.FAILED
+    backend.apply(WIFI, MACHINE, ttls(password=NEW_PASSWORD))
+    assert backend.status(WIFI, MACHINE).state is State.DISCONNECTED
+    logins.failed(uid, "the login was refused")
+    backend.remove(WIFI, MACHINE)
+    assert logins.failure(uid) is None
 
 
 def test_status_disconnected_when_another_profile_is_active(fake, backend):
@@ -663,11 +713,30 @@ def test_status_of_a_user_profile_while_the_machine_one_is_in_use(fake, backend)
     assert backend.status(WIRED, MACHINE).state is State.CONNECTED
 
 
-def test_a_failed_machine_profile_doesnt_mark_user_profiles_failed(fake, backend):
+def test_a_named_users_profile_is_limited_to_that_user(fake, backend):
+    for owner in (MACHINE, ALICE, ANY_USER, Owner.for_user("bob@corp.example")):
+        backend.apply(WIRED, owner, ttls())
+    permissions = {o: fake.profile(backend.profile_uuid(WIRED, o))["connection.permissions"] for o in (MACHINE, ALICE, ANY_USER)}
+    assert permissions == {MACHINE: "", ALICE: "user:alice", ANY_USER: ""}
+    bob = fake.profile(backend.profile_uuid(WIRED, Owner.for_user("bob@corp.example")))
+    assert bob["connection.permissions"] == "user:bob@corp.example"
+    assert backend.apply(WIRED, ALICE, ttls()) is False
+
+
+def test_a_profile_from_before_the_limit_gets_it(fake, backend):
+    backend.apply(WIRED, ALICE, ttls())
+    uid = backend.profile_uuid(WIRED, ALICE)
+    fake.profile(uid)["connection.permissions"] = ""
+    assert backend.apply(WIRED, ALICE, ttls()) is True
+    assert fake.profile(uid)["connection.permissions"] == "user:alice"
+
+
+def test_a_failed_machine_profile_doesnt_mark_user_profiles_failed(fake, backend, logins):
     backend.apply(WIRED, ALICE, ttls())
     fake.up_results = [4]
     with pytest.raises(AuthenticationFailed):
         backend.apply(WIRED, MACHINE, ttls())
+    logins.failed(backend.profile_uuid(WIRED, MACHINE), "the login was refused")
 
     assert backend.status(WIRED, MACHINE).state is State.FAILED
     assert backend.status(WIRED, ALICE).state is State.DISCONNECTED
@@ -862,7 +931,7 @@ def test_nmcli_runs_without_a_shell_in_the_c_utf8_locale(monkeypatch):
         seen.update(command=command, **kwargs)
         return subprocess.CompletedProcess(command, 0, "out", "")
 
-    monkeypatch.setattr(nm_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(supplicant.subprocess, "run", fake_run)
     result = nm_module.run_nmcli(["--terse", "device"], "input")
 
     assert seen["command"] == ["nmcli", "--terse", "device"]
@@ -881,8 +950,8 @@ def test_the_supplicant_log_is_read_from_the_journal(monkeypatch):
         commands.append(command)
         return subprocess.CompletedProcess(command, 0, REFUSED if "--unit" in command else "", "")
 
-    monkeypatch.setattr(nm_module.subprocess, "run", fake_run)
-    assert nm_module.read_supplicant_log(1797834000.25) == REFUSED
+    monkeypatch.setattr(supplicant.subprocess, "run", fake_run)
+    assert supplicant.read_supplicant_log(1797834000.25) == REFUSED
     assert commands[0] == ["journalctl", "--sync"]
     assert commands[1][0] == "journalctl"
     assert commands[1][-4:] == ["--unit", "wpa_supplicant", "--since", "@1797834000.250000"]
