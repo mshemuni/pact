@@ -16,24 +16,25 @@ Each finding names the part it is about, so a connector can report it on the
 right setting, and there is at most one finding per part. The texts are
 marked for translation; their values are never secret.
 
-The pilot's other checks (the chain to the issuing CA, a DNS name equal to
-the machine's FQDN) are for enrolled machine certificates and come with the
-certificate store.
+``check_enrolled_certificate()`` adds what a machine certificate that pact
+requested itself needs: it was issued by the expected CA, and it has a DNS name
+equal to the machine's full name.
 """
 
 import enum
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
 from cryptography import x509
-from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
+from pact.errors import IssuerUnreadable
 from pact.i18n import N_
 
 # A PKCS#12 file is a DER SEQUENCE whose content starts with the PKCS#7 "data" type
@@ -68,7 +69,8 @@ def _read(path: str | os.PathLike) -> bytes | None:
         return None
 
 
-def _load_certificate(data: bytes) -> x509.Certificate | None:
+def load_certificate(data: bytes) -> x509.Certificate | None:
+    """The PEM or DER certificate, or ``None`` if it isn't one."""
     for load in (x509.load_pem_x509_certificate, x509.load_der_x509_certificate):
         try:
             return load(data)
@@ -160,7 +162,7 @@ def holds_key(path: str | os.PathLike) -> bool:
     data = _read(path)
     if data is None:
         return False
-    if _load_certificate(data) is None:
+    if load_certificate(data) is None:
         return _looks_like_pkcs12(data)
     return _holds_pem_key(data)
 
@@ -185,7 +187,7 @@ def check_client_certificate(
         return [Finding(Part.CERTIFICATE, N_("can't be read"))]
 
     findings: list[Finding] = []
-    loaded = _load_certificate(data)
+    loaded = load_certificate(data)
 
     if loaded is None:  # not PEM or DER: a PKCS#12 file holding the certificate and the key
         if not _looks_like_pkcs12(data):
@@ -226,4 +228,71 @@ def check_client_certificate(
             findings.append(Finding(Part.KEY, N_("doesn't match the certificate")))
         else:
             findings.append(Finding(Part.CERTIFICATE, N_("the key in the certificate file doesn't match the certificate")))
+    return findings
+
+
+def load_issuers(path: str | os.PathLike) -> list[x509.Certificate]:
+    """The CA certificates in a PEM or DER file. Raises ``IssuerUnreadable`` if there are none."""
+    data = _read(path) or b""
+    try:
+        return x509.load_pem_x509_certificates(data)
+    except _UNREADABLE:
+        certificate = load_certificate(data)
+    if certificate is None:
+        raise IssuerUnreadable(path=str(path))
+    return [certificate]
+
+
+def _issued_by(certificate: x509.Certificate, issuer: x509.Certificate, now: datetime) -> bool:
+    """Whether ``issuer`` is a CA, valid today, that signed the certificate."""
+    if not issuer.not_valid_before_utc <= now <= issuer.not_valid_after_utc:
+        return False
+    try:
+        if not issuer.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
+            return False
+        certificate.verify_directly_issued_by(issuer)
+    except (x509.ExtensionNotFound, InvalidSignature, TypeError, *_UNREADABLE):
+        return False
+    return True
+
+
+def _dns_names(certificate: x509.Certificate) -> list[str]:
+    try:
+        names = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    except x509.ExtensionNotFound:
+        return []
+    return names.get_values_for_type(x509.DNSName)
+
+
+def check_enrolled_certificate(
+    certificate: str | os.PathLike,
+    private_key: str | os.PathLike,
+    issuers: Iterable[x509.Certificate],
+    dns_name: str,
+    now: datetime | None = None,
+) -> list[Finding]:
+    """Everything wrong with a machine certificate that pact requested, at most one finding per part.
+
+    On top of ``check_client_certificate()``: one of ``issuers`` (see
+    ``load_issuers()``) signed the certificate itself, and one of its DNS names
+    is ``dns_name``, the machine's full name. ``private_key`` is the key that
+    pact made for the request. Never raises for a bad certificate or key.
+    """
+    now = now or datetime.now(UTC)
+    try:
+        findings = check_client_certificate(certificate, private_key, now=now)
+        if any(f.part is Part.CERTIFICATE for f in findings):
+            return findings
+        loaded = load_certificate(_read(certificate) or b"")
+        if loaded is None:
+            return [*findings, Finding(Part.CERTIFICATE, N_("can't be read"))]
+        if not any(_issued_by(loaded, issuer, now) for issuer in issuers):
+            return [*findings, Finding(Part.CERTIFICATE, N_("not issued by the expected CA"))]
+        names = _dns_names(loaded)
+        if dns_name.lower() not in [name.lower() for name in names]:
+            values = {"name": dns_name, "names": ", ".join(names) or "-"}
+            return [*findings, Finding(Part.CERTIFICATE, N_("made for {names}, not for {name}"), values)]
+    except (x509.DuplicateExtension, x509.UnsupportedGeneralNameType, *_UNREADABLE):
+        # cryptography reads extensions only when they are asked for, so a damaged one shows up here.
+        return [Finding(Part.CERTIFICATE, N_("a part of the certificate can't be read"))]
     return findings

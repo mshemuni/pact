@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 14:32+0300\n"
+"POT-Creation-Date: 2026-12-21 14:50+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -98,6 +98,19 @@ msgstr "zorunlu, çünkü sertifika dosyasında anahtar yok"
 #: src/pact/certificates.py
 msgid "doesn't match the certificate"
 msgstr "sertifikayla eşleşmiyor"
+
+#: src/pact/certificates.py
+msgid "not issued by the expected CA"
+msgstr "beklenen CA tarafından verilmemiş"
+
+#: src/pact/certificates.py
+#, python-brace-format
+msgid "made for {names}, not for {name}"
+msgstr "{name} için değil, {names} için verilmiş"
+
+#: src/pact/certificates.py
+msgid "a part of the certificate can't be read"
+msgstr "sertifikanın bir bölümü okunamıyor"
 
 #: src/pact/cli/app.py
 msgid "Working; a login can take a minute or two…"
@@ -788,6 +801,30 @@ msgstr "{command} {status} çıkış koduyla başarısız oldu: {output}"
 #, python-brace-format
 msgid "could not back up {path}, so it was not changed: {reason}"
 msgstr "{path} yedeklenemediği için değiştirilmedi: {reason}"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the certificate requested from {source} on {requested} is still pending, so no other is requested"
+msgstr "{source} kaynağından {requested} tarihinde istenen sertifikanın sonucu hâlâ bekleniyor; bu yüzden yenisi istenmiyor"
+
+#: src/pact/errors.py
+msgid "no certificate request is pending"
+msgstr "bekleyen bir sertifika isteği yok"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the answer from {source} isn't a certificate"
+msgstr "{source} kaynağından gelen yanıt bir sertifika değil"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the new certificate with serial number {serial} can't be used: {reason}"
+msgstr "{serial} seri numaralı yeni sertifika kullanılamıyor: {reason}"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{path} can't be read, or holds no CA certificate"
+msgstr "{path} okunamıyor veya bir CA sertifikası içermiyor"
 
 #: src/pact/errors.py
 #, python-brace-format

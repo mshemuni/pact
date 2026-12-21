@@ -200,6 +200,11 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - for the first request, the PC must already reach the domain and the CA; pact reports it if it can't;
   - with an expired certificate on a blocked 802.1X port, pact says so and keeps trying daily;
   - machine certificates only for now; user certificates get their own issue.
+- **Proposed (#61's implementation):** the certificate store, `pact.certificate_store`, in `/var/lib/pact/certificates/`:
+  - The key is stored before the request is sent, in the request's own directory. `begin()` writes the `pending` marker, `finish()` checks the CA's certificate and switches, and `cancel()` ends a request without a certificate and deletes its key.
+  - The certificate must be signed directly by one of the CAs in the issuing CA's file, and that CA must be valid today. Revocation isn't checked.
+  - If pact stops after the certificate arrived, it goes on with the stored one. The request stays pending if the CA's answer isn't a certificate, or if the issuing CA's file can't be read.
+  - Certificates that failed a check go to `rejected/`. No certificate is ever deleted, and `previous` points to the one used before.
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
   - `DomainLoginSSO` extends `DirectoryService`
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
@@ -366,6 +371,7 @@ pact/
   connectors/     base.py, none.py, password.py, certificate.py, directory_service.py, sso.py
   backends/       base.py, networkmanager.py, logins.py (failed logins), supplicant.py
   profiles.py     machine/user profiles, scope
+  certificates.py, certificate_store.py   checks on certificates; the ones pact requested itself
   daemon/         root service + API: access.py (who may do what), service.py, bus.py, wire.py,
                   screen.py (who is at the screen), switching.py
   client.py       how the CLI, TUI and GUI talk to the daemon
@@ -586,7 +592,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #60 CLI: a clear message when PyGObject is missing, and venv setup docs
   - [x] #65 Development venv: PyGObject 3.50.2 leaks open files
 - [ ] Solve the next issues:
-  - [ ] #61 Certificate store: keep enrolled certificates and switch between them safely
+  - [x] #61 Certificate store: keep enrolled certificates and switch between them safely
   - [ ] #62 AD CS client: request a machine certificate over RPC (needs #61, and a real AD CS to finish)
   - [ ] #63 Enrolled certificate connector, with automatic renewal (needs #61 and #62)
 - [x] Link the local folder to the GitHub repo
@@ -607,7 +613,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases
 - [x] Check which runtime dependencies are packaged in Debian 13 (results in 1.8)
 - [ ] Test user certificate enrollment with the user's Kerberos ticket (pact's RPC client, or `certmonger-session`)
-- [ ] Certificate store from the existing code: generation directories, atomic `current` switch, `pending` marker, validation before activation
+- [x] Certificate store from the existing code: generation directories, atomic `current` switch, `pending` marker, validation before activation (#61)
 - [ ] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code)
 - [ ] `pact fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25), short `dNSHostName` (Q26)
 - [ ] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix, on a pilot machine
@@ -637,6 +643,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #61: the certificate store and the checks for enrolled certificates (the issuing CA and the machine's full name). The choices Claude made are marked Proposed in 1.6. The tests stop the process before every change to the disk while requesting, switching and rejecting: the old certificate stays in use until the new one has passed every check. Not tested: a real power cut, and a certificate from a real AD CS (#62). Nothing uses the store yet.
 - **2026-12-21**: Solved #65: `CONTRIBUTING.md` installs `PyGObject==3.50.0`, the version in Pardus 25. The open files noted under #60 come from a bug in PyGObject 3.50.2, not from pact. With 3.50.0 every test passes on Debian 12, in new venvs with Python 3.12 and 3.13, and a Debian 13 container with Pardus 25's package versions doesn't leak either. Not checked on a Pardus 25 PC. Opened Q66 (whether the daemon should protect itself).
 - **2026-12-21**: Solved #60: without PyGObject, `pact` gives a message that names `python3-gi`, in English and Turkish, and exit code 1. `CONTRIBUTING.md` explains the development venv. Compiling PyGObject 3.50.2 with pip was tried on Debian 12 with Python 3.12 and 3.13; the venv with the system's PyGObject was not tried. `test_no_file_stays_open` in `tests/test_bus.py` fails on that machine (GLib 2.74), also without this change: one open file stays behind for every request that carries a file. The cause isn't known yet.
 - **2026-12-21**: The user said pact must be able to get and renew certificates. Created the next issues for it: #61 (certificate store), #62 (AD CS client) and #63 (connector and renewal), with the defaults recorded in 1.6.

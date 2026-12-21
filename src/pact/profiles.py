@@ -40,8 +40,6 @@ import dataclasses
 import hashlib
 import io
 import logging
-import os
-import tempfile
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,6 +49,7 @@ from pact.backends import Backend, Owner, State, Status, Target, TargetKind
 from pact.backup import backup
 from pact.connectors import Connector, FieldKind, Problem, Scope, discover
 from pact.errors import InvalidProfile, PactError, ProfileNotFound
+from pact.files import write_file
 from pact.i18n import N_
 from pact.utils import Checker, Fixer
 
@@ -529,21 +528,6 @@ def _read_text(path: Path) -> str | None:
         return None
     except (ini.UnsafeFile, OSError, UnicodeDecodeError):
         return ""  # different from any profile, so it is replaced (after a backup)
-
-
-def write_file(path: Path, data: bytes) -> None:
-    """Write a root-only (0600) file atomically: a temporary file, then a rename."""
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as file:
-            file.write(data)
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(temporary, path)
-    except BaseException:
-        Path(temporary).unlink(missing_ok=True)
-        raise
 
 
 def _delete(paths: Iterable[Path]) -> None:
