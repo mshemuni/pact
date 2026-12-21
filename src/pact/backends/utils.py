@@ -5,9 +5,6 @@ from pathlib import Path
 from pact.utils import Checker as _Checker
 from pact.utils import Fixer as _Fixer
 
-# Every NetworkManager profile pact creates is named "pact-…".
-PROFILE_PREFIX = "pact-"
-
 # Seconds wpa_supplicant waits for the switch or access point, as in the pilot.
 AUTH_TIMEOUT = 75
 
