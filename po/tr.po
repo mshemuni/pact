@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 14:50+0300\n"
+"POT-Creation-Date: 2026-12-21 15:03+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -825,6 +825,36 @@ msgstr "{serial} seri numaralı yeni sertifika kullanılamıyor: {reason}"
 #, python-brace-format
 msgid "{path} can't be read, or holds no CA certificate"
 msgstr "{path} okunamıyor veya bir CA sertifikası içermiyor"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{path} holds no key of this machine's computer account; the machine must be joined to the domain"
+msgstr "{path} içinde bu makinenin bilgisayar hesabına ait bir anahtar yok; makine etki alanına katılmış olmalı"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}"
+msgstr "sertifika istenmedi: {account} hesabının Active Directory'deki DNS adı {found}, ancak {expected} olmalı"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{source} couldn't be asked for the certificate: {reason}"
+msgstr "sertifika için {source} ile görüşülemedi: {reason}"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{source} refused the certificate request: {reason}"
+msgstr "{source} sertifika isteğini reddetti: {reason}"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the certificate request is waiting for approval at {source}, as number {request}"
+msgstr "sertifika isteği {source} üzerinde onay bekliyor, istek numarası: {request}"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "it isn't known whether {source} issued a certificate, so no other is requested until an administrator has looked: {reason}"
+msgstr "{source} kaynağının sertifika verip vermediği bilinmiyor; bir yönetici inceleyene kadar yenisi istenmeyecek: {reason}"
 
 #: src/pact/errors.py
 #, python-brace-format

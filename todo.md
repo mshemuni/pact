@@ -205,6 +205,14 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - The certificate must be signed directly by one of the CAs in the issuing CA's file, and that CA must be valid today. Revocation isn't checked.
   - If pact stops after the certificate arrived, it goes on with the stored one. The request stays pending if the CA's answer isn't a certificate, or if the issuing CA's file can't be read.
   - Certificates that failed a check go to `rejected/`. No certificate is ever deleted, and `previous` points to the one used before.
+- **Proposed (#62's implementation):** the enrollment sources, `pact.enrollment`, with AD CS as the first:
+  - `EnrollmentSource.enroll()` holds the steps that every source shares; a source only says how to log in, request and fetch.
+  - The settings are the domain controller, the CA's host and name, the template, the issuing CA's file and the key size (2048 to 8192 bits). The computer account and the domain come from the machine's keytab, and the full name from the host name and that domain.
+  - The tools are `klist`, `kinit`, `kvno` and `ldapsearch`. `kvno` gets the ticket for the CA, because Samba's Kerberos server refuses the way impacket asks for one.
+  - Only a request that surely never left the machine, or that the CA refused, is ended. These count as a refusal: the CA's own "denied" or error code for the request, and, for a call that failed, "access denied", "invalid argument" (a wrong CA name) and the errors of the certificate services (`0x8009xxxx`). Everything else is unclear.
+  - A request that waits for approval is asked about again by the next `enroll()`, at the same CA only. Asking may fail without harm.
+  - The request holds only the machine's name as its subject, and no other names: the template takes those from AD.
+  - The conversation with the CA may take 100 seconds, as in the pilot, and each tool 25.
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
   - `DomainLoginSSO` extends `DirectoryService`
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
@@ -242,7 +250,7 @@ What exists (checked 2026-12-18). Every package below is in Pardus 25's `yirmibe
 | Join Pardus to AD (used by the target machines) | Ahenk, the Lider Ahenk agent (LGPL-3.0) | Not in the Pardus 25 repositories (`yirmibes`, `yirmibes-deb`). Joins with `realm join` (SSSD + adcli). |
 | AD CS enrollment over RPC | pact's own client (Q23), on `python3-impacket` 0.12 and `python3-cryptography` 43 | `python3-impacket` 0.12.0. The existing code's `certipy-ad` is **not used**: it isn't in the Pardus repositories and needs impacket 0.13 and cryptography 42. |
 | AD CS enrollment over CEP/CES web services | cepces, a certmonger helper | Not in the Pardus repositories. **Not needed:** every AD CS answers over RPC, which pact's own client covers. |
-| Kerberos and LDAP from the machine account | `kinit`, `ldapsearch` with GSSAPI | `krb5-user` 1.21.3, `ldap-utils` 2.6.10, `libsasl2-modules-gssapi-mit`; `python3-gssapi` 1.9.0 |
+| Kerberos and LDAP from the machine account | `klist`, `kinit`, `kvno`, `ldapsearch` with GSSAPI | `krb5-user` 1.21.3, `ldap-utils` 2.6.10, `libsasl2-modules-gssapi-mit`; `python3-gssapi` 1.9.0 |
 | Certificate checks | python cryptography, `openssl` | `python3-cryptography` 43.0.0, `openssl` |
 | CLI | Click | `python3-click` 8.1.8 (PyPI: 8.5.1) |
 | TUI | Textual | `python3-textual` 2.1.2 (PyPI: 8.2.8). pact uses this one (Q24). |
@@ -593,7 +601,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #65 Development venv: PyGObject 3.50.2 leaks open files
 - [ ] Solve the next issues:
   - [x] #61 Certificate store: keep enrolled certificates and switch between them safely
-  - [ ] #62 AD CS client: request a machine certificate over RPC (needs #61, and a real AD CS to finish)
+  - [ ] #62 AD CS client: request a machine certificate over RPC (written; needs a test with a real AD CS)
   - [ ] #63 Enrolled certificate connector, with automatic renewal (needs #61 and #62)
 - [x] Link the local folder to the GitHub repo
 
@@ -643,6 +651,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Wrote the AD CS client for #62; it isn't finished until a real AD CS has issued a certificate. The choices Claude made are marked Proposed in 1.6. The tests use a fake CA that speaks RPC, for every answer, a time-out and damaged replies. In a Debian 13 container with Samba as the domain and Debian's `python3-impacket` 0.12.0, these worked: the ticket from the keytab, the check of `dNSHostName` (a short one was refused), finding a port, and the Kerberos login over RPC. Samba has no certificate services and refuses impacket's calls after the login, so an encrypted request was not checked. The code impacket uses for that is the same in 0.12.0 and in the pilot's 0.13.1. Nothing uses the client yet (#63).
 - **2026-12-21**: Solved #61: the certificate store and the checks for enrolled certificates (the issuing CA and the machine's full name). The choices Claude made are marked Proposed in 1.6. The tests stop the process before every change to the disk while requesting, switching and rejecting: the old certificate stays in use until the new one has passed every check. Not tested: a real power cut, and a certificate from a real AD CS (#62). Nothing uses the store yet.
 - **2026-12-21**: Solved #65: `CONTRIBUTING.md` installs `PyGObject==3.50.0`, the version in Pardus 25. The open files noted under #60 come from a bug in PyGObject 3.50.2, not from pact. With 3.50.0 every test passes on Debian 12, in new venvs with Python 3.12 and 3.13, and a Debian 13 container with Pardus 25's package versions doesn't leak either. Not checked on a Pardus 25 PC. Opened Q66 (whether the daemon should protect itself).
 - **2026-12-21**: Solved #60: without PyGObject, `pact` gives a message that names `python3-gi`, in English and Turkish, and exit code 1. `CONTRIBUTING.md` explains the development venv. Compiling PyGObject 3.50.2 with pip was tried on Debian 12 with Python 3.12 and 3.13; the venv with the system's PyGObject was not tried. `test_no_file_stays_open` in `tests/test_bus.py` fails on that machine (GLib 2.74), also without this change: one open file stays behind for every request that carries a file. The cause isn't known yet.

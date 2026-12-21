@@ -73,8 +73,45 @@ class Pki:
         )
 
 
+class Authority:
+    """A CA that issues machine certificates."""
+
+    def __init__(self, pki, name="Example CA", ca=True, days_before=100, days_after=1000):
+        self.key = pki.key()
+        self.name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+        self.certificate = self._builder(self.name, self.key, days_before, days_after).add_extension(
+            x509.BasicConstraints(ca=ca, path_length=None), critical=True
+        ).sign(self.key, hashes.SHA256())  # fmt: skip
+        self.file = pki.cert_file(self.certificate, f"{name}-{self.certificate.serial_number}.pem")
+
+    def _builder(self, subject, key, days_before, days_after):
+        now = datetime.now(UTC)
+        return (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(self.name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(days=days_before))
+            .not_valid_after(now + timedelta(days=days_after))
+        )
+
+    def issue(self, key, names=("pc1.example.org",), usage=ExtendedKeyUsageOID.CLIENT_AUTH, days_before=1, days_after=30):
+        builder = self._builder(x509.Name([]), key, days_before, days_after)
+        builder = builder.add_extension(x509.ExtendedKeyUsage([usage]), critical=False)
+        if names is not None:
+            names = x509.SubjectAlternativeName([x509.DNSName(name) for name in names])
+            builder = builder.add_extension(names, critical=False)
+        return builder.sign(self.key, hashes.SHA256())
+
+
 @pytest.fixture
 def pki(tmp_path):
     directory = tmp_path / "pki"
     directory.mkdir()
     return Pki(directory)
+
+
+@pytest.fixture
+def ca(pki):
+    return Authority(pki)

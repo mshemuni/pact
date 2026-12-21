@@ -127,6 +127,16 @@ python3 -m venv .venv
 
 These are the versions in Pardus 25. Keep PyGObject at exactly 3.50.0: with 3.50.2, the daemon leaves every file a client sends open, and `test_no_file_stays_open` fails (#65). PyGObject 3.51 and newer also need other development files (`girepository-2.0`). The tests of the CLI don't run with Click 8.2 or newer.
 
+Requesting certificates from AD CS needs impacket. On Pardus it is the package `python3-impacket`, which the first kind of venv sees. In the other kind, install it without its own dependencies, as it asks for a `cryptography` that is too old for pact:
+
+```bash
+.venv/bin/pip install --no-deps "impacket==0.12.0"
+```
+
+```bash
+.venv/bin/pip install pyasn1 pyasn1_modules pycryptodomex six
+```
+
 The command `pact` also needs pact's daemon on the system bus, and says that the service can't be reached without it. `tests/test_bus.py` runs the daemon and its client on a private bus instead, so it needs no installed daemon.
 
 ## Tests
@@ -136,3 +146,5 @@ python3 -m pytest
 ```
 
 The tests never touch the system. Those in `tests/test_bus.py` run the daemon and its client on a private D-Bus bus. They need PyGObject and `dbus-daemon`, and are skipped without them, so run them in a venv set up as above, or on Pardus 25 or Debian 13 (`python3-gi`, `dbus`, `python3-pytest`, `python3-cryptography`), before changing `src/pact/daemon/` or `src/pact/client.py`.
+
+Those in `tests/test_icpr.py` talk to a fake AD CS on this machine. They need impacket and are skipped without it, so install it before changing `src/pact/enrollment/`.
