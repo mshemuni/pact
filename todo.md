@@ -249,7 +249,7 @@ Notes:
 
 **Secrets — Decided (Q38):** secrets (passwords, a private key's password) are **stored in pact's NetworkManager profile**, a root-only file, as NetworkManager does by default for system profiles. That covers machine auth at boot and the domain-login password alike. They never appear in `nmcli` arguments, which every local user can read. Instead pact writes them by feeding `nmcli connection edit` on its standard input. That must be tested on Pardus 25.
 
-**Who else can read them (found 2026-12-21):** the file is root-only, but NetworkManager itself shows a system profile's secrets to anyone allowed to change system profiles. Debian's rule allows that, without a password, to logged-in members of the groups `sudo` and `netdev`. Ordinary and domain users aren't in them unless someone adds them. Seen in Debian's packaging source and on a Pardus 23 machine; still to be confirmed on Pardus 25. What pact does about it is open (Q54).
+**Who else can read them (found 2026-12-21):** the file is root-only, but NetworkManager itself shows a system profile's secrets to anyone allowed to change system profiles. Debian's rule allows that, without a password, to logged-in members of the groups `sudo` and `netdev`. Ordinary and domain users aren't in them unless someone adds them. Seen in Debian's packaging source and on a Pardus 23 machine; still to be confirmed on Pardus 25. **Decided (Q54):** pact accepts this. Ordinary users stay out of `netdev`, and `check` warns when someone is in it without being an administrator. pact doesn't change the rule, which covers every system connection.
 
 **Proposed (not decided):**
 - Rule 3 applies whether pact edits a file itself or runs a tool that changes it. pact backs up the files it knows the tool will touch, for example:
@@ -355,12 +355,19 @@ The answers below were given by approving the drafted issues with the defaults p
 - **Who a user profile is for — Decided (Q46):** one named account, or any user, which covers everyone without a profile of their own (e.g. domain-login SSO later). A target has at most one machine profile, one profile per named user and one any-user profile. The account can be a local or a domain one, since most users are probably domain users (Q48) *(Claude's reading of the answers)*.
 - **Replaced copies — Decided (Q47):** when a copied file is replaced or its profile is deleted, the old copy is backed up and the backup is kept, readable only by root (1.10).
 - **Secrets in a profile file — Decided (Q49):** a profile file with a secret written into it is refused until the secret is removed. Chosen by Claude; the user left it open ("Use common sense"). Using the secret would break Q44, and ignoring it would leave a password lying in the file. The NetworkManager profile isn't touched, so the machine stays connected.
-- **Connection names — Decided (Q50):** Wi-Fi uses the SSID, and cable uses the organization's prefix. **Decided (Q52):** they name the connection as users see it: the SSID, or `<prefix>-<interface>` such as `<prefix>-eno1`. The profile file still names the interface (`wired = eno1`).
+- **Connection names — Decided (Q50):** Wi-Fi uses the SSID, and cable uses the organization's prefix. **Decided (Q52):** they name the connection as users see it: the SSID, or `<prefix>-<interface>` such as `<prefix>-eno1`. The profile file still names the interface (`wired = eno1`). **Decided (Q55):** the name also says who the connection is for: the machine name for machine authentication, never a user name, and the user name for user authentication. So `Corp (pc1)` and `<prefix>-eno1 (pc1)` for the machine `pc1`, `Corp (alice)` and `<prefix>-eno1 (alice)` for the user `alice`.
   - As approved in #36: the prefix is a setting, `cable_prefix` under `[connections]` in pact's system-wide settings file `/etc/pact/pact.ini`, not part of the code, because nothing organization-specific lives in code (1.4). Without one, pact uses `pact`. The file is optional and holds no secrets. Whatever is wrong with it is logged and the default is used, so a bad setting never keeps a machine off the network.
-  - As approved in #36: a user profile adds its user, e.g. `Corp (alice)`, and an any-user profile adds `(users)`, so a network's profiles (Q45) can be told apart. pact finds its NetworkManager profiles by UUID, never by name, so a new prefix renames them at the next `apply`, without reconnecting.
+  - As approved in #36: an any-user profile, which has no user name, adds `(users)`.
+  - As approved in #40: the machine name is the short host name (`pc1`, not `pc1.example.org`), as the system gives it. Without a usable one, such as `localhost`, it is `machine`, so a missing name never keeps a machine off the network.
+  - pact finds its NetworkManager profiles by UUID, never by name, so a new prefix or machine name renames them at the next `apply`, without reconnecting.
 - **Unsafe profile files — Decided (Q53):** a profile file that someone other than root could change is refused.
 - **Proposed:** a named user's NetworkManager profile is limited to that user (`connection.permissions`). Without it, any logged-in user can connect with it and be on the network as that person. NetworkManager then also lets that user read and change the profile directly, their own password included.
-- **Proposed:** until the switching issue, user profiles are created with autoconnect off, so the machine profile stays in use.
+- **When the network refuses the user — Decided (Q56):** pact goes back to the machine connection. That connection is authenticated too, so this isn't the fallback Q16 rules out.
+  - Proposed: pact logs the error and tells the user. Without a machine profile for that network there is nothing to go back to, so Q16 applies: pact logs and raises the error, and the PC stays off that network.
+  - Proposed: pact doesn't try a refused user again until they log in again, their profile changes or they ask for it, because repeating an expired password can lock a domain account. NetworkManager's own default is 3 authentication retries per connection attempt (`connection.auth-retries`).
+- **Two people logged in at once — Decided (Q57):** the connection follows the person at the screen. If Alice locks the screen and Bob logs in, Bob's connection is used, and Alice's again when she returns. The network drops for a moment each time.
+- **Switching back at logout (found 2026-12-21):** NetworkManager leaves a connection up at logout when root started it, even one limited to that user, so pact must switch back itself (`nm-manager.c`, 1.52).
+- **Proposed:** until the switching issue (#41), user profiles are created with autoconnect off, so the machine profile stays in use.
 - **Proposed (#28's implementation):**
   - File layout: a `[profile]` section with `wired = <interface>` or `wifi = <SSID>`, `scope`, `user` (user profiles; left out for any user) and `connector`, and a `[settings]` section with the connector's settings by field name. Booleans are written `yes`/`no`. `%` is plain text, and keys keep their case.
   - A copy is named after its content's hash (`/var/lib/pact/files/<profile>/<field>-<hash>.<ext>`), so applying the same file again changes nothing, and a failed change can go back to the old copy. `save` writes the copies' paths into the profile, so the original files may go. The connector checks the copy, so what is checked is what NetworkManager uses.
@@ -513,12 +520,14 @@ If the tests fail, stop and report instead of merging.
 - [x] Create the next issues:
   - [x] #36 Connection names: the SSID for Wi-Fi, a prefix for cable
   - [ ] #37 Daemon: D-Bus service, and what an ordinary user may do
+  - [x] #40 Connection names: add the machine name to machine profiles
+  - [ ] #41 Switch between machine and user authentication at login and logout (needs #37)
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
 - [x] Abstract auth connector base class (#17)
 - [x] Abstract supplicant backend base class + NetworkManager backend (#18)
-- [ ] Machine / user profiles and identity switching on login and logout
+- [ ] Machine / user profiles and identity switching on login and logout, going back to the machine connection when the network refuses the user (#41)
 - [ ] Daemon and its D-Bus API: bus name, polkit actions, error names, and what an ordinary (domain) user may do (#37)
 - [x] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pact's system-wide settings file to hold the prefix (#36)
 - [ ] Connectors: `NoAuth`, `UserPassword`, `Certificate`, `DirectoryService`, `SingleSignOn`
@@ -536,7 +545,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix, on a pilot machine
 - [ ] Logging to the journal and the `PactError` exception classes
 - [ ] Translations: gettext setup, Turkish `.po` file, language resolution (setting → locale → English), errors as code + values
-- [ ] CLI
+- [ ] CLI, including a `check` that warns when someone who isn't an administrator is in the group `netdev` (Q54)
 - [ ] TUI
 - [ ] GUI
 - [ ] Connector developer guide
@@ -549,7 +558,8 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
-| Q54 | Logged-in members of the groups `sudo` and `netdev` can read the secrets in pact's NetworkManager profiles, the machine's password included (1.10). `sudo` members are administrators anyway; `netdev` members need not be. | (a) accept it: ordinary users stay out of `netdev`, and `check` warns when someone is in it without being an administrator; (b) pact ships a polkit rule that asks `netdev` members for an administrator's password, for every system connection, not only pact's | (a) *(Proposed)* |
+
+*None open right now.*
 
 ---
 
@@ -557,6 +567,12 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #40: a machine profile's connection carries the short host name, `Corp (pc1)` or `<prefix>-eno1 (pc1)`, and `(machine)` when the system has no usable name. The host name is read at each `apply`, so renaming the machine renames its connections, after a backup and without reconnecting. User profiles are unchanged.
+- **2026-12-21**: Created the next issues: #40 (the machine name in connection names) and #41 (switching between machine and user authentication at login and logout).
+- **2026-12-21**: Answered Q54 and Q57, both with option (a). Q54: pact accepts that members of `netdev` can read stored passwords through NetworkManager, and `check` warns when someone is in that group without being an administrator. Q57: with two people logged in at once, the connection follows the person at the screen. The drafted switching issue already says so. No open questions remain.
+- **2026-12-21**: Drafted the switching issue; not created on GitHub yet. Opened Q57: whose connection is used when two people are logged in at once.
+- **2026-12-21**: Raised and answered Q56: on a PC with both machine and user authentication, when the network refuses the user at login, pact goes back to the machine connection. The alternative was to leave the PC without a network. Recorded in 2.6; it belongs to the switching issue.
+- **2026-12-21**: Raised and answered Q55, after #36 was merged: a connection's name says who it is for, the machine name for machine authentication and the user name for user authentication. Wi-Fi keeps the SSID and cable keeps the network card, so `Corp (pc1)` and `<prefix>-eno1 (pc1)` *(Claude's reading of "SSID + network card", given in answer to three formats)*. #36 left machine profiles without a name after them, so this needs a small new issue, drafted but not created on GitHub yet.
 - **2026-12-21**: Solved #36: connections are named after the SSID, or `<prefix>-<interface>` for cable, plus `(alice)` or `(users)` for user profiles. `pact.settings.load()` reads the prefix from `/etc/pact/pact.ini`; nothing calls it yet, so the daemon (#37) must pass the prefix to the `NetworkManager` backend. A new prefix renames profiles after a backup, without reconnecting; if a change made at the same time fails, the new name stays. Reading files that only root may change moved from `pact.profiles` to `pact.ini`, shared with the settings. `Owner.label` is gone. The names were tried with the real `nmcli` 1.42 in offline mode; renaming a connection in use is still to be checked on Pardus 25 (#29).
 - **2026-12-21**: Created the next issues: #36 (connection names and pact's settings file) and #37 (the daemon, its D-Bus API and what an ordinary user may do).
 - **2026-12-21**: Answered Q51–Q53 with option (a) for all three, by approving that proposal ("Yes, draft them"). Q51: an ordinary user sees every status and manages their own user profiles; everything else needs an administrator. Q52: the cable prefix names the connection as users see it, `<prefix>-<interface>`. Q53: a profile file others could change is refused, as #28 does. Drafted two issues, connection names and the daemon; not created on GitHub yet. Opened Q54, found while drafting: NetworkManager shows stored secrets to members of `sudo` and `netdev`.

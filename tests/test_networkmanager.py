@@ -15,6 +15,7 @@ from pact.errors import AuthenticationFailed, AuthenticationTimeout, CommandFail
 PASSWORD = "s3cret-pass"
 NEW_PASSWORD = "n3w-s3cret"
 MACHINE_ID = "0123456789abcdef0123456789abcdef"
+HOST_NAME = "pc1.example.org"
 KEY_PASSWORD = "key-s3cret"
 _FLAG_NAMES = {"0": "none", "4": "not-required"}
 _CERTS = ("802-1x.ca-cert", "802-1x.client-cert", "802-1x.private-key")
@@ -153,7 +154,7 @@ def fake(tmp_path):
 
 @pytest.fixture
 def backend(fake):
-    return NetworkManager(run=fake, machine_id=MACHINE_ID)
+    return NetworkManager(run=fake, machine_id=MACHINE_ID, host_name=lambda: HOST_NAME)
 
 
 WIRED = Target.wired("eno1")
@@ -212,7 +213,7 @@ def test_creates_a_wired_profile_with_exact_commands(fake, backend):
     assert fake.commands("connection", "add") == [
         [
             "connection", "add", "type", "ethernet", "ifname", "eno1",
-            "con-name", "pact-eno1", "connection.uuid", uid,
+            "con-name", "pact-eno1 (pc1)", "connection.uuid", uid,
             "ipv4.method", "auto", "ipv6.method", "auto",
             "connection.autoconnect", "yes",
             "connection.autoconnect-priority", "50",
@@ -231,7 +232,7 @@ def test_creates_a_wifi_profile(fake, backend):
 
     (add,) = fake.commands("connection", "add")
     assert add[:7] == ["connection", "add", "type", "wifi", "ifname", "*", "con-name"]
-    assert add[7] == "Corp"
+    assert add[7] == "Corp (pc1)"
     pairs = dict(zip(add[8::2], add[9::2]))
     assert pairs["802-11-wireless.ssid"] == "Corp"
     assert pairs["802-11-wireless-security.key-mgmt"] == "wpa-eap"
@@ -334,7 +335,7 @@ def test_failed_change_puts_the_previous_settings_back(fake, backend, caplog):
     assert fake.profile(uid) == before
     assert len(fake.commands("--wait")) == 3  # first apply, the failed change, the restored profile
     assert raised.value.values == {"interface": "eno1", "reason": "802.1X supplicant failed"}
-    assert "putting the previous settings of profile pact-eno1 back" in caplog.text
+    assert "putting the previous settings of profile pact-eno1 (pc1) back" in caplog.text
 
 
 def test_failure_on_first_apply_keeps_the_new_profile(fake, backend):
@@ -357,7 +358,7 @@ def test_failure_is_logged_with_interface_profile_and_reason(fake, backend, capl
     fake.up_results = [4]
     with caplog.at_level(logging.ERROR), pytest.raises(AuthenticationFailed):
         backend.apply(WIRED, MACHINE, ttls())
-    assert "802.1X on eno1 with profile pact-eno1 failed" in caplog.text
+    assert "802.1X on eno1 with profile pact-eno1 (pc1) failed" in caplog.text
     assert "802.1X supplicant failed" in caplog.text
 
 
@@ -477,7 +478,7 @@ def test_each_owner_gets_its_own_profile_and_secrets(fake, backend):
 
     machine, alice, anyone = (backend.profile_uuid(WIRED, owner) for owner in (MACHINE, ALICE, ANY_USER))
     assert len({machine, alice, anyone}) == 3
-    assert fake.profile(machine)["connection.id"] == "pact-eno1"
+    assert fake.profile(machine)["connection.id"] == "pact-eno1 (pc1)"
     assert fake.profile(alice)["connection.id"] == "pact-eno1 (alice)"
     assert fake.profile(anyone)["connection.id"] == "pact-eno1 (users)"
     # the user profiles didn't touch the machine's secret
@@ -554,25 +555,75 @@ def test_owner():
             Owner.for_user(bad)
 
 
-# --- names (Q50, Q52) -------------------------------------------------------------------------
+# --- names (Q50, Q52, Q55) -------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     ("target", "owner", "name"),
     [
-        (WIFI, MACHINE, "Corp"),
+        (WIFI, MACHINE, "Corp (pc1)"),
         (WIFI, ALICE, "Corp (alice)"),
         (WIFI, ANY_USER, "Corp (users)"),
-        (WIRED, MACHINE, "CORP-eno1"),
+        (WIRED, MACHINE, "CORP-eno1 (pc1)"),
         (WIRED, ALICE, "CORP-eno1 (alice)"),
         (WIRED, Owner.for_user("alice@corp.example"), "CORP-eno1 (alice@corp.example)"),
         (WIRED, ANY_USER, "CORP-eno1 (users)"),
     ],
 )
 def test_names(fake, target, owner, name):
-    backend = NetworkManager(run=fake, machine_id=MACHINE_ID, cable_prefix="CORP")
+    backend = NetworkManager(run=fake, machine_id=MACHINE_ID, cable_prefix="CORP", host_name=lambda: HOST_NAME)
     backend.apply(target, owner, ttls())
     assert fake.profile(backend.profile_uuid(target, owner))["connection.id"] == name
+
+
+@pytest.mark.parametrize(
+    ("host_name", "name"),
+    [
+        ("pc1", "Corp (pc1)"),
+        ("pc1.example.org", "Corp (pc1)"),
+        ("PC-1.example.org\n", "Corp (PC-1)"),
+        # no usable name: never a reason to stay off the network
+        ("", "Corp (machine)"),
+        (".example.org", "Corp (machine)"),
+        ("localhost", "Corp (machine)"),
+        ("localhost.localdomain", "Corp (machine)"),
+        ("(none)", "Corp (machine)"),
+        ("pc\x1b1", "Corp (machine)"),
+        ("pc\udcff", "Corp (machine)"),  # not UTF-8, as Python reads it
+    ],
+)
+def test_the_machine_name_is_the_short_host_name(fake, host_name, name):
+    backend = NetworkManager(run=fake, machine_id=MACHINE_ID, host_name=lambda: host_name)
+    assert backend.apply(WIFI, MACHINE, ttls()) is True
+    assert fake.profile(backend.profile_uuid(WIFI, MACHINE))["connection.id"] == name
+
+
+def test_a_machine_profiles_name_never_holds_a_user_name(fake, backend):
+    for owner in (MACHINE, ALICE, ANY_USER):
+        backend.apply(WIRED, owner, ttls(identity="alice"))
+    assert fake.profile(backend.profile_uuid(WIRED, MACHINE))["connection.id"] == "pact-eno1 (pc1)"
+
+
+def test_renaming_the_machine_renames_only_its_profiles_without_reconnecting(fake, backup_dir):
+    names = ["pc1"]
+    backend = NetworkManager(run=fake, machine_id=MACHINE_ID, host_name=lambda: names[-1])
+    for owner in (MACHINE, ALICE, ANY_USER):
+        backend.apply(WIRED, owner, ttls())
+    names.append("pc2")
+
+    assert backend.apply(WIRED, MACHINE, ttls()) is True
+    assert backend.apply(WIRED, ALICE, ttls()) is False
+    assert backend.apply(WIRED, ANY_USER, ttls()) is False
+
+    shown = [fake.profile(backend.profile_uuid(WIRED, owner))["connection.id"] for owner in (MACHINE, ALICE, ANY_USER)]
+    assert shown == ["pact-eno1 (pc2)", "pact-eno1 (alice)", "pact-eno1 (users)"]
+    assert len(fake.commands("--wait")) == 1  # only the first apply connected
+    assert len(list(backup_dir.iterdir())) == 1
+
+
+def test_the_host_name_comes_from_the_system_by_default(fake):
+    backend = NetworkManager(run=fake, machine_id=MACHINE_ID)
+    assert backend._host_name is nm_module.socket.gethostname
 
 
 @pytest.mark.parametrize("prefix", ["", "a b", "a/b", None])
@@ -586,12 +637,12 @@ def test_a_new_prefix_renames_the_profile_without_reconnecting(fake, backend, ba
     uid = backend.profile_uuid(WIRED, MACHINE)
     old_file, before = fake.profiles[uid]["file"], dict(fake.profile(uid))
     old_content = old_file.read_text()
-    renamed = NetworkManager(run=fake, machine_id=MACHINE_ID, cable_prefix="CORP")
+    renamed = NetworkManager(run=fake, machine_id=MACHINE_ID, cable_prefix="CORP", host_name=lambda: HOST_NAME)
 
     assert renamed.apply(WIRED, MACHINE, ttls()) is True
 
-    assert fake.profile(uid) == before | {"connection.id": "CORP-eno1"}
-    assert fake.commands("connection", "modify") == [["connection", "modify", "uuid", uid, "connection.id", "CORP-eno1"]]
+    assert fake.profile(uid) == before | {"connection.id": "CORP-eno1 (pc1)"}
+    assert fake.commands("connection", "modify") == [["connection", "modify", "uuid", uid, "connection.id", "CORP-eno1 (pc1)"]]
     assert len(fake.commands("--wait")) == 1  # only the first apply connected
     assert renamed.status(WIRED, MACHINE).state is State.CONNECTED
     (directory,) = backup_dir.iterdir()
@@ -603,12 +654,12 @@ def test_a_new_prefix_with_a_failed_change_keeps_the_new_name_and_the_old_settin
     backend.apply(WIRED, MACHINE, ttls())
     uid = backend.profile_uuid(WIRED, MACHINE)
     before = dict(fake.profile(uid))
-    renamed = NetworkManager(run=fake, machine_id=MACHINE_ID, cable_prefix="CORP")
+    renamed = NetworkManager(run=fake, machine_id=MACHINE_ID, cable_prefix="CORP", host_name=lambda: HOST_NAME)
     fake.up_results = [4, 0]
 
     with pytest.raises(AuthenticationFailed):
         renamed.apply(WIRED, MACHINE, ttls(identity="bob@example.org"))
-    assert fake.profile(uid) == before | {"connection.id": "CORP-eno1"}
+    assert fake.profile(uid) == before | {"connection.id": "CORP-eno1 (pc1)"}
 
 
 def test_an_ssid_with_edge_spaces_isnt_renamed_every_time(fake, backend):
@@ -619,13 +670,13 @@ def test_an_ssid_with_edge_spaces_isnt_renamed_every_time(fake, backend):
 
 def test_another_connection_with_the_same_name_is_left_alone(fake, backend):
     foreign = "11111111-2222-3333-4444-555555555555"
-    fake.add_foreign_profile(foreign, "Corp")
+    fake.add_foreign_profile(foreign, "Corp (pc1)")
     before = dict(fake.profile(foreign))
 
     backend.apply(WIFI, MACHINE, ttls())
     backend.apply(WIFI, MACHINE, ttls(identity="bob@example.org"))
     assert fake.profile(foreign) == before
-    assert fake.profile(backend.profile_uuid(WIFI, MACHINE))["connection.id"] == "Corp"
+    assert fake.profile(backend.profile_uuid(WIFI, MACHINE))["connection.id"] == "Corp (pc1)"
 
     assert backend.remove(WIFI, MACHINE) is True
     assert list(fake.profiles) == [foreign]
