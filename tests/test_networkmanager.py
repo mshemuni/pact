@@ -1,7 +1,10 @@
 """Tests for the NetworkManager backend. nmcli is replaced by a fake, so nothing touches the real network."""
 
 import logging
+import queue
 import subprocess
+import threading
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -20,6 +23,7 @@ NEW_PASSWORD = "n3w-s3cret"
 MACHINE_ID = "0123456789abcdef0123456789abcdef"
 HOST_NAME = "pc1.example.org"
 KEY_PASSWORD = "key-s3cret"
+REAL_POPEN = subprocess.Popen
 _FLAG_NAMES = {"0": "none", "4": "not-required"}
 _CERTS = ("802-1x.ca-cert", "802-1x.client-cert", "802-1x.private-key")
 
@@ -70,6 +74,11 @@ class FakeNmcli:
         self.withheld = set()  # secrets NetworkManager stores but doesn't give back
         self.clock = 1797834000.0
         self.up_seconds = 0  # how long the next `connection up` calls take
+        self.live = []  # what wpa_supplicant writes while the next `connection up` runs, which then waits for its end
+        self.live_ending = None  # what else happens then: None, "success" or "timeout"
+        self.feed = None  # the messages as pact follows them, while it does
+        self.down = threading.Event()
+        self.reacted = threading.Event()  # pact has read every message, or has ended the login
         self.calls = []
 
     # helpers for tests
@@ -96,6 +105,41 @@ class FakeNmcli:
         self.up_results, self.up_seconds = [4], seconds
         self.fail_reason, self.fail_error = "0 (No reason given)", NO_SECRETS
         self.supplicant_log = supplicant_log
+
+    @contextmanager
+    def follow(self, since):
+        """wpa_supplicant's messages as they come, like ``journalctl --follow``."""
+        self.feed = messages = queue.SimpleQueue()
+
+        def lines():
+            while (line := messages.get()) is not None:
+                yield line
+                if messages.empty():
+                    self.reacted.set()
+
+        try:
+            yield lines()
+        finally:
+            self.feed = None
+            messages.put(None)
+
+    def write(self, text):
+        for line in text.splitlines(keepends=True):
+            self.feed.put(line)
+
+    def _run_live(self, uid, dev):
+        """A login that is still running while its messages come in. Return nmcli's exit status."""
+        self.activate(dev, uid, "60 (connecting (need authentication))")
+        self.down.clear()
+        self.reacted.clear()
+        text = self.live.pop(0)
+        if self.feed is not None and text:
+            self.write(text)
+            assert self.reacted.wait(5), "pact stopped reading"
+        if self.live_ending is None:
+            assert self.down.wait(5), "pact didn't end the login"
+            return 4
+        return 0 if self.live_ending == "success" else 4
 
     # nmcli
     def __call__(self, args, stdin=None):
@@ -151,12 +195,18 @@ class FakeNmcli:
                     self.devices[dev][1:] = ["disconnected", ""]
                 return ok
             case ["connection", "down", "uuid", uid]:
-                for dev in [dev for dev, active in self.active.items() if active == uid]:
+                found = [dev for dev, active in self.active.items() if active == uid]
+                for dev in found:
                     del self.active[dev]
                     self.devices[dev][1:] = ["disconnected", ""]
-                return ok
+                self.down.set()
+                self.reacted.set()
+                return ok if found else Result(10, "", f"Error: '{uid}' is not an active connection.")
             case ["--wait", "100", "connection", "up", "uuid", uid, "ifname", dev]:
-                status = self.up_results.pop(0) if self.up_results else 0
+                if self.live:
+                    status = self._run_live(uid, dev)
+                else:
+                    status = self.up_results.pop(0) if self.up_results else 0
                 self.clock += self.up_seconds
                 if status == 0:
                     self.activate(dev, uid)
@@ -194,6 +244,14 @@ def fake(tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def no_real_journal(monkeypatch):
+    def popen(*args, **kwargs):
+        raise AssertionError("a test follows the real journal")
+
+    monkeypatch.setattr(supplicant.subprocess, "Popen", popen)
+
+
+@pytest.fixture(autouse=True)
 def clock(fake, monkeypatch):
     now = lambda: fake.clock  # noqa: E731
     monkeypatch.setattr(nm_module, "time", SimpleNamespace(time=now, monotonic=now))
@@ -211,6 +269,7 @@ def backend(fake, logins):
         machine_id=MACHINE_ID,
         host_name=lambda: HOST_NAME,
         supplicant_log=lambda since: fake.supplicant_log,
+        supplicant_feed=fake.follow,
         logins=logins,
     )
 
@@ -794,7 +853,7 @@ def test_owner():
     ],
 )
 def test_names(fake, target, owner, name):
-    backend = NetworkManager(run=fake, machine_id=MACHINE_ID, cable_prefix="CORP", host_name=lambda: HOST_NAME)
+    backend = NetworkManager(run=fake, supplicant_feed=fake.follow, machine_id=MACHINE_ID, cable_prefix="CORP", host_name=lambda: HOST_NAME)
     backend.apply(target, owner, ttls())
     assert fake.profile(backend.profile_uuid(target, owner))["connection.id"] == name
 
@@ -816,7 +875,7 @@ def test_names(fake, target, owner, name):
     ],
 )
 def test_the_machine_name_is_the_short_host_name(fake, host_name, name):
-    backend = NetworkManager(run=fake, machine_id=MACHINE_ID, host_name=lambda: host_name)
+    backend = NetworkManager(run=fake, supplicant_feed=fake.follow, machine_id=MACHINE_ID, host_name=lambda: host_name)
     assert backend.apply(WIFI, MACHINE, ttls()) is True
     assert fake.profile(backend.profile_uuid(WIFI, MACHINE))["connection.id"] == name
 
@@ -829,7 +888,7 @@ def test_a_machine_profiles_name_never_holds_a_user_name(fake, backend):
 
 def test_renaming_the_machine_renames_only_its_profiles_without_reconnecting(fake, backup_dir):
     names = ["pc1"]
-    backend = NetworkManager(run=fake, machine_id=MACHINE_ID, host_name=lambda: names[-1])
+    backend = NetworkManager(run=fake, supplicant_feed=fake.follow, machine_id=MACHINE_ID, host_name=lambda: names[-1])
     for owner in (MACHINE, ALICE, ANY_USER):
         backend.apply(WIRED, owner, ttls(), connect=owner is MACHINE)
     names.append("pc2")
@@ -860,7 +919,7 @@ def test_a_new_prefix_renames_the_profile_without_reconnecting(fake, backend, ba
     uid = backend.profile_uuid(WIRED, MACHINE)
     old_file, before = fake.profiles[uid]["file"], dict(fake.profile(uid))
     old_content = old_file.read_text()
-    renamed = NetworkManager(run=fake, machine_id=MACHINE_ID, cable_prefix="CORP", host_name=lambda: HOST_NAME)
+    renamed = NetworkManager(run=fake, supplicant_feed=fake.follow, machine_id=MACHINE_ID, cable_prefix="CORP", host_name=lambda: HOST_NAME)
 
     assert renamed.apply(WIRED, MACHINE, ttls()) is True
 
@@ -877,7 +936,7 @@ def test_a_new_prefix_with_a_failed_change_keeps_the_new_name_and_the_old_settin
     backend.apply(WIRED, MACHINE, ttls())
     uid = backend.profile_uuid(WIRED, MACHINE)
     before = dict(fake.profile(uid))
-    renamed = NetworkManager(run=fake, machine_id=MACHINE_ID, cable_prefix="CORP", host_name=lambda: HOST_NAME)
+    renamed = NetworkManager(run=fake, supplicant_feed=fake.follow, machine_id=MACHINE_ID, cable_prefix="CORP", host_name=lambda: HOST_NAME)
     fake.up_results = [4, 0]
 
     with pytest.raises(AuthenticationFailed):
@@ -970,6 +1029,155 @@ def test_a_users_password_is_sent_only_once(fake, both):
     machine = fake.profile(both.profile_uuid(WIRED, MACHINE))
     assert "connection.auth-retries" not in machine
     assert machine["802-1x.auth-timeout"] == "75"
+
+
+# --- a user's login ends at the first refusal (Q61, #48) ---
+
+
+@pytest.fixture
+def wifi_too(both):
+    both.apply(WIFI, MACHINE, ttls())
+    both.apply(WIFI, ALICE, ttls(), connect=False)
+    return both
+
+
+@pytest.mark.parametrize(("target", "device"), [(WIRED, "eno1"), (WIFI, "wlp2s0")])
+@pytest.mark.parametrize(
+    ("log", "reason"),
+    [
+        (REFUSED, "the login was refused"),
+        (WRONG_SERVER, "the server's certificate was not accepted (Domain mismatch)"),
+    ],
+)
+def test_a_refusal_ends_a_users_login_at_once(fake, wifi_too, logins, caplog, target, device, log, reason):
+    fake.live = [log.replace("eno1", device)]
+    with pytest.raises(AuthenticationFailed) as caught:
+        wifi_too.connect(target, ALICE)
+    assert caught.value.values == {"interface": device, "reason": reason}
+    alice = wifi_too.profile_uuid(target, ALICE)
+    assert fake.commands("connection", "down") == [["connection", "down", "uuid", alice]]
+    assert device not in fake.active
+    assert wifi_too.status(target, ALICE) == Status(State.FAILED, reason)
+    assert f"802.1X on {device} with profile" in caplog.text
+    assert wifi_too.connect(target, ALICE) is True
+
+
+def test_a_refused_change_ends_at_once_and_goes_back(fake, both):
+    both.connect(WIRED, ALICE)
+    fake.live = [REFUSED]
+    with pytest.raises(AuthenticationFailed):
+        both.apply(WIRED, ALICE, ttls(password=NEW_PASSWORD))
+    assert len(fake.commands("connection", "down")) == 1
+    assert fake.profile(both.profile_uuid(WIRED, ALICE))["802-1x.password"] == PASSWORD
+    assert both.status(WIRED, ALICE).state is State.CONNECTED
+
+
+def test_old_settings_that_are_refused_too_end_at_once(fake, both):
+    both.connect(WIRED, ALICE)
+    fake.live = [REFUSED, REFUSED]
+    with pytest.raises(AuthenticationFailed):
+        both.apply(WIRED, ALICE, ttls(password=NEW_PASSWORD))
+    assert len(fake.commands("connection", "down")) == 2
+
+
+ANOTHER_DEVICE = REFUSED.replace("eno1", "eno2")
+STILL_RUNNING = REFUSED.replace("eno1: CTRL-EVENT-EAP-FAILURE EAP authentication failed\n", "")
+
+
+@pytest.mark.parametrize("log", [NO_ANSWER, ANOTHER_DEVICE, STILL_RUNNING, "", "x\n: \neno1\neno1: \n"])
+def test_nothing_else_ends_a_users_login(fake, both, log):
+    """A failure without a start is from an earlier login, or wpa_supplicant only gave up waiting."""
+    fake.live, fake.live_ending = [log], "timeout"
+    fake.up_seconds, fake.fail_reason, fake.fail_error = 45, "0 (No reason given)", NO_SECRETS
+    fake.supplicant_log = NO_ANSWER
+    with pytest.raises(AuthenticationTimeout) as caught:
+        both.connect(WIRED, ALICE)
+    assert caught.value.values == {"interface": "eno1", "seconds": 45}
+    assert fake.commands("connection", "down") == []
+
+
+def test_the_machines_login_isnt_cut_short(fake, both):
+    """Nothing better is there to go back to, so NetworkManager goes on trying."""
+
+    def follow(since):
+        raise AssertionError("pact follows the machine's login")
+
+    both._supplicant_feed = follow
+    fake.live, fake.live_ending = [REFUSED], "success"
+    assert both.connect(WIRED, MACHINE) is True
+    assert fake.commands("connection", "down") == []
+
+
+def test_a_message_that_comes_when_the_login_is_over_ends_nothing(fake, both):
+    """It must not take down the connection that is in use by then."""
+    real = fake.follow
+
+    @contextmanager
+    def late(since):
+        with real(since) as messages:
+            feed = fake.feed
+            yield messages
+            for line in REFUSED.splitlines(keepends=True):
+                feed.put(line)
+
+    both._supplicant_feed = late
+    assert both.connect(WIRED, ALICE) is True
+    assert fake.commands("connection", "down") == []
+    assert both.status(WIRED, ALICE).state is State.CONNECTED
+
+
+def test_a_login_that_ends_by_itself_while_pact_ends_it(fake, both):
+    """nmcli says that it isn't active any more, and why it failed is found out as always."""
+
+    def run(args, stdin=None):
+        if args[:2] == ["connection", "down"]:
+            fake.active.clear()
+        return fake(args, stdin)
+
+    both._run = run
+    fake.live = [REFUSED]
+    fake.fail_reason, fake.fail_error, fake.supplicant_log = "0 (No reason given)", NO_SECRETS, REFUSED
+    with pytest.raises(AuthenticationFailed) as caught:
+        both.connect(WIRED, ALICE)
+    assert caught.value.values["reason"] == "the login was refused"
+
+
+def test_a_login_that_cant_be_ended_goes_on(fake, both):
+    """Whatever comes of it then is the result, here a server that accepts the user after all."""
+    attempts = []
+
+    def run(args, stdin=None):
+        if args[:2] == ["connection", "down"]:
+            attempts.append(args)
+            fake.reacted.set()
+            return Result(1, "", "Error: timeout expired")
+        return fake(args, stdin)
+
+    both._run = run
+    fake.live, fake.live_ending = [REFUSED], "success"
+    assert both.connect(WIRED, ALICE) is True
+    assert len(attempts) == 1
+    assert both.status(WIRED, ALICE).state is State.CONNECTED
+
+
+@pytest.mark.parametrize("broken", ["not installed", "ends at once"])
+def test_without_the_journal_a_users_login_works_as_before(fake, both, monkeypatch, caplog, broken):
+    class Ended:
+        stdout = ()
+        terminate = wait = lambda self: None
+
+    def popen(*args, **kwargs):
+        if broken == "not installed":
+            raise FileNotFoundError("journalctl")
+        return Ended()
+
+    monkeypatch.setattr(supplicant.subprocess, "Popen", popen)
+    both._supplicant_feed = supplicant.follow_supplicant_log
+    assert both.connect(WIRED, ALICE) is True
+    fake.fail_like_nm_1_52(REFUSED, 45)
+    with pytest.raises(AuthenticationFailed):
+        both.connect(WIRED, ALICE)
+    assert ("can't follow wpa_supplicant's messages" in caplog.text) is (broken == "not installed")
 
 
 def test_changing_the_machines_profile_without_connecting(fake, both):
@@ -1078,6 +1286,26 @@ def test_the_supplicant_log_is_read_from_the_journal(monkeypatch):
     assert commands[0] == ["journalctl", "--sync"]
     assert commands[1][0] == "journalctl"
     assert commands[1][-4:] == ["--unit", "wpa_supplicant", "--since", "@1797834000.250000"]
+
+
+def test_the_supplicant_log_is_followed_until_the_login_is_over(monkeypatch):
+    """With a stand-in for journalctl that goes on for ever."""
+    commands, processes, real = [], [], REAL_POPEN
+
+    def popen(command, **kwargs):
+        commands.append(command)
+        script = "printf 'eno1: CTRL-EVENT-EAP-STARTED x\\neno1: \\377\\neno1: CTRL-EVENT-EAP-FAILURE x\\n'; exec sleep 60"
+        processes.append(real(["sh", "-c", script], **kwargs))
+        return processes[-1]
+
+    monkeypatch.setattr(supplicant.subprocess, "Popen", popen)
+    with supplicant.follow_supplicant_log(1797834000.25) as messages:
+        assert supplicant.refusal(messages, "eno1") == "the login was refused"
+        assert processes[0].poll() is None
+    assert processes[0].returncode is not None
+    assert list(messages) == []
+    assert commands[0][0] == "journalctl"
+    assert commands[0][-6:] == ["--unit", "wpa_supplicant", "--since", "@1797834000.250000", "--no-tail", "--follow"]
 
 
 @pytest.mark.parametrize(

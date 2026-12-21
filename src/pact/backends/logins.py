@@ -4,7 +4,9 @@ NetworkManager clears the reason as soon as a connection fails, so asking it
 afterwards is too late (#29). Its D-Bus signals do carry the reason. The daemon
 listens to them with ``LoginWatcher``, which notes each result in ``Logins``,
 and the NetworkManager backend's ``status()`` reads it from there. Logins that
-NetworkManager starts by itself count too, not only those from ``apply``.
+NetworkManager starts by itself count too, not only those from ``apply``. A
+login that the backend ends itself, because the network refused it, is no
+failure to NetworkManager, so the backend notes that one.
 
 Results are kept in memory: after a restart, a profile has none until its next login.
 """
@@ -216,7 +218,7 @@ class LoginWatcher:
 
             def explain() -> None:  # reading the journal takes a moment, and signals must not wait
                 if reason == _NO_SECRETS:
-                    failure.reason = _explanation(refusal(self._supplicant_log(attempt.since), interface), seconds)
+                    failure.reason = _explanation(refusal(self._supplicant_log(attempt.since).split("\n"), interface), seconds)
                 log.warning("802.1X on %s with profile %s failed: %s", interface, attempt.uid, failure.reason)
 
             self._in_background(explain)
