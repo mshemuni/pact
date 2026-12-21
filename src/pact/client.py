@@ -13,6 +13,7 @@ calls it from a thread of its own.
 import dataclasses
 import logging
 import os
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from pact.backends import State, Status
@@ -28,6 +29,10 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 __all__ = ["Client", "ConnectorInfo", "ProfileInfo"]
+
+
+# GLib closes a connection that nobody holds, and a handler would then hear nothing, without any error.
+_LISTENING: set[tuple["Gio.DBusConnection", int]] = set()
 
 
 class Client:
@@ -81,6 +86,42 @@ class Client:
     def delete(self, name: str) -> bool:
         return self._call("DeleteProfile", "(s)", name)[0]
 
+    def connect(self, name: str) -> bool:
+        """Try to connect with a profile now. Return ``False`` if its network isn't there: no cable, or out of range.
+
+        For your own profiles, while you are at the screen.
+        """
+        return self._call("Connect", "(s)", name)[0]
+
+    # --- listening ----------------------------------------------------------------------------------
+
+    def on_login_failed(self, handler: Callable[[str, PactError, bool], None]) -> Callable[[], None]:
+        """Call ``handler`` when a person's login fails while the daemon connects them. Return how to stop that.
+
+        It gets the profile's name, the error, and whether the machine's
+        connection is in use instead. It is called from the GLib main loop of
+        the thread that calls this, so that thread must run one.
+        """
+        from gi.repository import Gio
+
+        def receive(_connection, _sender, _path, _interface, _signal, parameters, *_data):  # type: ignore[no-untyped-def]
+            profile, machine_connected, _text, plain = parameters.unpack()
+            handler(profile, wire.unpack_error(plain.pop("name"), plain), machine_connected)
+
+        connection = self._bus()
+        subscription = connection.signal_subscribe(
+            utils.BUS_NAME, utils.INTERFACE, "LoginFailed", utils.OBJECT_PATH, None, Gio.DBusSignalFlags.NONE, receive
+        )
+        listening = (connection, subscription)
+        _LISTENING.add(listening)
+
+        def stop() -> None:
+            if listening in _LISTENING:
+                _LISTENING.remove(listening)
+                connection.signal_unsubscribe(subscription)
+
+        return stop
+
     # --- calling ------------------------------------------------------------------------------------
 
     def _send(self, method: str, profile: Profile) -> tuple:
@@ -115,26 +156,32 @@ class Client:
         info = self._connectors.get(connector)
         return [field.name for field in info.fields if field.kind is FieldKind.FILE] if info is not None else []
 
+    def _bus(self) -> "Gio.DBusConnection":
+        from gi.repository import Gio, GLib
+
+        if self._connection is None:
+            try:
+                self._connection = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            except GLib.Error as error:
+                raise ServiceUnavailable(reason=error.message) from None
+        return self._connection
+
     def _call(
         self, method: str, arguments: "GLib.Variant | str | None" = None, *values: object, descriptors: object = None
     ) -> tuple:
         from gi.repository import Gio, GLib
 
+        message = Gio.DBusMessage.new_method_call(utils.BUS_NAME, utils.OBJECT_PATH, utils.INTERFACE, method)
+        if isinstance(arguments, str):
+            arguments = GLib.Variant(arguments, values)
+        if arguments is not None:
+            message.set_body(arguments)
+        if descriptors is not None and descriptors.get_length():  # type: ignore[attr-defined]
+            message.set_unix_fd_list(descriptors)
+        if self._interactive:
+            message.set_flags(Gio.DBusMessageFlags.ALLOW_INTERACTIVE_AUTHORIZATION)
         try:
-            if self._connection is None:
-                self._connection = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-            message = Gio.DBusMessage.new_method_call(
-                utils.BUS_NAME, utils.OBJECT_PATH, utils.INTERFACE, method
-            )
-            if isinstance(arguments, str):
-                arguments = GLib.Variant(arguments, values)
-            if arguments is not None:
-                message.set_body(arguments)
-            if descriptors is not None and descriptors.get_length():  # type: ignore[attr-defined]
-                message.set_unix_fd_list(descriptors)
-            if self._interactive:
-                message.set_flags(Gio.DBusMessageFlags.ALLOW_INTERACTIVE_AUTHORIZATION)
-            answer, _serial = self._connection.send_message_with_reply_sync(
+            answer, _serial = self._bus().send_message_with_reply_sync(
                 message, Gio.DBusSendMessageFlags.NONE, utils.CALL_TIMEOUT * 1000, None
             )
         except GLib.Error as error:

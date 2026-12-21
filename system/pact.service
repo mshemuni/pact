@@ -12,6 +12,8 @@ BusName=tr.org.pardus.pact
 ExecStart=/usr/bin/python3 -I -m pact.daemon
 Restart=on-failure
 RestartSec=2
+# Only the daemon itself is asked to stop: the nmcli it waits for may finish first.
+KillMode=mixed
 
 # Root-only directories: profiles, pact's copies of their files, and files a client has just sent.
 ConfigurationDirectory=pact
@@ -19,6 +21,8 @@ StateDirectory=pact
 StateDirectoryMode=0700
 RuntimeDirectory=pact
 RuntimeDirectoryMode=0700
+# Until the PC restarts: which logins failed, so that a restarted daemon doesn't repeat them (#41).
+RuntimeDirectoryPreserve=yes
 UMask=0077
 
 # The daemon changes only its own files. NetworkManager's are changed by NetworkManager.

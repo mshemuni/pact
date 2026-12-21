@@ -11,9 +11,9 @@
 - A named user's profile is limited to that user (``connection.permissions``):
   otherwise anyone logged in could connect with it and be on the network as
   them. NetworkManager then also lets that user read and change it directly.
-- The machine's profile connects automatically. Until switching between
-  machine and user at login exists, a user profile is created with
-  autoconnect off and isn't connected, so the machine's stays in use.
+- The machine's profile connects automatically. A user profile doesn't: the
+  daemon connects it while that user is at the screen (#41). A refused user
+  password is sent only once, as repeating it can lock a domain account.
 - A profile's file is backed up before it is changed or deleted (#16).
 - Secrets are stored in the profile, NetworkManager's root-only file, and
   are written through ``nmcli connection edit`` on standard input (Q38). They
@@ -148,6 +148,10 @@ def _pairs(properties: dict[str, str]) -> list[str]:
     return [item for pair in properties.items() for item in pair]
 
 
+def _auth_timeout(owner: Owner) -> int:
+    return utils.AUTH_TIMEOUT if owner.scope is Scope.MACHINE else utils.USER_AUTH_TIMEOUT
+
+
 def _check_secret(name: str, value: str) -> None:
     # A line break would end the editor command and start another one. The editor takes other
     # control characters as editing keys: a tab is dropped, Ctrl-U deletes what is before it.
@@ -199,13 +203,14 @@ class NetworkManager(Backend):
 
     # --- Backend ---------------------------------------------------------------
 
-    def apply(self, target: Target, owner: Owner, settings: EapSettings) -> bool:
+    def apply(self, target: Target, owner: Owner, settings: EapSettings, connect: bool = True) -> bool:
         uid, name = self.profile_uuid(target, owner), self.profile_name(target, owner)
         properties, secrets = self._desired(target, owner, settings)
         for key, value in secrets.items():
             if value:
                 _check_secret(key, value)  # before anything changes
         current = self._read(uid)
+        was_in_use = current is not None and self._active_device(uid) is not None
 
         if current is None:
             self._add(target, uid, name, properties)
@@ -238,13 +243,16 @@ class NetworkManager(Backend):
                 raise
             log.info("updated profile %s for %s", name, target)
 
-        if owner.scope is not Scope.MACHINE:
-            return True  # a user profile isn't connected until switching at login exists
+        if not connect:
+            log.info("profile %s for %s will be used the next time it is its turn", name, target)
+            return True
         try:
-            self._activate(target, uid, name)
+            self._activate(target, owner, uid, name)
         except PactError:
             if current is not None and self._restore(uid, name, properties, secrets, current):
-                self._reconnect(target, uid, name)
+                # A user's old settings are tried again only if they worked: the old password may have expired.
+                if owner.scope is Scope.MACHINE or was_in_use:
+                    self._reconnect(target, owner, uid, name)
             raise
         return True
 
@@ -257,6 +265,21 @@ class NetworkManager(Backend):
         self._logins.forget(uid)
         log.info("deleted profile %s for %s", name, target)
         return True
+
+    def connect(self, target: Target, owner: Owner) -> bool:
+        return self._activate(target, owner, self.profile_uuid(target, owner), self.profile_name(target, owner))
+
+    def disconnect(self, target: Target, owner: Owner) -> None:
+        uid = self.profile_uuid(target, owner)
+        if self._active_device(uid) is not None:
+            self._nmcli("connection", "down", "uuid", uid)
+            log.info("disconnected profile %s for %s", self.profile_name(target, owner), target)
+
+    def can_connect(self, target: Target) -> bool:
+        device = self._available_device(target)
+        if device is None or target.kind is TargetKind.WIRED:
+            return device is not None
+        return any(name == device and state == "disconnected" for name, _, state, _ in self._devices())
 
     def status(self, target: Target, owner: Owner) -> Status:
         """``FAILED`` when the profile's last login failed and it isn't in use, even if another profile is.
@@ -296,7 +319,7 @@ class NetworkManager(Backend):
         s = settings
         check = s.check_server
         properties = {
-            # Only the machine's profile connects by itself until switching at login exists.
+            # The daemon connects a user's profile while that user is at the screen.
             "connection.autoconnect": "yes" if owner.scope is Scope.MACHINE else "no",
             "connection.autoconnect-priority": str(utils.AUTOCONNECT_PRIORITY),
             # A named user's profile is for that user alone. The others are for every user.
@@ -320,8 +343,10 @@ class NetworkManager(Backend):
             # 0: stored in the profile (Q38); 4: not needed.
             "802-1x.password-flags": "0" if s.password else "4",
             "802-1x.private-key-password-flags": "0" if s.private_key_password else "4",
-            "802-1x.auth-timeout": str(utils.AUTH_TIMEOUT),
+            "802-1x.auth-timeout": str(_auth_timeout(owner)),
         }
+        if owner.scope is Scope.USER:
+            properties["connection.auth-retries"] = "1"  # the lowest; NetworkManager's default is 3
         secrets = {
             "802-1x.password": s.password or "",
             "802-1x.private-key-password": s.private_key_password or "",
@@ -394,10 +419,10 @@ class NetworkManager(Backend):
             return False
         return True
 
-    def _reconnect(self, target: Target, uid: str, name: str) -> None:
+    def _reconnect(self, target: Target, owner: Owner, uid: str, name: str) -> None:
         """Connect with the settings ``_restore`` put back. Never raises."""
         try:
-            self._activate(target, uid, name)
+            self._activate(target, owner, uid, name)
         except PactError:
             log.error("profile %s doesn't connect with its previous settings either", name)
 
@@ -461,26 +486,26 @@ class NetworkManager(Backend):
 
     # --- connecting ----------------------------------------------------------------
 
-    def _activate(self, target: Target, uid: str, name: str) -> None:
-        """Connect with the profile, if its target is available. Raise the 802.1X error if it fails."""
+    def _activate(self, target: Target, owner: Owner, uid: str, name: str) -> bool:
+        """Connect with the profile, if its target is available. Return whether it is. Raise the 802.1X error if it fails."""
         device = self._available_device(target)
         if device is None:
             log.info("%s isn't available now; profile %s will be used when it is", target, name)
-            return
+            return False
         command = ["--wait", str(utils.UP_WAIT), "connection", "up", "uuid", uid, "ifname", device]
         start, started = time.time(), time.monotonic()
         result = self._run(command, None)
         seconds = time.monotonic() - started
         if result.returncode == 0:
             log.info("connected %s with profile %s", device, name)
-            return
+            return True
         info = self._device_info(device) or {}
         reason = info.get("GENERAL.REASON", "")
         code = _code(reason)
-        timeout = AuthenticationTimeout(interface=device, seconds=utils.AUTH_TIMEOUT)
+        timeout = AuthenticationTimeout(interface=device, seconds=_auth_timeout(owner))
         if _NO_SECRETS in result.stderr:
             refused = refusal(self._supplicant_log(start), device)
-            if refused is None and Checker.is_full_timeout(seconds):
+            if refused is None and Checker.is_full_timeout(seconds, _auth_timeout(owner)):
                 error: PactError = timeout
             else:
                 error = AuthenticationFailed(interface=device, reason=refused or _NO_SECRETS)
@@ -488,6 +513,9 @@ class NetworkManager(Backend):
             error = timeout
         elif code in _AUTH_FAILED:
             error = AuthenticationFailed(interface=device, reason=_reason_text(reason))
+        elif self._available_device(target) is None:  # e.g. the cable was pulled out, which says nothing about the login
+            log.info("%s went away; profile %s will be used when it is back", target, name)
+            return False
         else:
             error = CommandFailed(command=" ".join(["nmcli", *command]), status=result.returncode,
                                   output=result.stderr.strip())  # fmt: skip

@@ -14,7 +14,9 @@ from pact.daemon import utils
 from pact.daemon.access import Access
 from pact.daemon.bus import Polkit, Server
 from pact.daemon.journal import JournalFormatter
+from pact.daemon.screen import Logind, Screen
 from pact.daemon.service import Service
+from pact.daemon.switching import Switcher, Worker
 from pact.profiles import Profiles
 
 log = logging.getLogger("pact.daemon")
@@ -42,18 +44,29 @@ def main() -> int:
     connection.set_exit_on_close(False)
     connection.connect("closed", lambda *_args: stop(1))
 
-    logins = Logins()
-    LoginWatcher(logins).start(connection)
+    logins, server, logind = Logins(), Server(connection), Logind(connection)
     backend = NetworkManager(cable_prefix=settings.load().cable_prefix, logins=logins)
-    service = Service(Profiles(backend), Access(Polkit(connection)))
-    Server(connection, service).start()
+    profiles = Profiles(backend)
+    switcher = Switcher(profiles, backend, Screen(logind.sessions), server.announce)
+    profiles.connects = switcher.connects
+    # The worker first runs once NetworkManager is there: the watcher sees that, and every change after it.
+    worker = Worker(lambda: service.settle())
+    service = Service(profiles, Access(Polkit(connection)), switcher, worker.wake)
+    LoginWatcher(logins, changed=worker.wake).start(connection)
+    logind.start(worker.wake)
+    worker.start()
+    server.start(service)
+
+    def ready(_connection, _name: str) -> None:  # type: ignore[no-untyped-def]
+        service.clean_up()  # nobody can call the daemon before this, and no other daemon is running
+        log.info("ready")
 
     def lost(_connection, name: str) -> None:  # type: ignore[no-untyped-def]
         log.error("can't have the name %s on the system bus: another daemon has it, or its policy file is missing", name)
         stop(1)
 
     Gio.bus_own_name_on_connection(
-        connection, utils.BUS_NAME, Gio.BusNameOwnerFlags.DO_NOT_QUEUE, lambda *_args: log.info("ready"), lost
+        connection, utils.BUS_NAME, Gio.BusNameOwnerFlags.DO_NOT_QUEUE, ready, lost
     )
     for number in (signal.SIGTERM, signal.SIGINT):
         GLib.unix_signal_add(GLib.PRIORITY_HIGH, number, stop)

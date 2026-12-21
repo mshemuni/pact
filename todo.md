@@ -332,7 +332,7 @@ So:
 - **Files an ordinary user picks** (certificate, private key): the client opens the file as that user and passes the open file to the daemon, never a path. The daemon runs as root, so given a path it would copy files the user can't read, such as another user's private key.
 - Errors travel as D-Bus error names such as `tr.org.pardus.pact.Error.AuthenticationFailed`, carrying their values, so clients translate them (3.5).
 - **Proposed (#37's implementation, Claude's choices):**
-  - Interface `tr.org.pardus.pact` at `/tr/org/pardus/pact`: `ListConnectors`, `ListProfiles`, `GetStatus`, `ReadProfile`, `CheckProfile`, `SaveProfile`, `ApplyProfile` and `DeleteProfile`. A profile travels as a dictionary with the profile file's own words (`wired`, `scope`, `connector`, …), and files as open files by setting. Front ends use `pact.client.Client`, not D-Bus itself.
+  - Interface `tr.org.pardus.pact` at `/tr/org/pardus/pact`: `ListConnectors`, `ListProfiles`, `GetStatus`, `ReadProfile`, `CheckProfile`, `SaveProfile`, `ApplyProfile` and `DeleteProfile`, and since #41 `Connect` and the signal `LoginFailed`. A profile travels as a dictionary with the profile file's own words (`wired`, `scope`, `connector`, …), and files as open files by setting. Front ends use `pact.client.Client`, not D-Bus itself.
   - The daemon starts before NetworkManager, so it also sees a login that fails at once at boot, such as one with a wrong key password.
   - One user can have 16 requests waiting; root has no limit. A password prompt closes after 5 minutes. A client waits up to 15 minutes for an answer.
   - A profile whose file can't be read belongs to nobody, so changing or deleting it needs an administrator.
@@ -349,8 +349,9 @@ pact/
   utils.py
   connectors/     base.py, none.py, password.py, certificate.py, directory_service.py, sso.py
   backends/       base.py, networkmanager.py, logins.py (failed logins), supplicant.py
-  profiles.py     machine/user profiles, scope, switching
-  daemon/         root service + API: access.py (who may do what), service.py, bus.py, wire.py
+  profiles.py     machine/user profiles, scope
+  daemon/         root service + API: access.py (who may do what), service.py, bus.py, wire.py,
+                  screen.py (who is at the screen), switching.py
   client.py       how the CLI, TUI and GUI talk to the daemon
   cli/
   tui/
@@ -379,11 +380,21 @@ The answers below were given by approving the drafted issues with the defaults p
 - **As approved in #37:** a named user's NetworkManager profile is limited to that user (`connection.permissions`). Without it, any logged-in user can connect with it and be on the network as that person. NetworkManager then also lets that user read and change the profile directly, their own password included. Checked on Pardus 25: another user can't see, connect or change it.
   - **Open (Q59):** newer NetworkManager versions also check that this user can read the certificate and key files of such a connection. pact's copies are readable only by root (Q42).
 - **When the network refuses the user — Decided (Q56):** pact goes back to the machine connection. That connection is authenticated too, so this isn't the fallback Q16 rules out.
-  - Proposed: pact logs the error and tells the user. Without a machine profile for that network there is nothing to go back to, so Q16 applies: pact logs and raises the error, and the PC stays off that network.
-  - Proposed: pact doesn't try a refused user again until they log in again, their profile changes or they ask for it, because repeating an expired password can lock a domain account. NetworkManager's own default is 3 authentication retries per connection attempt (`connection.auth-retries`).
+  - As approved in #41: pact logs the error and announces it on the bus, for the front ends to show. Without a machine profile for that network there is nothing to go back to, so Q16 applies: pact logs and raises the error, and the PC stays off that network.
+  - As approved in #41: pact doesn't try a refused user again until they log in again, their profile changes or they ask for it, because repeating an expired password can lock a domain account.
+  - **Measured on Pardus 25.2 (2026-12-21):** `connection.auth-retries` 1 alone isn't enough. wpa_supplicant repeats a refused password after 60 seconds, within pact's 75-second limit, so the RADIUS server got it twice. With a 45-second limit for user profiles it gets it once. The cost is up to 45 seconds without that network after a refusal (Q61).
 - **Two people logged in at once — Decided (Q57):** the connection follows the person at the screen. If Alice locks the screen and Bob logs in, Bob's connection is used, and Alice's again when she returns. The network drops for a moment each time.
 - **Switching back at logout (found 2026-12-21):** NetworkManager leaves a connection up at logout when root started it, even one limited to that user, so pact must switch back itself (`nm-manager.c`, 1.52).
-- **Proposed:** until the switching issue (#41), user profiles are created with autoconnect off, so the machine profile stays in use.
+- **Switching — as approved in #41:** the daemon works out which connection each network should use whenever something may have changed, and when it starts, and switches only if it is the wrong one. Nobody at the screen: the machine's. Someone with their own profile: theirs. Someone without one: the any-user profile, or else the machine's. User profiles keep autoconnect off, so without the daemon the machine's connection is used. Changing the machine's profile while a user is connected doesn't disconnect them: the new settings are tried when they are next used, and the old ones aren't put back then.
+- **Proposed (#41's implementation, Claude's choices):**
+  - The daemon listens to NetworkManager's and logind's D-Bus signals instead of running `nmcli monitor`, whose text is made for people.
+  - While the login screen or an empty console is in front, whoever was there before still counts as long as they are logged in, because some desktops lock the screen that way. logind doesn't tell when they log out then, so the daemon looks every 5 seconds. After a daemon start with nobody in front, the latest login counts.
+  - A login that nobody answered may be tried again once the cable or Wi-Fi network has been away, as another port may answer. A refusal may not. A cable pulled out during a login is neither.
+  - Failed logins are kept in `/run/pact/failed-logins.json` until the PC restarts, so a daemon that restarts or keeps crashing doesn't repeat a password. A try counts as refused until its result is there.
+  - On a cable, the person's profile replaces any other connection, also one that isn't pact's. On Wi-Fi, pact never takes the card from another network.
+  - Without a machine profile, the user's connection is taken down when they leave, and NetworkManager decides what follows. That can be Pardus's own default cable profile, which has no 802.1X; pact itself never connects it.
+  - Changes run one at a time. In each round, networks that go back to the machine's connection come first, but a logout during a login that is failing waits for it (Q61).
+  - An administrator's `Connect` with another profile is a try: afterwards the right connection for whoever is at the screen comes back.
 - **Proposed (#28's implementation):**
   - File layout: a `[profile]` section with `wired = <interface>` or `wifi = <SSID>`, `scope`, `user` (user profiles; left out for any user) and `connector`, and a `[settings]` section with the connector's settings by field name. Booleans are written `yes`/`no`. `%` is plain text, and keys keep their case.
   - A copy is named after its content's hash (`/var/lib/pact/files/<profile>/<field>-<hash>.<ext>`), so applying the same file again changes nothing, and a failed change can go back to the old copy. `save` writes the copies' paths into the profile, so the original files may go. The connector checks the copy, so what is checked is what NetworkManager uses.
@@ -537,13 +548,13 @@ If the tests fail, stop and report instead of merging.
   - [x] #36 Connection names: the SSID for Wi-Fi, a prefix for cable
   - [x] #37 Daemon: D-Bus service, and what an ordinary user may do
   - [x] #40 Connection names: add the machine name to machine profiles
-  - [ ] #41 Switch between machine and user authentication at login and logout (needs #37)
+  - [x] #41 Switch between machine and user authentication at login and logout (needs #37)
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
 - [x] Abstract auth connector base class (#17)
 - [x] Abstract supplicant backend base class + NetworkManager backend (#18)
-- [ ] Machine / user profiles and identity switching on login and logout, going back to the machine connection when the network refuses the user (#41)
+- [x] Machine / user profiles and identity switching on login and logout, going back to the machine connection when the network refuses the user (#41)
 - [x] Daemon and its D-Bus API: bus name, polkit actions, error names, and what an ordinary (domain) user may do (#37)
 - [x] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pact's system-wide settings file to hold the prefix (#36)
 - [ ] Connectors: `NoAuth`, `UserPassword`, `Certificate`, `DirectoryService`, `SingleSignOn`
@@ -576,6 +587,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 |---|---|---|---|
 | Q59 | How does a named user's certificate profile keep working with newer NetworkManager versions? Since the fix for CVE-2025-9615 (1.54.3 in Debian), a connection limited to a user is refused unless that user can read its certificate and key files. pact's copies are root-only (Q42). Pardus 25 has 1.52.1, without the fix, so it works today, but a security update could bring it. | (a) Let that user read the copies of their own profile's files, and nobody else; (b) keep them root-only and don't limit certificate profiles to their user, so anyone logged in could connect as them; (c) wait until Pardus has the fix | (c): root-only, limited to the user. Recommended: (a), as they are the user's own files |
 | Q60 | Should there be a limit on what an ordinary user can store? Every change to their own profile is backed up and backups are never deleted (1.10), so a user could slowly fill the disk with profiles and backups. | (a) No limit; (b) a limit on profiles per user, and on backups kept per profile | (a) |
+| Q61 | How soon should pact give up on a user the network refuses? Today it waits 45 seconds, so that the password is sent only once (2.6). Until then, that network is down for them, and a logout or a change to a profile waits too. | (a) Go back to the machine's connection as soon as wpa_supplicant reports the refusal, after a second or two; (b) keep the 45 seconds, which leaves time for a network whose first answer is wrong, such as one RADIUS server of several | (b). Recommended: (a), as an issue of its own |
 
 ---
 
@@ -583,6 +595,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #41: the daemon switches between the machine's and the user's connection. Checked with real logins on a throwaway Pardus 25.2 VM, with a small test server in place of `hostapd` and `freeradius`: login, logout, two people taking turns, the cable out and in (also during a login), an administrator trying another profile, a changed machine profile, and the daemon stopped and killed. A wrong password was sent once, and the machine's connection came back. Wi-Fi was checked only in the tests with fakes. The choices Claude made are marked Proposed in 2.6. Opened Q61 (how soon to give up on a refused user).
 - **2026-12-21**: Solved #37: the daemon, its D-Bus API, polkit rules, client and system files. Checked on a throwaway Pardus 25.2 VM: an account outside `sudo` and `netdev`, logged in at the screen, creates, changes and deletes its own profile without a password, is asked for an administrator's password for the machine's, and can't use another user's connection through `nmcli`; and status says "failed" after logins NetworkManager started by itself were refused or got no answer. The choices Claude made are marked Proposed in 2.4. Opened Q59 (certificate files with newer NetworkManager versions) and Q60 (limits for ordinary users).
 - **2026-12-21**: Decided two points that follow from Q58: the daemon starts at boot, and logins NetworkManager starts by itself count too, not only those from `apply`. Recorded in 2.4 and in #37.
 - **2026-12-21**: Answered Q58 with option (a), "Use the daemon": the daemon follows NetworkManager's state changes and remembers the last 802.1X result, so status can say "failed". Recorded in 2.4 and added to #37. Proposed with it: the daemon starts at boot. No open questions remain.

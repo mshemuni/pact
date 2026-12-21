@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 10:02+0300\n"
+"POT-Creation-Date: 2026-12-21 10:19+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -285,6 +285,7 @@ msgid "too many requests are waiting; try again when they are done"
 msgstr "çok fazla istek bekliyor; bunlar bitince yeniden deneyin"
 
 #: src/pact/errors.py
+#, python-brace-format
 msgid "pact's service can't be reached: {reason}"
 msgstr "pact hizmetine ulaşılamıyor: {reason}"
 

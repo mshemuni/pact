@@ -26,6 +26,15 @@ FILE_MAX = 1024 * 1024
 # How many requests one user may have waiting. Root has no limit.
 REQUESTS_MAX = 16
 
+# In RUNTIME_DIR: people's logins that failed, and the start of the names of directories with files
+# that a client has just sent.
+FAILED_LOGINS = "failed-logins.json"
+RECEIVED_FILES = "files-"
+
+# Seconds between two looks at who is logged in while the login screen or a locked screen is in
+# front: logind doesn't tell when they log out then.
+LOCKED_CHECK = 5
+
 # Seconds a stopping daemon waits for the change it is making.
 STOP_TIMEOUT = 5
 

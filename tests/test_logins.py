@@ -221,3 +221,25 @@ def test_unknown_objects_are_ignored(watcher, logins):
     watcher.removed("/unknown", [DEVICE, ACTIVE])
     watcher.properties_changed("/x", ACTIVE, {"Uuid": ""})
     assert logins.failure("") is None
+
+
+def test_whoever_waits_for_a_change_is_told(logins, clock):
+    """Only when a device comes to rest, looks for networks, or NetworkManager starts (#41)."""
+    changes = []
+    watcher = LoginWatcher(logins, supplicant_log=lambda since: "", in_background=lambda work: work(), changed=lambda: changes.append(1))
+    nm = NetworkManager(watcher, clock)
+    nm.connect(PACT)
+    assert changes == []
+    nm.succeed()
+    assert len(changes) == 1
+    watcher.state_changed(ENO1, 20, 100, 40)  # the cable is pulled, also from a connection that isn't followed
+    watcher.properties_changed("/x", f"{DEVICE}.Wireless", {"LastScan": 5})
+    watcher.properties_changed("/x", f"{DEVICE}.Wireless", {"Bitrate": 5})
+    watcher.snapshot({})
+    assert len(changes) == 4
+
+
+def test_a_users_shorter_timeout_is_no_answer_too(nm, logins):
+    nm.connect(PACT)
+    nm.fail(seconds=45)
+    assert logins.failure(PACT) == "no answer within 45 seconds"

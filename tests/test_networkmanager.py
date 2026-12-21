@@ -150,6 +150,11 @@ class FakeNmcli:
                     del self.active[dev]
                     self.devices[dev][1:] = ["disconnected", ""]
                 return ok
+            case ["connection", "down", "uuid", uid]:
+                for dev in [dev for dev, active in self.active.items() if active == uid]:
+                    del self.active[dev]
+                    self.devices[dev][1:] = ["disconnected", ""]
+                return ok
             case ["--wait", "100", "connection", "up", "uuid", uid, "ifname", dev]:
                 status = self.up_results.pop(0) if self.up_results else 0
                 self.clock += self.up_seconds
@@ -688,7 +693,7 @@ def test_each_owner_gets_its_own_profile_and_secrets(fake, backend):
 
 def test_user_profiles_dont_connect_by_themselves(fake, backend):
     backend.apply(WIRED, MACHINE, ttls())
-    backend.apply(WIRED, ALICE, ttls(identity="alice2@example.org"))
+    backend.apply(WIRED, ALICE, ttls(identity="alice2@example.org"), connect=False)
 
     assert fake.profile(backend.profile_uuid(WIRED, MACHINE))["connection.autoconnect"] == "yes"
     assert fake.profile(backend.profile_uuid(WIRED, ALICE))["connection.autoconnect"] == "no"
@@ -698,7 +703,7 @@ def test_user_profiles_dont_connect_by_themselves(fake, backend):
 
 def test_removing_a_user_profile_keeps_the_machine_one(fake, backend):
     backend.apply(WIRED, MACHINE, ttls())
-    backend.apply(WIRED, ALICE, ttls())
+    backend.apply(WIRED, ALICE, ttls(), connect=False)
 
     assert backend.remove(WIRED, ALICE) is True
     assert list(fake.profiles) == [backend.profile_uuid(WIRED, MACHINE)]
@@ -708,7 +713,7 @@ def test_removing_a_user_profile_keeps_the_machine_one(fake, backend):
 def test_status_of_a_user_profile_while_the_machine_one_is_in_use(fake, backend):
     backend.apply(WIRED, MACHINE, ttls())
     assert backend.status(WIRED, ALICE).state is State.NOT_CONFIGURED
-    backend.apply(WIRED, ALICE, ttls())
+    backend.apply(WIRED, ALICE, ttls(), connect=False)
     assert backend.status(WIRED, ALICE).state is State.DISCONNECTED
     assert backend.status(WIRED, MACHINE).state is State.CONNECTED
 
@@ -826,12 +831,12 @@ def test_renaming_the_machine_renames_only_its_profiles_without_reconnecting(fak
     names = ["pc1"]
     backend = NetworkManager(run=fake, machine_id=MACHINE_ID, host_name=lambda: names[-1])
     for owner in (MACHINE, ALICE, ANY_USER):
-        backend.apply(WIRED, owner, ttls())
+        backend.apply(WIRED, owner, ttls(), connect=owner is MACHINE)
     names.append("pc2")
 
     assert backend.apply(WIRED, MACHINE, ttls()) is True
-    assert backend.apply(WIRED, ALICE, ttls()) is False
-    assert backend.apply(WIRED, ANY_USER, ttls()) is False
+    assert backend.apply(WIRED, ALICE, ttls(), connect=False) is False
+    assert backend.apply(WIRED, ANY_USER, ttls(), connect=False) is False
 
     shown = [fake.profile(backend.profile_uuid(WIRED, owner))["connection.id"] for owner in (MACHINE, ALICE, ANY_USER)]
     assert shown == ["pact-eno1 (pc2)", "pact-eno1 (alice)", "pact-eno1 (users)"]
@@ -899,6 +904,124 @@ def test_another_connection_with_the_same_name_is_left_alone(fake, backend):
     assert backend.remove(WIFI, MACHINE) is True
     assert list(fake.profiles) == [foreign]
     assert backend.remove(WIFI, MACHINE) is False
+
+
+# --- switching (#41) ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def both(fake, backend):
+    """A machine and a user profile for the cable, with the machine's in use."""
+    backend.apply(WIRED, MACHINE, ttls())
+    backend.apply(WIRED, ALICE, ttls(identity="alice2@example.org"), connect=False)
+    return backend
+
+
+def test_connecting_a_user_and_the_machine_again(fake, both):
+    assert both.connect(WIRED, ALICE) is True
+    assert both.status(WIRED, ALICE).state is State.CONNECTED
+    assert both.status(WIRED, MACHINE).state is State.DISCONNECTED
+    assert both.connect(WIRED, MACHINE) is True
+    assert both.status(WIRED, MACHINE).state is State.CONNECTED
+
+
+def test_connecting_where_there_is_no_network(fake, both):
+    fake.devices["eno1"][1] = "unavailable"
+    fake.ssids = []
+    both.apply(WIFI, ALICE, ttls(), connect=False)
+    assert both.connect(WIRED, ALICE) is False
+    assert both.connect(WIFI, ALICE) is False
+
+
+@pytest.mark.parametrize(
+    ("log", "seconds", "error"),
+    [
+        (REFUSED, 45, AuthenticationFailed(interface="eno1", reason="the login was refused")),
+        (NO_ANSWER, 45, AuthenticationTimeout(interface="eno1", seconds=45)),
+        (NO_ANSWER, 44.7, AuthenticationTimeout(interface="eno1", seconds=45)),
+    ],
+)
+def test_a_users_login_that_fails(fake, both, log, seconds, error):
+    fake.fail_like_nm_1_52(log, seconds)
+    with pytest.raises(type(error)) as caught:
+        both.connect(WIRED, ALICE)
+    assert caught.value.values == error.values
+
+
+def test_a_cable_pulled_out_during_a_login_isnt_a_failed_login(fake, both, backup_dir):
+    def pull(args, stdin=None):
+        if args[0] == "--wait":
+            fake.devices["eno1"][1:] = ["unavailable", ""]
+            return Result(4, "", "Error: Connection activation failed: The base network connection was interrupted\n")
+        return fake(args, stdin)
+
+    both._run = pull
+    assert both.connect(WIRED, ALICE) is False
+    fake.devices["eno1"][1:] = ["disconnected", ""]
+    assert both.apply(WIRED, ALICE, ttls(password=NEW_PASSWORD)) is True  # nothing speaks against the new settings
+    assert fake.profile(both.profile_uuid(WIRED, ALICE))["802-1x.password"] == NEW_PASSWORD
+
+
+def test_a_users_password_is_sent_only_once(fake, both):
+    """wpa_supplicant sends a refused password again after 60 seconds, and NetworkManager tries 3 times by default."""
+    alice = fake.profile(both.profile_uuid(WIRED, ALICE))
+    assert alice["connection.auth-retries"] == "1"
+    assert int(alice["802-1x.auth-timeout"]) < 60
+    machine = fake.profile(both.profile_uuid(WIRED, MACHINE))
+    assert "connection.auth-retries" not in machine
+    assert machine["802-1x.auth-timeout"] == "75"
+
+
+def test_changing_the_machines_profile_without_connecting(fake, both):
+    both.connect(WIRED, ALICE)
+    connected = len(fake.commands("--wait"))
+    assert both.apply(WIRED, MACHINE, ttls(identity="new@example.org"), connect=False) is True
+    assert fake.profile(both.profile_uuid(WIRED, MACHINE))["802-1x.identity"] == "new@example.org"
+    assert len(fake.commands("--wait")) == connected
+    assert both.status(WIRED, ALICE).state is State.CONNECTED
+
+
+def test_a_users_failed_change_goes_back_to_settings_that_worked(fake, both):
+    both.connect(WIRED, ALICE)
+    before = dict(fake.profile(both.profile_uuid(WIRED, ALICE)))
+    fake.up_results = [4, 0]
+    with pytest.raises(AuthenticationFailed):
+        both.apply(WIRED, ALICE, ttls(password=NEW_PASSWORD))
+    assert fake.profile(both.profile_uuid(WIRED, ALICE)) == before
+    assert both.status(WIRED, ALICE).state is State.CONNECTED
+
+
+def test_a_users_old_password_isnt_tried_again_if_it_didnt_work(fake, both):
+    """She mistyped the new one, and the old one has expired."""
+    fake.up_results = [4]
+    with pytest.raises(AuthenticationFailed):
+        both.apply(WIRED, ALICE, ttls(password=NEW_PASSWORD))
+    alice = both.profile_uuid(WIRED, ALICE)
+    assert len([args for args in fake.commands("--wait") if alice in args]) == 1
+    assert fake.profile(alice)["802-1x.password"] == PASSWORD
+
+
+def test_disconnecting(fake, both):
+    both.disconnect(WIRED, ALICE)  # not in use
+    assert fake.commands("connection", "down") == []
+    both.connect(WIRED, ALICE)
+    both.disconnect(WIRED, ALICE)
+    assert both.status(WIRED, ALICE).state is State.DISCONNECTED
+
+
+def test_where_a_connection_can_be_made(fake, backend):
+    assert backend.can_connect(WIRED) is True
+    assert backend.can_connect(WIFI) is True
+    fake.add_foreign_profile("11111111-2222-3333-4444-555555555555", "Home")
+    fake.activate("eno1", "11111111-2222-3333-4444-555555555555")
+    fake.activate("wlp2s0", "11111111-2222-3333-4444-555555555555")
+    assert backend.can_connect(WIRED) is True  # a cable leads to one network
+    assert backend.can_connect(WIFI) is False  # the user chose another one
+    fake.devices["eno1"][1] = "unavailable"
+    fake.devices["wlp2s0"][1:] = ["disconnected", ""]
+    fake.ssids = ["Home"]
+    assert backend.can_connect(WIRED) is False
+    assert backend.can_connect(WIFI) is False
 
 
 # --- nmcli ------------------------------------------------------------------------------------

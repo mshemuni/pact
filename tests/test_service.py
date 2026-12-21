@@ -20,7 +20,9 @@ from pact.daemon import access
 from pact.daemon import utils as daemon_utils
 from pact.daemon.access import Access, Caller, Right
 from pact.daemon.journal import JournalFormatter
+from pact.daemon.screen import Screen, Session
 from pact.daemon.service import OpenFile, Service
+from pact.daemon.switching import Switcher
 from pact.errors import AccessDenied, AuthenticationFailed, CommandFailed, InvalidProfile, ProfileNotFound
 from pact.profiles import Profile, Profiles
 
@@ -88,9 +90,36 @@ def polkit():
     return FakePolkit()
 
 
+class FakeScreen(Screen):
+    """``at`` is the user ID of whoever is at the screen. Each ``log_in`` is another session."""
+
+    def __init__(self):
+        super().__init__(lambda: self.sessions)
+        self.sessions, self.count = [], 0
+
+    def log_in(self, caller):
+        self.count += 1
+        self.sessions = [Session(str(self.count), caller.uid, active=True)]
+
+    def log_out(self):
+        self.sessions = []
+
+
 @pytest.fixture
-def service(profiles, polkit):
-    return Service(profiles, Access(polkit))
+def screen():
+    return FakeScreen()
+
+
+@pytest.fixture
+def announced():
+    return []
+
+
+@pytest.fixture
+def service(profiles, polkit, backend, screen, announced):
+    switcher = Switcher(profiles, backend, screen, lambda *args: announced.append(args))
+    profiles.connects = switcher.connects
+    return Service(profiles, Access(polkit), switcher)
 
 
 @pytest.fixture
@@ -297,7 +326,7 @@ def test_the_right_is_looked_at_again_when_it_is_the_changes_turn(service, profi
     assert profiles.load("office").user == "bob"
 
 
-@pytest.mark.parametrize("action", ["read", "apply", "delete", "status"])
+@pytest.mark.parametrize("action", ["read", "apply", "delete", "status", "connect"])
 def test_a_missing_profile_is_reported_before_asking_for_a_password(service, polkit, action):
     with pytest.raises(ProfileNotFound):
         getattr(service, action)(ALICE, "nope")
@@ -423,12 +452,13 @@ def test_no_file_is_read_for_someone_who_may_not_save(service, monkeypatch, open
 # --- secrets --------------------------------------------------------------------------------------------------
 
 
-def test_no_secret_in_any_answer_error_or_log(service, profiles, backend, polkit, caplog):
+def test_no_secret_in_any_answer_error_or_log(service, profiles, backend, polkit, screen, caplog):
     caplog.set_level(logging.DEBUG)
     answers = [service.save(ALICE, make(password=STORED), {})]
     answers += [service.read(ALICE, "office"), service.read(ALICE, "office").settings, service.profiles(ALICE)]
     answers += [service.status(ALICE, "office"), service.check(ALICE, make(password="", retries="many"), {})]
     backend.fail = True
+    screen.log_in(ALICE)
     for profile in (make(password=PASSWORD), make(password=PASSWORD + "\n"), make(password=PASSWORD, extra=PASSWORD)):
         with pytest.raises((AuthenticationFailed, InvalidProfile)) as caught:
             service.save(ALICE, profile, {})
@@ -480,12 +510,12 @@ def test_changes_run_one_at_a_time_and_status_answers_meanwhile(service, profile
     started, go_on, order = threading.Event(), threading.Event(), []
     real_apply = backend.apply
 
-    def slow_apply(target, owner, settings):
+    def slow_apply(target, owner, settings, connect):
         order.append(f"start {target}")
         started.set()
         assert go_on.wait(10)
         order.append(f"end {target}")
-        return real_apply(target, owner, settings)
+        return real_apply(target, owner, settings, connect)
 
     backend.apply = slow_apply
     first = threading.Thread(target=service.apply, args=(ALICE, "office"))
@@ -571,3 +601,12 @@ def test_the_daemon_module_is_packaged():
     root = Path(__file__).parents[1]
     assert (root / "src/pact/daemon/__init__.py").is_file()
     assert tomllib.loads((root / "pyproject.toml").read_text())["tool"]["setuptools"]["packages"]["find"]["where"] == ["src"]
+
+
+def test_files_that_a_crashed_daemon_left_behind_are_deleted(service):
+    left = utils.RUNTIME_DIR / "files-abc123"
+    left.mkdir(parents=True)
+    (left / "private_key.pem").write_text("key")
+    (utils.RUNTIME_DIR / daemon_utils.FAILED_LOGINS).write_text("[]")
+    service.clean_up()
+    assert [path.name for path in utils.RUNTIME_DIR.iterdir()] == [daemon_utils.FAILED_LOGINS]

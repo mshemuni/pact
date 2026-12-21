@@ -31,6 +31,8 @@ _NM_ROOT = "/org/freedesktop"  # where NetworkManager's object manager is
 _IP_CONFIG = 70
 _ACTIVATED = 100
 _FAILED = 120
+# Where a device stays until something happens: unmanaged, unavailable, disconnected, activated or failed.
+_AT_REST = {10, 20, 30, _ACTIVATED, _FAILED}
 
 # NMDeviceStateReason values that mean 802.1X failed.
 _NO_SECRETS = 7  # refused, no answer, or a stored secret is wrong
@@ -93,6 +95,9 @@ class LoginWatcher:
 
     Everything comes from the signals themselves and in their order. Looking a
     device up after a signal could find its next connection instead.
+
+    ``changed`` is called whenever a device has connected or disconnected,
+    looked for Wi-Fi networks, or NetworkManager has started.
     """
 
     def __init__(
@@ -100,7 +105,9 @@ class LoginWatcher:
         logins: Logins,
         supplicant_log: SupplicantLog = read_supplicant_log,
         in_background: Callable[[Callable[[], None]], None] = _in_background,
+        changed: Callable[[], None] = lambda: None,
     ) -> None:
+        self._changed = changed
         self._logins = logins
         self._supplicant_log = supplicant_log
         self._in_background = in_background
@@ -161,6 +168,7 @@ class LoginWatcher:
             if active is not None:
                 # Its start wasn't seen. It can't be older than the timeout.
                 self._connecting(path, str(active), age=utils.AUTH_TIMEOUT)
+        self._changed()
 
     def added(self, path: str, interfaces: dict[str, dict[str, object]]) -> None:
         if _DEVICE in interfaces:
@@ -181,6 +189,8 @@ class LoginWatcher:
                 self._interfaces[path] = str(changed["Interface"])
             if "ActiveConnection" in changed:
                 self._connecting(path, str(changed["ActiveConnection"]))
+        elif interface == f"{_DEVICE}.Wireless" and "LastScan" in changed:
+            self._changed()  # a network may have come into range
         elif interface == _ACTIVE and changed.get("Uuid"):
             self._uuids[path] = str(changed["Uuid"])
 
@@ -192,6 +202,8 @@ class LoginWatcher:
             self._attempts.pop(device, None)
 
     def state_changed(self, device: str, new: int, _old: int, reason: int) -> None:
+        if new in _AT_REST:
+            self._changed()
         attempt = self._attempts.get(device)
         if attempt is None:
             return
@@ -213,6 +225,7 @@ class LoginWatcher:
 def _explanation(refused: str | None, seconds: float) -> str:
     if refused:
         return refused
-    if utils.Checker.is_full_timeout(seconds):
-        return f"no answer within {utils.AUTH_TIMEOUT} seconds"
+    for timeout in (utils.AUTH_TIMEOUT, utils.USER_AUTH_TIMEOUT):
+        if utils.Checker.is_full_timeout(seconds, timeout):
+            return f"no answer within {timeout} seconds"
     return utils.NO_SECRETS
