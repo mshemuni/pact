@@ -3,9 +3,11 @@
 - One profile per target and owner (Q45). Its UUID is derived from the machine
   ID, the target and the owner, as in the pilot, so repeated runs find the same
   profile. pact only ever changes or deletes these profiles.
-- Profiles are named for people (Q50, Q52): ``Corp`` or ``<prefix>-eno1`` for
-  the machine, ``Corp (alice)`` for a user, ``Corp (users)`` for any user.
-  Another profile may have the same name, so pact never looks one up by name.
+- Profiles are named for people (Q50, Q52, Q55): the SSID, or ``<prefix>-eno1``
+  for cable, and who it is for. That is the machine's name for the machine,
+  ``Corp (pc1)``, the user's for a user, ``Corp (alice)``, and ``Corp (users)``
+  for any user. Another profile may have the same name, so pact never looks one
+  up by name.
 - The machine's profile connects automatically. Until switching between
   machine and user at login exists, a user profile is created with
   autoconnect off and isn't connected, so the machine's stays in use.
@@ -19,6 +21,7 @@
 
 import logging
 import os
+import socket
 import subprocess
 import uuid
 from collections.abc import Callable, Iterable
@@ -45,6 +48,9 @@ _AUTH_FAILED = {7, 8, 9, 10}
 _AUTH_TIMEOUT = 11  # the supplicant took too long
 
 _NAME = "connection.id"  # the name people see
+
+# What the system calls itself when nobody has named it.
+_NO_HOST_NAME = {"", "localhost", "(none)"}
 
 _CERTIFICATES = ("802-1x.ca-cert", "802-1x.client-cert", "802-1x.private-key")
 
@@ -130,6 +136,12 @@ def _normalize(name: str, value: str) -> str:
     return value
 
 
+def _short_name(host_name: str) -> str:
+    """``pc1`` for ``pc1.example.org``, or ``machine`` when there is no usable host name (Q55)."""
+    name = host_name.strip().split(".", 1)[0]
+    return name if name not in _NO_HOST_NAME and name.isprintable() else "machine"
+
+
 def _pairs(properties: dict[str, str]) -> list[str]:
     return [item for pair in properties.items() for item in pair]
 
@@ -145,17 +157,23 @@ class NetworkManager(Backend):
 
     ``run`` runs nmcli; tests pass a fake. ``machine_id`` defaults to
     ``/etc/machine-id``. ``cable_prefix`` starts the names of cable profiles;
-    it comes from pact's settings (``pact.settings.load()``).
+    it comes from pact's settings (``pact.settings.load()``). ``host_name``
+    returns the machine's name, and is asked each time, as it may change.
     """
 
     def __init__(
-        self, run: Runner = run_nmcli, machine_id: str | None = None, cable_prefix: str = root_utils.CABLE_PREFIX
+        self,
+        run: Runner = run_nmcli,
+        machine_id: str | None = None,
+        cable_prefix: str = root_utils.CABLE_PREFIX,
+        host_name: Callable[[], str] = socket.gethostname,
     ) -> None:
         if not Checker.is_cable_prefix(cable_prefix):
             raise ValueError(f"not a valid cable prefix: {cable_prefix!r}")
         self._run = run
         self._machine_id = machine_id
         self._cable_prefix = cable_prefix
+        self._host_name = host_name
 
     # --- names ---------------------------------------------------------------
 
@@ -165,9 +183,10 @@ class NetworkManager(Backend):
         return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"pact/{self._machine_id}/{target}/{owner}"))
 
     def profile_name(self, target: Target, owner: Owner) -> str:
-        """The name people see (Q50, Q52); profiles are found by their UUID, never by name."""
-        name = target.name if target.kind is TargetKind.WIFI else f"{self._cable_prefix}-{target.name}"
-        return name if owner.scope is Scope.MACHINE else f"{name} ({owner.user or 'users'})"
+        """The name people see (Q50, Q52, Q55); profiles are found by their UUID, never by name."""
+        network = target.name if target.kind is TargetKind.WIFI else f"{self._cable_prefix}-{target.name}"
+        who = _short_name(self._host_name()) if owner.scope is Scope.MACHINE else owner.user or "users"
+        return f"{network} ({who})"
 
     # --- Backend ---------------------------------------------------------------
 
