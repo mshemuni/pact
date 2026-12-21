@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from pact import utils as root_utils
-from pact.backends import Status
+from pact.backends import Status, TargetKind
 from pact.connectors import Connector, FieldKind, Problem, Scope
 from pact.daemon import utils
 from pact.daemon.access import Access, Caller, Right, account_name, user_id
@@ -121,8 +121,10 @@ class Service:
         """Every problem that would stop ``save``. It uses the stored secrets, so it needs the same rights."""
         profile = _with_system_name(profile)
         stored, exists = self._stored(profile.name)
-        self._access.require(caller, self._access.right(caller, profile, *([stored] if exists else [])))
+        needed = self._access.right(caller, profile, *([stored] if exists else []))
+        self._access.require(caller, needed)
         with self._received(profile, files) as (profile, problems):
+            problems = [*self._over_limit(caller, needed, profile, stored), *problems]
             return self._problems(profile, problems, stored, files)[1]
 
     def save(self, caller: Caller, profile: Profile, files: Files) -> bool:
@@ -141,7 +143,8 @@ class Service:
 
             def save() -> bool:
                 stored, _ = self._stored(profile.name)
-                complete, problems = self._problems(received, file_problems, stored, files)
+                problems = [*self._over_limit(caller, right(), profile, stored), *file_problems]
+                complete, problems = self._problems(received, problems, stored, files)
                 if problems:
                     raise InvalidProfile(problems, name=profile.name)
                 return self._put_to_use(complete, lambda: self._profiles.save(complete))
@@ -245,6 +248,26 @@ class Service:
             return self._profiles.inspect(name)[0], True
         except ProfileNotFound:
             return None, False
+
+    def _over_limit(self, caller: Caller, needed: Right, profile: Profile, stored: Profile | None) -> list[Problem]:
+        """A problem if a user would get a second cable or a second Wi-Fi profile of their own (Q60).
+
+        ``stored`` is the profile being replaced. The limit is only for what
+        users do without an administrator (Q62), and only for what they add:
+        someone who already has several can still change each of them.
+        """
+        kind = profile.target.kind
+        if needed is not Right.OWN or (stored is not None and stored.target.kind is kind):
+            return []
+        for name in self._profiles.names():
+            other, _ = self._stored(name)
+            if other is not None and other.target.kind is kind and self._access.is_own(caller, other):
+                if kind is TargetKind.WIRED:
+                    message = N_("you can have only one cable profile, and you already have {other}")
+                else:
+                    message = N_("you can have only one Wi-Fi profile, and you already have {other}")
+                return [Problem("target", message, {"other": name})]
+        return []
 
     # --- files (Q42) ------------------------------------------------------------------------------------
 

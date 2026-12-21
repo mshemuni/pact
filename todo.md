@@ -370,7 +370,9 @@ The answers below were given by approving the drafted issues with the defaults p
 - **Files — Decided (Q42):** files a profile refers to (CA certificate, client certificate, private key) are copied into a root-only directory under `/var/lib/pact/` when the profile is applied, and NetworkManager uses the copies, so nobody can swap or delete them behind pact's back.
 - **NetworkManager profiles — Decided (Q45):** every pact profile gets its own NetworkManager profile, with its own settings and secrets: a target's machine profile and each of its user profiles. Switching between machine and user only changes which one is active, so no secret is ever overwritten. This changes #18's backend, which kept one NetworkManager profile per target: its profile ID and name now include the scope and, for a user profile, the user.
 - **Who a user profile is for — Decided (Q46):** one named account, or any user, which covers everyone without a profile of their own (e.g. domain-login SSO later). A target has at most one machine profile, one profile per named user and one any-user profile. The account can be a local or a domain one, since most users are probably domain users (Q48) *(Claude's reading of the answers)*.
-  - **Decided (Q60):** one cable profile and one Wi-Fi profile per user, whatever the interface or SSID. So a user can't keep their own login for two Wi-Fi networks. The issue is #51; until it is solved, the only limit is one per network. **Decided (Q62):** it applies only to what users create themselves; an administrator can give a user more.
+  - **Decided (Q60):** one cable profile and one Wi-Fi profile per user, whatever the interface or SSID. So a user can't keep their own login for two Wi-Fi networks. **Decided (Q62):** it applies only to what users create themselves; an administrator can give a user more. Solved in #51.
+  - Proposed (#51's implementation, Claude's choice): the limit applies whenever a change needs only the right to one's own profiles. So changing someone else's or the machine's profile into a second one of your own, with an administrator's password, is allowed.
+  - **Open (Q63):** that right is also all it takes when an administrator adds a second profile for their own account. So they are refused too, without being asked for a password.
 - **Replaced copies — Decided (Q47):** when a copied file is replaced or its profile is deleted, the old copy is backed up and the backup is kept, readable only by root (1.10).
 - **Secrets in a profile file — Decided (Q49):** a profile file with a secret written into it is refused until the secret is removed. Chosen by Claude; the user left it open ("Use common sense"). Using the secret would break Q44, and ignoring it would leave a password lying in the file. The NetworkManager profile isn't touched, so the machine stays connected.
 - **Connection names — Decided (Q50):** Wi-Fi uses the SSID, and cable uses the organization's prefix. **Decided (Q52):** they name the connection as users see it: the SSID, or `<prefix>-<interface>` such as `<prefix>-eno1`. The profile file still names the interface (`wired = eno1`). **Decided (Q55):** the name also says who the connection is for: the machine name for machine authentication, never a user name, and the user name for user authentication. So `Corp (pc1)` and `<prefix>-eno1 (pc1)` for the machine `pc1`, `Corp (alice)` and `<prefix>-eno1 (alice)` for the user `alice`.
@@ -556,7 +558,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #41 Switch between machine and user authentication at login and logout (needs #37)
   - [x] #48 Go back to the machine's connection as soon as the network refuses the user
   - [ ] #50 Let users read the certificate files of their own profile
-  - [ ] #51 Limit ordinary users to one cable and one Wi-Fi profile
+  - [x] #51 Limit ordinary users to one cable and one Wi-Fi profile
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -593,6 +595,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
+| Q63 | How does an administrator add a second cable or Wi-Fi profile for their own account? The daemon treats it as a user's own profile, which needs no password, so the limit (Q60) refuses it. On a PC with one user, who is its administrator, that is the usual case, e.g. for two Wi-Fi networks. | (a) Only as `root` (`sudo`) or from another administrator's account; (b) it is refused first, but the client can then offer to go on with an administrator's password; (c) no limit for administrators | (a), but (b) is recommended |
 
 ---
 
@@ -600,6 +603,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #51: an ordinary user can have one cable and one Wi-Fi profile of their own. Checked on a throwaway Pardus 25.2 VM as a user outside `sudo`, logged in at the screen: creating one of each, being refused a second of each, moving both to other networks, deleting one and creating another, all without a password. Of two requests sent at once, one was refused. `root` could give the user a second cable profile, which the user could then change. Opened Q63 (an administrator's own second profile).
 - **2026-12-21**: Solved #48: a user's login ends at the first refusal. Checked with real logins on a throwaway Pardus 25.2 VM. On cable, a refused user is back on the machine's connection after about 5 seconds instead of 49, and correcting the password or logging out right away doesn't wait. 20 switches in a row between two people all worked. On the VM's simulated Wi-Fi, with a small test access point that refuses everyone, the password was sent once; without the change it was sent twice. A login that succeeds on Wi-Fi wasn't checked.
 - **2026-12-21**: Answered Q62 with option (a): the limit on profiles applies only to what users create themselves, not to an administrator. Recorded in 2.6 and in #51. No open questions remain.
 - **2026-12-21**: Answered Q59 and Q60. Q59, option (a): a user may read the copies of their own profile's certificate and key files. Q60: one cable profile and one Wi-Fi profile per user, and backups are kept indefinitely. Recorded in 1.10 and 2.6, and created #50 and #51 for them. Opened Q62 (whether the limit also binds an administrator).
