@@ -122,10 +122,10 @@ python3 -m venv .venv
 ```
 
 ```bash
-.venv/bin/pip install -e ".[dev]" "click==8.1.8" "PyGObject>=3.50,<3.51"
+.venv/bin/pip install -e ".[dev]" "click==8.1.8" "PyGObject==3.50.0"
 ```
 
-These are the versions in Pardus 25. Newer PyGObject releases need other development files (`girepository-2.0`), and the tests of the CLI don't run with Click 8.2 or newer.
+These are the versions in Pardus 25. Keep PyGObject at exactly 3.50.0: with 3.50.2, the daemon leaves every file a client sends open, and `test_no_file_stays_open` fails (#65). PyGObject 3.51 and newer also need other development files (`girepository-2.0`). The tests of the CLI don't run with Click 8.2 or newer.
 
 The command `pact` also needs pact's daemon on the system bus, and says that the service can't be reached without it. `tests/test_bus.py` runs the daemon and its client on a private bus instead, so it needs no installed daemon.
 
