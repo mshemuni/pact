@@ -247,9 +247,9 @@ Notes:
 2. Network changes go through **`nmcli`**.
 3. Whenever a system file is going to be modified, pact first makes a **backup copy**.
 
-**Secrets — Decided (Q38):** secrets (passwords, a private key's password) are **stored in pact's NetworkManager profile**, a root-only file, as NetworkManager does by default for system profiles. That covers machine auth at boot and the domain-login password alike. They never appear in `nmcli` arguments, which every local user can read. Instead pact writes them by feeding `nmcli connection edit` on its standard input. That must be tested on Pardus 25.
+**Secrets — Decided (Q38):** secrets (passwords, a private key's password) are **stored in pact's NetworkManager profile**, a root-only file, as NetworkManager does by default for system profiles. That covers machine auth at boot and the domain-login password alike. They never appear in `nmcli` arguments, which every local user can read. Instead pact writes them by feeding `nmcli connection edit` on its standard input. Checked on Pardus 25.2 (#29): it works for every printable character tried. pact refuses control characters, which the editor takes as editing keys, and reads each secret back, because the editor doesn't report every problem.
 
-**Who else can read them (found 2026-12-21):** the file is root-only, but NetworkManager itself shows a system profile's secrets to anyone allowed to change system profiles. Debian's rule allows that, without a password, to logged-in members of the groups `sudo` and `netdev`. Ordinary and domain users aren't in them unless someone adds them. Seen in Debian's packaging source and on a Pardus 23 machine; still to be confirmed on Pardus 25. **Decided (Q54):** pact accepts this. Ordinary users stay out of `netdev`, and `check` warns when someone is in it without being an administrator. pact doesn't change the rule, which covers every system connection.
+**Who else can read them (found 2026-12-21):** the file is root-only, but NetworkManager itself shows a system profile's secrets to anyone allowed to change system profiles. Debian's rule allows that, without a password, to logged-in members of the groups `sudo` and `netdev`. Ordinary and domain users aren't in them unless someone adds them. Seen in Debian's packaging source and on a Pardus 23 machine. Pardus 25.2 ships the same rule (read there in #29, not tried with a logged-in user). **Decided (Q54):** pact accepts this. Ordinary users stay out of `netdev`, and `check` warns when someone is in it without being an administrator. pact doesn't change the rule, which covers every system connection.
 
 **Proposed (not decided):**
 - Rule 3 applies whether pact edits a file itself or runs a tool that changes it. pact backs up the files it knows the tool will touch, for example:
@@ -516,7 +516,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #26 `UserPassword` connector (PEAP and TTLS) (needs #24)
   - [x] #27 `Certificate` connector (EAP-TLS) and certificate checks (needs #24)
   - [x] #28 Profiles: store pact's profiles and apply them
-  - [ ] #29 Check the NetworkManager backend on Pardus 25
+  - [x] #29 Check the NetworkManager backend on Pardus 25
 - [x] Create the next issues:
   - [x] #36 Connection names: the SSID for Wi-Fi, a prefix for cable
   - [ ] #37 Daemon: D-Bus service, and what an ordinary user may do
@@ -558,8 +558,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
-
-*None open right now.*
+| Q58 | How does pact know that the last 802.1X login failed? `status()` reads it from the device's reason, but NetworkManager 1.52 resets that as soon as a connection fails. So on Pardus 25 `status()` never says "failed": it says "disconnected", or "connecting" while NetworkManager retries. Errors from `apply` aren't affected. | (a) the daemon (#37) follows NetworkManager's state changes and remembers the last result; (b) `status()` looks up the last result in NetworkManager's journal messages; (c) drop "failed" from the states, so only `apply` reports failures | — |
 
 ---
 
@@ -567,6 +566,14 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #29: checked the NetworkManager backend on a throwaway Pardus 25.2 VM (NetworkManager 1.52.1, Python 3.13), with ports nobody answers on and a small EAP-TTLS test switch. Wrong there and fixed, with tests:
+  - in the plain `C` locale `nmcli` prints `?` for every non-ASCII character, which broke Turkish passwords, SSIDs and the backup of their profiles; pact now uses `C.UTF-8`;
+  - secrets with a backslash read back wrong, and one holding the word "Error" was refused;
+  - secrets with control characters were stored wrong without an error; they are now refused;
+  - a wrong password for the private key gave no error; pact now reads secrets back, and puts the previous settings back if one doesn't match;
+  - a failed login raised `CommandFailed`. NetworkManager reports a refusal and no answer the same way, after the full timeout, so pact tells them apart by wpa_supplicant's messages in the journal: `AuthenticationFailed`, which also says when the server's certificate was the problem, or `AuthenticationTimeout` *(Claude's choice of method)*.
+
+  Also confirmed: renaming a connection in use doesn't reconnect it (left open in #36). Opened Q58: `status()` can't tell that a login failed.
 - **2026-12-21**: Solved #40: a machine profile's connection carries the short host name, `Corp (pc1)` or `<prefix>-eno1 (pc1)`, and `(machine)` when the system has no usable name. The host name is read at each `apply`, so renaming the machine renames its connections, after a backup and without reconnecting. User profiles are unchanged.
 - **2026-12-21**: Created the next issues: #40 (the machine name in connection names) and #41 (switching between machine and user authentication at login and logout).
 - **2026-12-21**: Answered Q54 and Q57, both with option (a). Q54: pact accepts that members of `netdev` can read stored passwords through NetworkManager, and `check` warns when someone is in that group without being an administrator. Q57: with two people logged in at once, the connection follows the person at the screen. The drafted switching issue already says so. No open questions remain.

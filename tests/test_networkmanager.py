@@ -2,6 +2,7 @@
 
 import logging
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -25,8 +26,32 @@ def escape(value):
     return value.replace("\\", "\\\\").replace(":", "\\:")
 
 
+# What wpa_supplicant 2.10 logged on Pardus 25 (#29).
+REFUSED = """\
+eno1: Associated with 01:80:c2:00:00:03
+eno1: CTRL-EVENT-EAP-STARTED EAP authentication started
+eno1: CTRL-EVENT-EAP-PROPOSED-METHOD vendor=0 method=21
+eno1: CTRL-EVENT-EAP-METHOD EAP vendor 0 method 21 (TTLS) selected
+eno1: CTRL-EVENT-EAP-FAILURE EAP authentication failed
+"""
+WRONG_SERVER = """\
+eno1: CTRL-EVENT-EAP-STARTED EAP authentication started
+eno1: CTRL-EVENT-EAP-TLS-CERT-ERROR reason=10 depth=0 subject='/CN=radius.example.org' err='Domain mismatch'
+eno1: CTRL-EVENT-EAP-FAILURE EAP authentication failed
+"""
+# With no switch, it gives up after a minute and calls that a failure too.
+NO_ANSWER = """\
+eno1: Associated with 01:80:c2:00:00:03
+eno1: CTRL-EVENT-EAP-FAILURE EAP authentication failed
+"""
+NO_SECRETS = """\
+Warning: password for '802-1x.identity' not given in 'passwd-file' and nmcli cannot ask without '--ask' option.
+Error: Connection activation failed: Secrets were required, but not provided
+"""
+
+
 class FakeNmcli:
-    """Answers the nmcli commands the backend runs, and records them."""
+    """Answers the nmcli commands the backend runs as nmcli 1.52 on Pardus 25 does (#29), and records them."""
 
     def __init__(self, tmp_path):
         self.directory = tmp_path / "system-connections"
@@ -38,6 +63,11 @@ class FakeNmcli:
         self.ssids = ["Corp"]
         self.up_results = []  # exit statuses for the next `connection up` calls; 0 when empty
         self.fail_reason = "9 (802.1X supplicant failed)"
+        self.fail_error = "Error: Connection activation failed."
+        self.supplicant_log = ""
+        self.withheld = set()  # secrets NetworkManager stores but doesn't give back
+        self.clock = 1797834000.0
+        self.up_seconds = 0  # how long the next `connection up` calls take
         self.calls = []
 
     # helpers for tests
@@ -59,6 +89,12 @@ class FakeNmcli:
         self.devices[device][1:] = ["connected" if state.startswith("100") else "connecting", self.profile(uid)["connection.id"]]
         self.device_info[device] = {"GENERAL.STATE": state, "GENERAL.REASON": "0 (No reason given)"}
 
+    def fail_like_nm_1_52(self, supplicant_log, seconds=75):
+        """Make the next connection fail as on Pardus 25, where the device's reason is already reset."""
+        self.up_results, self.up_seconds = [4], seconds
+        self.fail_reason, self.fail_error = "0 (No reason given)", NO_SECRETS
+        self.supplicant_log = supplicant_log
+
     # nmcli
     def __call__(self, args, stdin=None):
         self.calls.append((list(args), stdin))
@@ -67,7 +103,7 @@ class FakeNmcli:
             case ["--terse", "--show-secrets", "connection", "show", "uuid", uid]:
                 if uid not in self.profiles:
                     return Result(10, "", f"Error: {uid} - no such connection profile.")
-                return Result(0, "".join(f"{k}:{escape(self._shown(k, v))}\n" for k, v in self.profile(uid).items()), "")
+                return Result(0, "".join(f"{k}:{self._shown(k, v)}\n" for k, v in self.profile(uid).items()), "")
             case ["--terse", "--fields", "connection.autoconnect", "connection", "show", "uuid", uid]:
                 return Result(0, f"connection.autoconnect:{self.profile(uid)['connection.autoconnect']}\n", "")
             case ["--terse", "--fields", "UUID,DEVICE", "connection", "show", "--active"]:
@@ -100,14 +136,14 @@ class FakeNmcli:
                 self._save(uid)
                 return ok
             case ["connection", "edit", "uuid", uid]:
-                lines = stdin.splitlines()
+                lines = stdin.removesuffix("\n").split("\n")
                 assert lines[0] == "nmcli save-confirmation no"
                 assert lines[-2:] == ["save persistent", "quit"]
                 for line in lines[1:-2]:
                     _, key, value = line.split(" ", 2)
                     self.profile(uid)[key] = value
                 self._save(uid)
-                return ok
+                return Result(0, "".join(f"nmcli> {line}\n" for line in lines), "")
             case ["connection", "delete", "uuid", uid]:
                 self.profiles.pop(uid)["file"].unlink()
                 for dev in [dev for dev, active in self.active.items() if active == uid]:
@@ -116,23 +152,23 @@ class FakeNmcli:
                 return ok
             case ["--wait", "100", "connection", "up", "uuid", uid, "ifname", dev]:
                 status = self.up_results.pop(0) if self.up_results else 0
+                self.clock += self.up_seconds
                 if status == 0:
                     self.activate(dev, uid)
                     return ok
                 self.active.pop(dev, None)
                 self.devices[dev][1:] = ["disconnected", ""]
                 self.device_info[dev] = {"GENERAL.STATE": "30 (disconnected)", "GENERAL.REASON": self.fail_reason}
-                return Result(status, "", "Error: Connection activation failed.")
+                return Result(status, "", self.fail_error)
         raise AssertionError(f"unexpected nmcli call: {args}")
 
-    @staticmethod
-    def _shown(key, value):
+    def _shown(self, key, value):
         """Show a value the way nmcli does: flags with their name, certificates as file:// URLs."""
         if key.endswith("-flags") and value in _FLAG_NAMES:
             return f"{value} ({_FLAG_NAMES[value]})"
         if key in _CERTS and value:
             return "file://" + value
-        return value
+        return "" if value in self.withheld else value
 
     def _save(self, uid):
         profile = self.profiles[uid]
@@ -152,9 +188,17 @@ def fake(tmp_path):
     return FakeNmcli(tmp_path)
 
 
+@pytest.fixture(autouse=True)
+def clock(fake, monkeypatch):
+    now = lambda: fake.clock  # noqa: E731
+    monkeypatch.setattr(nm_module, "time", SimpleNamespace(time=now, monotonic=now))
+
+
 @pytest.fixture
 def backend(fake):
-    return NetworkManager(run=fake, machine_id=MACHINE_ID, host_name=lambda: HOST_NAME)
+    return NetworkManager(
+        run=fake, machine_id=MACHINE_ID, host_name=lambda: HOST_NAME, supplicant_log=lambda since: fake.supplicant_log
+    )
 
 
 WIRED = Target.wired("eno1")
@@ -313,7 +357,57 @@ def test_no_secret_ever_appears_in_nmcli_arguments(fake, backend):
         assert secret not in arguments
 
 
-@pytest.mark.parametrize("password", ["line\nbreak", "carriage\rreturn", " leading", "trailing "])
+@pytest.mark.parametrize(
+    "password",
+    ["back\\slash \\: \\\\", "a:b", "MyErrorPw", "Error: x", "Şifreğüıİ€", "two  spaces", "line\u2028separator", "quit"],
+)
+def test_unusual_secrets_are_stored_and_read_back_as_they_are(fake, backend, password):
+    backend.apply(WIRED, MACHINE, ttls(password=password))
+    assert backend.stored_secrets(WIRED, MACHINE) == {"password": password}
+    assert backend.apply(WIRED, MACHINE, ttls(password=password)) is False
+
+
+def test_a_secret_the_editor_refuses_raises_command_failed_without_showing_it(fake, backend):
+    def refusing(args, stdin=None):
+        if args[:2] == ["connection", "edit"]:
+            echo = "".join(f"nmcli> {line}\n" for line in stdin.splitlines())
+            return Result(0, f"{echo}Error: failed to set 'password' property: '{PASSWORD}' is not valid.\n", "")
+        return fake(args, stdin)
+
+    backend._run = refusing
+    with pytest.raises(CommandFailed) as raised:
+        backend.apply(WIRED, MACHINE, ttls())
+    assert raised.value.values["output"] == "Error: failed to set 'password' property: '***' is not valid."
+    assert fake.commands("--wait") == []
+
+
+def test_a_secret_that_isnt_given_back_raises_command_failed(fake, backend):
+    fake.withheld = {KEY_PASSWORD}  # a wrong password for the private key, while a secret agent runs
+    with pytest.raises(CommandFailed) as raised:
+        backend.apply(WIRED, MACHINE, tls(private_key_password=KEY_PASSWORD))
+    assert raised.value.values["output"] == (
+        "NetworkManager doesn't give back what was set for 802-1x.private-key-password"
+    )
+    assert fake.commands("--wait") == []
+
+
+def test_a_secret_that_isnt_given_back_puts_the_previous_settings_back_without_reconnecting(fake, backend, caplog):
+    backend.apply(WIRED, MACHINE, ttls())
+    before = dict(fake.profile(backend.profile_uuid(WIRED, MACHINE)))
+    fake.withheld = {NEW_PASSWORD}
+
+    with caplog.at_level(logging.ERROR), pytest.raises(CommandFailed):
+        backend.apply(WIRED, MACHINE, ttls(identity="bob@example.org", password=NEW_PASSWORD))
+
+    assert fake.profile(backend.profile_uuid(WIRED, MACHINE)) == before
+    assert len(fake.commands("--wait")) == 1  # only the first apply connected
+    assert "could not change profile pact-eno1 (pc1)" in caplog.text
+    assert NEW_PASSWORD not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "password", ["line\nbreak", "carriage\rreturn", " leading", "trailing ", "a\ttab", "ctrl\x15u", "esc\x1bape", "\x7f"]
+)
 def test_secrets_that_could_break_the_editor_are_refused_before_any_change(fake, backend, password):
     with pytest.raises(ValueError):
         backend.apply(WIRED, MACHINE, ttls(password=password))
@@ -352,6 +446,61 @@ def test_timeout_raises_authentication_timeout(fake, backend):
     with pytest.raises(AuthenticationTimeout) as raised:
         backend.apply(WIRED, MACHINE, ttls())
     assert raised.value.values == {"interface": "eno1", "seconds": 75}
+
+
+@pytest.mark.parametrize("log", [NO_ANSWER, "", REFUSED.replace("eno1:", "eno10:")])
+def test_no_answer_raises_authentication_timeout_on_pardus_25(fake, backend, log):
+    fake.fail_like_nm_1_52(log)
+    with pytest.raises(AuthenticationTimeout) as raised:
+        backend.apply(WIRED, MACHINE, ttls())
+    assert raised.value.values == {"interface": "eno1", "seconds": 75}
+
+
+@pytest.mark.parametrize(
+    ("log", "reason"),
+    [
+        (REFUSED, "the login was refused"),
+        (WRONG_SERVER, "the server's certificate was not accepted (Domain mismatch)"),
+    ],
+)
+def test_a_refusal_raises_authentication_failed_on_pardus_25(fake, backend, log, reason):
+    fake.fail_like_nm_1_52(log)
+    with pytest.raises(AuthenticationFailed) as raised:
+        backend.apply(WIRED, MACHINE, ttls())
+    assert raised.value.values == {"interface": "eno1", "reason": reason}
+
+
+def test_the_timer_may_end_a_little_early(fake, backend):
+    fake.fail_like_nm_1_52(NO_ANSWER, seconds=74.8)
+    with pytest.raises(AuthenticationTimeout):
+        backend.apply(WIRED, MACHINE, ttls())
+
+
+def test_a_quick_failure_isnt_called_a_timeout(fake, backend):
+    fake.fail_like_nm_1_52("", seconds=0.3)  # a wrong password for the private key
+    with pytest.raises(AuthenticationFailed) as raised:
+        backend.apply(WIRED, MACHINE, tls(private_key_password=KEY_PASSWORD))
+    assert raised.value.values == {"interface": "eno1", "reason": "Secrets were required, but not provided"}
+
+
+def test_only_messages_since_the_connection_started_count(fake, backend):
+    asked = []
+    backend._supplicant_log = lambda since: asked.append(since) or NO_ANSWER
+    fake.fail_like_nm_1_52("")
+    start = fake.clock
+    with pytest.raises(AuthenticationTimeout):
+        backend.apply(WIRED, MACHINE, ttls())
+    assert asked == [start]
+
+
+def test_previous_settings_that_dont_connect_either_are_kept_and_logged(fake, backend, caplog):
+    backend.apply(WIRED, MACHINE, ttls())
+    before = dict(fake.profile(backend.profile_uuid(WIRED, MACHINE)))
+    fake.up_results = [4, 4]
+    with caplog.at_level(logging.ERROR), pytest.raises(AuthenticationFailed):
+        backend.apply(WIRED, MACHINE, ttls(identity="bob@example.org"))
+    assert fake.profile(backend.profile_uuid(WIRED, MACHINE)) == before
+    assert "pact-eno1 (pc1) doesn't connect with its previous settings either" in caplog.text
 
 
 def test_failure_is_logged_with_interface_profile_and_reason(fake, backend, caplog):
@@ -705,8 +854,9 @@ def test_machine_id_is_read_from_the_system_file(fake, tmp_path, monkeypatch):
     assert from_file == NetworkManager(run=fake, machine_id="c" * 32).profile_uuid(WIRED, MACHINE)
 
 
-def test_nmcli_runs_without_a_shell_in_the_c_locale(monkeypatch):
+def test_nmcli_runs_without_a_shell_in_the_c_utf8_locale(monkeypatch):
     seen = {}
+    monkeypatch.setenv("LANGUAGE", "tr")
 
     def fake_run(command, **kwargs):
         seen.update(command=command, **kwargs)
@@ -717,9 +867,25 @@ def test_nmcli_runs_without_a_shell_in_the_c_locale(monkeypatch):
 
     assert seen["command"] == ["nmcli", "--terse", "device"]
     assert seen.get("shell", False) is False
-    assert seen["env"]["LC_ALL"] == "C"
+    assert seen["env"]["LC_ALL"] == "C.UTF-8"  # in plain "C", nmcli prints "?" for every non-ASCII character
+    assert "LANGUAGE" not in seen["env"]
+    assert seen["encoding"] == "utf-8"
     assert seen["input"] == "input"
     assert result == Result(0, "out", "")
+
+
+def test_the_supplicant_log_is_read_from_the_journal(monkeypatch):
+    commands = []
+
+    def fake_run(command, **kwargs):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, REFUSED if "--unit" in command else "", "")
+
+    monkeypatch.setattr(nm_module.subprocess, "run", fake_run)
+    assert nm_module.read_supplicant_log(1797834000.25) == REFUSED
+    assert commands[0] == ["journalctl", "--sync"]
+    assert commands[1][0] == "journalctl"
+    assert commands[1][-4:] == ["--unit", "wpa_supplicant", "--since", "@1797834000.250000"]
 
 
 @pytest.mark.parametrize(
