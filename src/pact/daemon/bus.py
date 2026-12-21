@@ -64,6 +64,14 @@ XML = f"""
       <arg name="name" type="s" direction="in"/>
       <arg name="connected" type="b" direction="out"/>
     </method>
+    <method name="ListCertificates"><arg name="certificates" type="aa{{sv}}" direction="out"/></method>
+    <method name="RenewCertificates">
+      <arg name="only_due" type="b" direction="in"/>
+      <arg name="renewed" type="b" direction="out"/>
+    </method>
+    <method name="ClearCertificateRequest">
+      <arg name="profile" type="s" direction="in"/>
+    </method>
     <signal name="LoginFailed">
       <arg name="profile" type="s"/>
       <arg name="machine_connected" type="b"/>
@@ -130,6 +138,9 @@ class Server:
             "ApplyProfile": self._apply_profile,
             "DeleteProfile": self._delete_profile,
             "Connect": self._connect,
+            "ListCertificates": self._list_certificates,
+            "RenewCertificates": self._renew_certificates,
+            "ClearCertificateRequest": self._clear_certificate_request,
         }
 
     def start(self, service: Service) -> None:
@@ -255,6 +266,16 @@ class Server:
 
     def _connect(self, caller: Caller, name: str) -> GLib.Variant:
         return GLib.Variant("(b)", (self._service.connect(caller, name),))
+
+    def _list_certificates(self, caller: Caller) -> GLib.Variant:
+        return _dictionaries(wire.pack_certificate(info) for info in self._service.certificates(caller))
+
+    def _renew_certificates(self, caller: Caller, only_due: bool) -> GLib.Variant:
+        return GLib.Variant("(b)", (self._service.renew(caller, only_due),))
+
+    def _clear_certificate_request(self, caller: Caller, profile: str) -> GLib.Variant:
+        self._service.clear_request(caller, profile)
+        return GLib.Variant("()", ())
 
 
 def _dictionaries(items: Any) -> GLib.Variant:

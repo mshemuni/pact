@@ -30,6 +30,7 @@ pact = "pact.cli.__main__:main"
 none = "pact.connectors.none:NoAuth"
 user-password = "pact.connectors.password:UserPassword"
 certificate = "pact.connectors.certificate:Certificate"
+enrolled-certificate = "pact.connectors.enrolled:EnrolledCertificateSSO"
 
 [project.optional-dependencies]
 # Pardus 25 ships python3-pytest 8.3.5.

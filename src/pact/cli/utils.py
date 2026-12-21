@@ -3,6 +3,7 @@
 import grp
 import os
 import pwd
+from datetime import datetime
 
 from pact.utils import Checker as _Checker
 from pact.utils import Fixer as _Fixer
@@ -33,6 +34,13 @@ class Fixer(_Fixer):
         Any user can choose a network name, and an administrator's terminal must not obey what is in it.
         """
         return "".join(c if c.isprintable() else c.encode("unicode_escape").decode() for c in str(value))
+
+    @staticmethod
+    def to_local_time(value: object) -> str:
+        """A time from the daemon (ISO 8601, in UTC) as the date and time here, such as ``2027-01-20 14:05``."""
+        if not isinstance(value, str):
+            raise ValueError(f"not a time: {value!r}")
+        return f"{datetime.fromisoformat(value).astimezone():%Y-%m-%d %H:%M}"
 
 
 class Checker(_Checker):

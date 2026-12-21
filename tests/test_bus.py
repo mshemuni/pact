@@ -19,18 +19,20 @@ from pact import utils
 from pact.backends import State, Status, Target
 from pact.backends.logins import Logins, LoginWatcher
 from pact.client import Client
-from pact.connectors import FieldKind, Scope
+from pact.connectors import FieldKind, Problem, Scope
 from pact.connectors.none import NoAuth
 from pact.daemon import utils as daemon_utils
 from pact.daemon.access import Access, Caller, Right
 from pact.daemon.screen import Logind, Screen, Session
 from pact.daemon.service import Service
 from pact.daemon.switching import Switcher
+from pact.daemon.wire import CertificateInfo
 from pact.errors import (
     AccessDenied,
     AuthenticationFailed,
     InternalError,
     InvalidProfile,
+    NoCertificateRequest,
     ProfileNotFound,
     ServiceUnavailable,
     TooManyRequests,
@@ -627,3 +629,29 @@ def test_the_command_from_beginning_to_end(daemon, connect, ca_cert, capsys, mon
     assert code == 1 and "ca_cert: must be a readable file" in output.err
     assert pact("delete", "office", "--yes")[0] == 0
     assert daemon.service.profiles(None) == []
+
+
+# --- certificates that pact requests itself (#63) ---------------------------------------------------
+
+
+def test_certificates_arrive_as_they_are(client, daemon, monkeypatch):
+    infos = [
+        CertificateInfo(source="CA", profiles=("cable",)),
+        CertificateInfo(
+            source="CA", profiles=("cable", "wifi"), expires="2027-01-20T12:00:00+00:00", expired=True, overdue=True,
+            problem=Problem("wifi", "failed: {reason}", {"reason": "no"}), request_id="42", refused=("wifi",),
+        ),
+    ]  # fmt: skip
+    monkeypatch.setattr(daemon.service, "certificates", lambda caller: infos)
+    assert client.certificates() == infos
+
+
+def test_renewing_and_clearing_need_an_administrator(client, allowed):
+    assert client.certificates() == []
+    for call in (client.renew, lambda: client.clear_request("office")):
+        with pytest.raises(AccessDenied):
+            call()
+    allowed.add(Right.ALL)
+    assert client.renew(only_due=True) is False
+    with pytest.raises(NoCertificateRequest):
+        client.clear_request("office")

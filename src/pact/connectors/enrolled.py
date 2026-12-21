@@ -1,0 +1,147 @@
+"""Single sign-on for the machine: EAP-TLS with a certificate that pact requests and renews itself (todo.md 1.6).
+
+It asks for the CA's settings instead of certificate files. The certificate is
+requested when a profile is applied and there is none yet. From then on, the
+daemon's daily run renews it (``pact.daemon.service``).
+"""
+
+from collections.abc import Mapping
+
+from pact.certificates import load_issuers
+from pact.connectors.base import Connector, EapSettings, Field, FieldKind, Problem, Scope
+from pact.connectors.certificate import Certificate
+from pact.connectors.server import SERVER_FIELDS, server_problems
+from pact.enrollment import AdcsSettings, AdcsSource, EnrollmentSource
+from pact.enrollment.machine import MachineCertificate
+from pact.enrollment.utils import KEY_SIZE, KEY_SIZE_MAX, KEY_SIZE_MIN, RENEW_DAYS, RENEW_DAYS_MAX, Checker
+from pact.errors import IssuerUnreadable, NoCertificate
+from pact.i18n import N_
+
+
+class EnrolledCertificateSSO(Certificate):
+    """A machine certificate from Active Directory Certificate Services.
+
+    Profiles with the same CA and template share one certificate, whatever
+    their other settings are.
+    """
+
+    name = "enrolled-certificate"
+    label = N_("Certificate requested by pact")
+    scopes = frozenset({Scope.MACHINE})
+    fields = (
+        Field(
+            "ca_host",
+            FieldKind.TEXT,
+            N_("CA host"),
+            help=N_("The host name of the server that issues the certificate, such as ca1.example.org."),
+        ),
+        Field(
+            "ca_name",
+            FieldKind.TEXT,
+            N_("CA name"),
+            help=N_("The CA's own name, as Active Directory Certificate Services shows it."),
+        ),
+        Field(
+            "template",
+            FieldKind.TEXT,
+            N_("Certificate template"),
+            help=N_("The template's name, not its display name. It must allow client authentication."),
+        ),
+        Field(
+            "controller",
+            FieldKind.TEXT,
+            N_("Domain controller"),
+            help=N_("The host name of a domain controller, such as dc1.example.org."),
+        ),
+        Field(
+            "issuer",
+            FieldKind.FILE,
+            N_("Issuing CA's certificate"),
+            help=N_("The certificate of the CA that issues the machine's certificate, in PEM or DER."),
+        ),
+        Field(
+            "identity",
+            FieldKind.TEXT,
+            N_("Identity"),
+            help=N_("The name to log in with. Leave it empty for host/ and the machine's full name."),
+            required=False,
+        ),
+        Field(
+            "key_size",
+            FieldKind.NUMBER,
+            N_("Key size"),
+            help=N_("The size of the RSA key, in bits."),
+            required=False,
+            default=KEY_SIZE,
+        ),
+        Field(
+            "renew_days",
+            FieldKind.NUMBER,
+            N_("Renew before expiry"),
+            help=N_(
+                "How many days before it expires the certificate is renewed. A short-lived one is renewed "
+                "when a third of its time is left."
+            ),
+            required=False,
+            default=RENEW_DAYS,
+        ),
+        *SERVER_FIELDS,
+    )
+
+    def validate(self, settings: Mapping[str, object]) -> list[Problem]:
+        # Not Certificate's own checks: there are no certificate files to look at yet.
+        problems = Connector.validate(self, settings) + server_problems(settings)
+        taken = {p.field for p in problems}
+        values = self.with_defaults(settings)
+        for name in ("ca_host", "controller"):
+            if name not in taken and not Checker.is_host_name(values[name]):
+                problems.append(self.problem(name, N_("must be a host name, such as {example}"), example="ca1.example.org"))
+        for name in ("ca_name", "template"):
+            if name not in taken and not Checker.is_ca_text(values[name]):
+                problems.append(self.problem(name, N_("must be one line, without spaces at its start or end")))
+        if "key_size" not in taken and not Checker.is_key_size(values["key_size"]):
+            problems.append(
+                self.problem(
+                    "key_size", N_("must be {min} to {max}, and a multiple of 8"), min=KEY_SIZE_MIN, max=KEY_SIZE_MAX
+                )
+            )
+        if "renew_days" not in taken and not Checker.is_renew_days(values["renew_days"]):
+            problems.append(self.problem("renew_days", N_("must be a whole number from 1 to {max}"), max=RENEW_DAYS_MAX))
+        if "issuer" not in taken:
+            try:
+                load_issuers(values["issuer"])  # type: ignore[arg-type]
+            except IssuerUnreadable:
+                problems.append(self.problem("issuer", N_("not a certificate: use PEM or DER")))
+        return problems
+
+    def source(self, settings: Mapping[str, object]) -> EnrollmentSource:
+        """The CA that the settings name. SCEP and EST would be other sources."""
+        values = self.with_defaults(settings)
+        names = ("controller", "ca_host", "ca_name", "template", "issuer", "key_size")
+        return AdcsSource(AdcsSettings(**{name: values[name] for name in names}))  # type: ignore[arg-type]
+
+    def certificate(self, settings: Mapping[str, object]) -> MachineCertificate:
+        """The certificate that a profile with these settings uses. Needs settings that ``validate`` accepted."""
+        return MachineCertificate(self.source(settings), str(self.with_defaults(settings)["template"]))
+
+    def renew_days(self, settings: Mapping[str, object]) -> int:
+        return self.with_defaults(settings)["renew_days"]  # type: ignore[return-value]
+
+    def prepare(self, settings: Mapping[str, object]) -> None:
+        self.certificate(settings).get()
+
+    def build(self, settings: Mapping[str, object], scope: Scope) -> EapSettings:
+        current = self.certificate(settings).current()
+        if current is None:
+            raise NoCertificate
+        values = self.with_defaults(settings)
+        return self._eap(
+            values
+            | {
+                "identity": values["identity"] or f"host/{current.dns_name}",
+                # In the certificate's own directory, so the path changes with each renewal and the backend sees it.
+                "client_cert": current.certificate,
+                "private_key": current.private_key,
+                "private_key_password": None,
+            }
+        )

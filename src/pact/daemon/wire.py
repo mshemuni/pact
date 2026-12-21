@@ -189,6 +189,51 @@ def unpack_profile(plain: Plain) -> Profile:
     )  # fmt: skip
 
 
+# --- certificates --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CertificateInfo:
+    """A certificate that pact requests itself. Everyone may see it: it holds no key and no secret.
+
+    Times are in UTC (ISO 8601), and empty when there is none.
+    """
+
+    source: str  # the CA
+    profiles: tuple[str, ...]  # that use it
+    expires: str = ""  # empty if pact has no certificate yet
+    renewal: str = ""  # when renewing it is due
+    expired: bool = False
+    overdue: bool = False  # it should have been renewed by now
+    attempted: str = ""  # when pact last tried to get, renew or use it
+    problem: Problem | None = None  # why that failed. Its field is the profile's name, if it is about one
+    requested: str = ""  # when the request whose result isn't known yet was made
+    request_id: str = ""  # the CA's number for it, if it waits for approval; otherwise an administrator must look
+    refused: tuple[str, ...] = ()  # the profiles whose network refused it, which use the one before
+    previous_expires: str = ""  # when that one expires
+
+
+def pack_certificate(info: CertificateInfo) -> Plain:
+    plain = {name: getattr(info, name) for name in _CERTIFICATE_TEXTS}
+    plain |= {"profiles": list(info.profiles), "refused": list(info.refused)}
+    return plain | ({"problem": pack_problem(info.problem)} if info.problem is not None else {})
+
+
+def unpack_certificate(plain: Plain) -> CertificateInfo:
+    problem = plain.get("problem")
+    return CertificateInfo(
+        **{name: plain[name] for name in _CERTIFICATE_TEXTS},
+        profiles=tuple(plain["profiles"]),
+        refused=tuple(plain["refused"]),
+        problem=unpack_problem(problem) if problem is not None else None,
+    )
+
+
+_CERTIFICATE_TEXTS = (
+    "source", "expires", "renewal", "expired", "overdue", "attempted", "requested", "request_id", "previous_expires",
+)  # fmt: skip
+
+
 # --- problems and errors ------------------------------------------------------------------
 
 

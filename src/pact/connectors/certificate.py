@@ -1,7 +1,6 @@
 """The Certificate mode: EAP-TLS with a client certificate the admin or user already has (todo.md 1.2).
 
-Enrolled certificates (AD CS, SCEP, EST) come later and reuse the same checks
-(``pact.certificates``).
+``pact.connectors.enrolled`` extends it with certificates that pact requests itself.
 """
 
 from collections.abc import Mapping
@@ -84,7 +83,11 @@ class Certificate(Connector):
         return problems
 
     def build(self, settings: Mapping[str, object], scope: Scope) -> EapSettings:
-        values = self.with_defaults(settings)
+        return self._eap(self.with_defaults(settings))
+
+    @staticmethod
+    def _eap(values: Mapping[str, object]) -> EapSettings:
+        """EAP-TLS with these values, which include every field of this class."""
         return EapSettings(
             method="tls",
             identity=values["identity"],

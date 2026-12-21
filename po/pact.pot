@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 15:03+0300\n"
+"POT-Creation-Date: 2026-12-21 15:13+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -299,6 +299,10 @@ msgid "there is already a profile named {name}; use `pact change`"
 msgstr ""
 
 #: src/pact/cli/commands.py
+msgid "The profile is stored, and pact asks for its certificate again every day. `pact certificate` shows how that goes."
+msgstr ""
+
+#: src/pact/cli/commands.py
 msgid "The profile is stored. Correct it with `pact change`, or remove it with `pact delete`."
 msgstr ""
 
@@ -393,6 +397,47 @@ msgid "Deleted profile {name}."
 msgstr ""
 
 #: src/pact/cli/commands.py
+msgid "Show the certificates that pact requested itself: when they expire, and how renewing them goes."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "[COMMAND] [ARGUMENTS]..."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "No profile uses a certificate that pact requests itself."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Renew the certificates now, and use the new ones. The old ones stay in use until then."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Renew only those that need it, as the daily run does."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "The certificate was renewed."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "No certificate needs to be renewed yet."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "End a certificate request that got no clear answer, so that pact can make another. First look at the CA: if it issued a certificate for the request, revoke it."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "several requests are pending; give the profile of one: {names}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "The request is over. pact requests another certificate in its daily run, or now with `pact certificate renew`."
+msgstr ""
+
+#: src/pact/cli/commands.py
 msgid "Look for problems, and change nothing. Without a name, it checks the profiles you may change without an administrator's password."
 msgstr ""
 
@@ -466,6 +511,72 @@ msgstr ""
 #: src/pact/cli/commands.py
 #, python-brace-format
 msgid "Status: {status}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Certificate from {source}, for {profiles}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "  There is no certificate yet."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "  Expired: {time}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "  If the network lets in only machines with a valid certificate, pact can't renew it there. Connect this PC to another network that reaches the domain."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "  Expires: {time}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "  Renewal: from {time}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "it worked"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "  Last attempt: {time}: {result}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "  Request: waiting for approval at the CA, as number {request}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "  Request: it isn't known what became of it. Look at the CA, then use `pact certificate clear`."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "  Still using the certificate before it: {profiles}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Warning: the certificate for {profiles} expired on {time} and wasn't renewed; see `pact certificate`."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Warning: renewing the certificate for {profiles} is overdue; it expires on {time}. See `pact certificate`."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Warning: the new certificate didn't work for {profiles}, so the old one is still used there; it expires on {time}."
 msgstr ""
 
 #: src/pact/cli/__main__.py
@@ -619,7 +730,7 @@ msgstr ""
 msgid "Certificate"
 msgstr ""
 
-#: src/pact/connectors/certificate.py
+#: src/pact/connectors/certificate.py src/pact/connectors/enrolled.py
 msgid "Identity"
 msgstr ""
 
@@ -649,6 +760,93 @@ msgstr ""
 
 #: src/pact/connectors/certificate.py
 msgid "The password of an encrypted private key or PKCS#12 file. Leave it empty if there is none."
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "Certificate requested by pact"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "CA host"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "The host name of the server that issues the certificate, such as ca1.example.org."
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "CA name"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "The CA's own name, as Active Directory Certificate Services shows it."
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "Certificate template"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "The template's name, not its display name. It must allow client authentication."
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "Domain controller"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "The host name of a domain controller, such as dc1.example.org."
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "Issuing CA's certificate"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "The certificate of the CA that issues the machine's certificate, in PEM or DER."
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "The name to log in with. Leave it empty for host/ and the machine's full name."
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "Key size"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "The size of the RSA key, in bits."
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "Renew before expiry"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "How many days before it expires the certificate is renewed. A short-lived one is renewed when a third of its time is left."
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+#, python-brace-format
+msgid "must be a host name, such as {example}"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "must be one line, without spaces at its start or end"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+#, python-brace-format
+msgid "must be {min} to {max}, and a multiple of 8"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+#, python-brace-format
+msgid "must be a whole number from 1 to {max}"
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+msgid "not a certificate: use PEM or DER"
 msgstr ""
 
 #: src/pact/connectors/none.py
@@ -854,6 +1052,15 @@ msgstr ""
 #: src/pact/errors.py
 #, python-brace-format
 msgid "it isn't known whether {source} issued a certificate, so no other is requested until an administrator has looked: {reason}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the last certificate from {source} couldn't be used, so no other is requested until an administrator renews it with `pact certificate renew`"
+msgstr ""
+
+#: src/pact/errors.py
+msgid "pact has no certificate for this profile yet"
 msgstr ""
 
 #: src/pact/errors.py

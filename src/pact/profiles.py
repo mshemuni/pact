@@ -183,10 +183,11 @@ class Profiles:
         (Q42). If the backend fails on a profile it already had, it puts the
         previous settings back (Q39), and so does this: the old file and
         copies stay. A new profile is kept, as the backend keeps its new
-        profile. When the profile is now for another network or owner, its
+        profile. The same goes for a connector that can't get what it needs,
+        such as a certificate that someone has to approve first. When the profile is now for another network or owner, its
         backend profile for the old one is removed once the new one works, and
         kept if it doesn't.
-        Raises ``InvalidProfile`` or the backend's errors.
+        Raises ``InvalidProfile``, or the connector's or the backend's errors.
         """
         return self._apply(profile, write=True)
 
@@ -197,7 +198,7 @@ class Profiles:
         (Q44), checks it, builds its EAP settings, and calls
         ``Backend.apply()``, or ``Backend.remove()`` when the connector builds
         none (no authentication). Raises ``ProfileNotFound``,
-        ``InvalidProfile`` or the backend's errors.
+        ``InvalidProfile``, or the connector's or the backend's errors.
         """
         if isinstance(profile, str):
             profile = self.load(profile)
@@ -255,7 +256,6 @@ class Profiles:
             raise InvalidProfile(problems, name=profile.name)
 
         target, owner = profile.target, profile.owner
-        eap = connector.build(settings, profile.scope)
         existed = self._backend.status(target, owner).state is not State.NOT_CONFIGURED
         path = self._path(profile.name)
         assert path is not None
@@ -276,6 +276,8 @@ class Profiles:
         changed = wrote or bool(created)
 
         try:
+            connector.prepare(settings)
+            eap = connector.build(settings, profile.scope)
             if eap is None:
                 changed |= self._backend.remove(target, owner)
             else:

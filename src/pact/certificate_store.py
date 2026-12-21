@@ -1,6 +1,7 @@
 """The certificates pact requested itself, and which of them is in use (todo.md 1.4, 1.6).
 
-Everything is in one root-only directory, ``utils.CERTIFICATES_DIR``::
+There is one store for each CA and kind of certificate (``pact.enrollment.machine``),
+each a root-only directory in ``utils.CERTIFICATES_DIR``::
 
     cert-20261221T113000Z-k3x9a2b1/   one directory per request
         key.pem                       the private key, made for this request only
@@ -80,6 +81,7 @@ class Enrollment:
     serial: str = ""  # the certificate's serial number in hexadecimal; empty until it is known
     reason: str = ""  # why the certificate was rejected, in English
     request_id: str = ""  # the CA's number for a request that had to wait for approval
+    dns_name: str = ""  # the machine's full name, which the certificate was checked for
 
     @property
     def certificate(self) -> Path:
@@ -188,7 +190,7 @@ class CertificateStore:
                 # Stored before anything else can fail, so its serial number is never lost.
                 write_file(request.certificate, loaded.public_bytes(serialization.Encoding.PEM))
             serial = f"{loaded.serial_number:X}"
-            _write_record(request.directory, _record(request) | {"serial": serial})
+            _write_record(request.directory, _record(request) | {"serial": serial, "dns_name": dns_name})
             sync_directory(request.directory)
 
             findings = check_enrolled_certificate(
@@ -328,7 +330,7 @@ def _read(path: Path) -> bytes:
 def _record(enrollment: Enrollment) -> dict[str, str]:
     """What the record says now, to add to."""
     enrollment = _read_enrollment(enrollment.directory)
-    fields = {name: getattr(enrollment, name) for name in ("source", "requested", "serial", "reason", "request_id")}
+    fields = {name: getattr(enrollment, name) for name in ("source", "requested", "serial", "reason", "request_id", "dns_name")}
     return {name: value for name, value in fields.items() if value}
 
 
@@ -356,4 +358,5 @@ def _read_enrollment(directory: Path) -> Enrollment:
         str(record.get("serial", "")),
         str(record.get("reason", "")),
         _request_id(record.get("request_id")),
+        str(record.get("dns_name", "")),
     )

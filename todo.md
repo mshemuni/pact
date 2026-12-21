@@ -213,6 +213,16 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - A request that waits for approval is asked about again by the next `enroll()`, at the same CA only. Asking may fail without harm.
   - The request holds only the machine's name as its subject, and no other names: the template takes those from AD.
   - The conversation with the CA may take 100 seconds, as in the pilot, and each tool 25.
+- **Proposed (#63's implementation):** the connector `enrolled-certificate` (`pact.connectors.enrolled`) and the renewal (`pact.enrollment.machine`, `Service.renew()`):
+  - Profiles share a certificate when their CA's host, CA's name and template are the same. Each such combination has its own store, `/var/lib/pact/certificates/<id>/`, so asking another CA never touches the certificate in use. Where the other settings differ, renewal uses those of the first profile by name, and the longest renewal time.
+  - Applying a profile requests a certificate only if there is none or it has expired. A new profile whose request fails stays stored, and the daily run goes on with it.
+  - The identity is `host/<full name>` unless the profile says otherwise.
+  - The daily run (`system/pact-renew.timer`, with a random delay of up to an hour) calls `pact certificate renew --due`. It renews what is due and then applies every profile that uses such a certificate, so a profile that missed a new certificate gets it the next day. Other changes don't wait while the CA is asked.
+  - If a network refuses the new certificate, that profile goes back to the old one (Q39). The next daily run tries the same new certificate again and requests no other. Each try takes the network down until the old one is back.
+  - After a certificate that failed pact's own checks, the daily run requests no other until an administrator runs `pact certificate renew`. Otherwise the CA would issue an unusable certificate every day.
+  - Renewal is overdue two days after it was due. `pact check` warns then, without failing.
+  - Everyone may see `pact certificate`. Renewing and clearing a request take an administrator.
+  - Known limit: a profile that isn't in use when the new certificate comes (cable out, or a user's connection in use) gets it untested, so the old one isn't put back if the network refuses it later.
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
   - `DomainLoginSSO` extends `DirectoryService`
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
@@ -602,7 +612,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Solve the next issues:
   - [x] #61 Certificate store: keep enrolled certificates and switch between them safely
   - [ ] #62 AD CS client: request a machine certificate over RPC (written; needs a test with a real AD CS)
-  - [ ] #63 Enrolled certificate connector, with automatic renewal (needs #61 and #62)
+  - [ ] #63 Enrolled certificate connector, with automatic renewal (written; needs a test with a real AD CS, as #62 does)
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -651,6 +661,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Wrote the enrolled certificate connector and its renewal for #63; it isn't finished until a domain-joined Pardus 25 machine has enrolled, connected and renewed with a real AD CS. The choices Claude made are marked Proposed in 1.6. The tests use a fake CA, clock and backend: not due, due, short-lived, expired, refused by the CA, refused by the network, unclear, waiting for approval, PC off for a month, and two profiles sharing a certificate.
 - **2026-12-21**: Wrote the AD CS client for #62; it isn't finished until a real AD CS has issued a certificate. The choices Claude made are marked Proposed in 1.6. The tests use a fake CA that speaks RPC, for every answer, a time-out and damaged replies. In a Debian 13 container with Samba as the domain and Debian's `python3-impacket` 0.12.0, these worked: the ticket from the keytab, the check of `dNSHostName` (a short one was refused), finding a port, and the Kerberos login over RPC. Samba has no certificate services and refuses impacket's calls after the login, so an encrypted request was not checked. The code impacket uses for that is the same in 0.12.0 and in the pilot's 0.13.1. Nothing uses the client yet (#63).
 - **2026-12-21**: Solved #61: the certificate store and the checks for enrolled certificates (the issuing CA and the machine's full name). The choices Claude made are marked Proposed in 1.6. The tests stop the process before every change to the disk while requesting, switching and rejecting: the old certificate stays in use until the new one has passed every check. Not tested: a real power cut, and a certificate from a real AD CS (#62). Nothing uses the store yet.
 - **2026-12-21**: Solved #65: `CONTRIBUTING.md` installs `PyGObject==3.50.0`, the version in Pardus 25. The open files noted under #60 come from a bug in PyGObject 3.50.2, not from pact. With 3.50.0 every test passes on Debian 12, in new venvs with Python 3.12 and 3.13, and a Debian 13 container with Pardus 25's package versions doesn't leak either. Not checked on a Pardus 25 PC. Opened Q66 (whether the daemon should protect itself).

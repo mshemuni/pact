@@ -234,6 +234,14 @@ class Connector(ABC):
             return Problem(f.name, N_("must be an existing file"))
         return None
 
+    def prepare(self, settings: Mapping[str, object]) -> None:
+        """Get what ``build`` needs and the settings don't hold, such as a certificate from a CA.
+
+        It is called right before ``build``, whenever a profile is applied. It
+        may take minutes, and raises a ``PactError`` if it fails. Most connectors
+        need nothing.
+        """
+
     @abstractmethod
     def build(self, settings: Mapping[str, object], scope: Scope) -> EapSettings | None:
         """Return the EAP settings to apply, or ``None`` for no 802.1X ("No authentication" mode).

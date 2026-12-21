@@ -18,17 +18,20 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from pact import utils as root_utils
-from pact.backends import Status, TargetKind
+from pact.backends import State, Status, TargetKind
 from pact.connectors import Connector, FieldKind, Problem, Scope
+from pact.connectors.enrolled import EnrolledCertificateSSO
 from pact.daemon import utils
 from pact.daemon.access import Access, Caller, Right, account_name, same_user, user_id
 from pact.daemon.switching import Switcher
-from pact.daemon.wire import ProfileInfo
+from pact.daemon.wire import CertificateInfo, ProfileInfo
+from pact.enrollment.machine import MachineCertificate
 from pact.errors import (
     AuthenticationFailed,
     AuthenticationTimeout,
     CommandFailed,
     InvalidProfile,
+    NoCertificateRequest,
     PactError,
     ProfileNotFound,
 )
@@ -47,6 +50,18 @@ class OpenFile:
 
 
 Files = Mapping[str, OpenFile]  # by setting
+
+# After these, the backend is back at a profile's previous settings (Q39).
+_REFUSED = (AuthenticationFailed, AuthenticationTimeout, CommandFailed)
+
+
+@dataclasses.dataclass
+class _Enrolled:
+    """A certificate that pact requests itself, and the profiles that use it."""
+
+    certificate: MachineCertificate
+    profiles: list[str]
+    days: int  # how long before it expires it is renewed: the longest of the profiles
 
 
 class Service:
@@ -102,6 +117,10 @@ class Service:
         if profile is None:
             raise InvalidProfile(problems, name=name)
         return self._profiles.status(profile)
+
+    def certificates(self, caller: Caller) -> list[CertificateInfo]:
+        """The certificates that pact requests itself, and how renewing them goes."""
+        return [_describe(enrolled) for enrolled in self._enrolled()]
 
     # --- for the profile's own user, or with an administrator's password ------------------------
 
@@ -180,6 +199,105 @@ class Service:
             caller, f"connect with profile {name!r}", right, lambda: self._switcher.connect(self._profiles.load(name))
         )
 
+    # --- certificates that pact requests itself (1.6) ----------------------------------------------------
+
+    def renew(self, caller: Caller, due: bool) -> bool:
+        """Renew the certificates, with ``due`` only those that need it, and apply every profile that uses one.
+
+        Return whether there is a new certificate. The daily timer calls this
+        with ``due``. The profiles are applied even without a new certificate:
+        one may have missed the last, or its network may have refused it.
+        Everything is tried before the first error is raised.
+
+        No change has to wait while the CA is asked, only while a profile is applied.
+        """
+        self._access.require(caller, Right.ALL)
+        renewed, errors = False, []
+        for enrolled in self._enrolled():
+            certificate = enrolled.certificate
+            try:
+                if certificate.renew(enrolled.days if due else None):
+                    renewed = True
+                    log.info("%s: got a new certificate from %s", caller, certificate.source.name)
+            except PactError as error:
+                log.error("%s: no new certificate from %s: %s", caller, certificate.source.name, error)
+                errors.append(error)
+            if not certificate.is_usable():  # applying a profile would only ask the CA again
+                if certificate.current() is not None:
+                    log.error(
+                        "the certificate from %s has expired. If the network lets in only machines with a valid one, "
+                        "pact can't renew it there: connect this PC to another network that reaches the domain",
+                        certificate.source.name,
+                    )
+                continue
+            for name in enrolled.profiles:
+                try:
+                    self._use(caller, name, certificate)
+                except ProfileNotFound:
+                    continue  # deleted meanwhile
+                except PactError as error:
+                    errors.append(error)
+        if errors:
+            raise errors[0]
+        return renewed
+
+    def clear_request(self, caller: Caller, name: str) -> None:
+        """End the certificate request that a profile waits for, after an administrator has looked at the CA.
+
+        Raises ``NoCertificateRequest`` if there is none.
+        """
+        self._access.require(caller, Right.ALL)
+        for enrolled in self._enrolled():
+            if name in enrolled.profiles:
+                log.info("%s: clear the certificate request to %s", caller, enrolled.certificate.source.name)
+                enrolled.certificate.clear()
+                return
+        raise NoCertificateRequest
+
+    def _use(self, caller: Caller, name: str, certificate: MachineCertificate) -> None:
+        """Apply a profile, so that it uses the current certificate, and note how that went."""
+
+        def apply() -> bool:
+            profile = self._profiles.load(name)
+            had_one_before = self._profiles.status(profile).state is not State.NOT_CONFIGURED
+            try:
+                return self._put_to_use(profile, lambda: self._profiles.apply(profile))
+            except _REFUSED as error:
+                if had_one_before:
+                    certificate.refused_by(name, error)
+                else:
+                    certificate.failed_for(name, error)
+                raise
+
+        try:
+            self._change(caller, f"apply profile {name!r} with its certificate", lambda: Right.ALL, apply, Right.ALL)
+        except (ProfileNotFound, *_REFUSED):
+            raise
+        except PactError as error:
+            certificate.failed_for(name, error)
+            raise
+
+    def _enrolled(self) -> list[_Enrolled]:
+        """Every certificate that a profile uses. Profiles for the same one share it, with the settings of the first."""
+        found: dict[str, _Enrolled] = {}
+        for profile in self._profiles.all():
+            connector = self._enrolled_connector(profile)
+            if connector is None:
+                continue
+            problems = connector.validate(profile.settings)
+            if problems:
+                log.error("the certificate of %s", InvalidProfile(problems, name=profile.name))
+                continue
+            certificate, days = connector.certificate(profile.settings), connector.renew_days(profile.settings)
+            enrolled = found.setdefault(certificate.id, _Enrolled(certificate, [], days))
+            enrolled.profiles.append(profile.name)
+            enrolled.days = max(enrolled.days, days)
+        return list(found.values())
+
+    def _enrolled_connector(self, profile: Profile) -> EnrolledCertificateSSO | None:
+        cls = self._profiles.connectors.get(profile.connector)
+        return cls() if cls is not None and issubclass(cls, EnrolledCertificateSSO) else None
+
     # --- for the daemon itself ----------------------------------------------------------------------
 
     def settle(self) -> float | None:
@@ -234,12 +352,15 @@ class Service:
         """Do ``work``, which applies ``profile``, and tell the switcher how that went."""
         try:
             changed = work()
-        except (AuthenticationFailed, AuthenticationTimeout, CommandFailed) as error:
+        except _REFUSED as error:
             if self._switcher.connects(profile.target, profile.owner):  # otherwise nobody was using it
                 self._switcher.failed(profile, error)
             raise
         if changed:
             self._switcher.changed(profile)
+        connector = self._enrolled_connector(profile)
+        if connector is not None:
+            connector.certificate(profile.settings).accepted_by(profile.name)
         return changed
 
     def _stored(self, name: str) -> tuple[Profile | None, bool]:
@@ -348,6 +469,29 @@ def _with_system_name(profile: Profile) -> Profile:
     uid = user_id(profile.user) if profile.user is not None else None
     name = account_name(uid) if uid is not None else None
     return dataclasses.replace(profile, user=name) if name is not None else profile
+
+
+def _describe(enrolled: _Enrolled) -> CertificateInfo:
+    certificate = enrolled.certificate
+    validity, attempt, pending = certificate.validity(), certificate.attempt(), None
+    if not certificate.is_requesting():
+        pending = certificate.store.pending()
+    refused = tuple(name for name in certificate.refused() if name in enrolled.profiles)
+    before = certificate.previous_validity() if refused else None
+    return CertificateInfo(
+        source=certificate.source.name,
+        profiles=tuple(enrolled.profiles),
+        expires=validity.end.isoformat(timespec="seconds") if validity is not None else "",
+        renewal=validity.renewal(enrolled.days).isoformat(timespec="seconds") if validity is not None else "",
+        expired=validity is not None and not certificate.is_usable(),
+        overdue=certificate.is_overdue(enrolled.days),
+        attempted=attempt.time if attempt is not None else "",
+        problem=attempt.problem if attempt is not None else None,
+        requested=pending.requested if pending is not None else "",
+        request_id=pending.request_id if pending is not None and pending.waiting else "",
+        refused=refused,
+        previous_expires=before.end.isoformat(timespec="seconds") if before is not None else "",
+    )
 
 
 def _whom(profile: Profile) -> str:
