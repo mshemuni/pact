@@ -102,15 +102,34 @@ class Backend(ABC):
     """
 
     @abstractmethod
-    def apply(self, target: Target, owner: Owner, settings: EapSettings) -> bool:
-        """Create or update the profile of ``owner`` for ``target``. Return whether anything changed.
+    def apply(self, target: Target, owner: Owner, settings: EapSettings, connect: bool = True) -> bool:
+        """Create or update the profile of ``owner`` for ``target``, and connect with it. Return whether anything changed.
 
-        Running it again with the same settings changes nothing.
+        Running it again with the same settings changes nothing. With
+        ``connect=False`` the settings are only stored, for example while
+        another owner's profile is in use. A mistake in them then shows only
+        when they are used, and the previous settings aren't put back.
         """
 
     @abstractmethod
     def remove(self, target: Target, owner: Owner) -> bool:
         """Delete the profile of ``owner`` for ``target``, leaving the connection to the system. Return whether one existed."""
+
+    @abstractmethod
+    def connect(self, target: Target, owner: Owner) -> bool:
+        """Connect with the stored profile of ``owner``, whatever ``target`` is connected with now.
+
+        Return ``False`` if ``target`` isn't there: the cable is out or the
+        network is out of range. Raises the 802.1X error if it fails.
+        """
+
+    @abstractmethod
+    def disconnect(self, target: Target, owner: Owner) -> None:
+        """Stop using the profile of ``owner``, if it is in use. What is used instead is left to the system."""
+
+    @abstractmethod
+    def can_connect(self, target: Target) -> bool:
+        """Whether ``target`` is there and connecting to it takes the device from no other network."""
 
     @abstractmethod
     def status(self, target: Target, owner: Owner) -> Status:

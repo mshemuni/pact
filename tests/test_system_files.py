@@ -54,6 +54,7 @@ def test_the_daemon_starts_at_boot_and_when_it_is_called():
     assert unit["Service"]["BusName"] == utils.BUS_NAME
     assert unit["Service"]["ExecStart"].endswith(" -m pact.daemon")
     assert unit["Service"]["Restart"] == "on-failure"
+    assert unit["Service"]["KillMode"] == "mixed"  # nmcli may finish
     activation = read_unit(f"{utils.BUS_NAME}.service")["D-BUS Service"]
     assert (activation["Name"], activation["SystemdService"]) == (utils.BUS_NAME, "pact.service")
 
@@ -63,5 +64,6 @@ def test_the_daemon_may_write_where_it_keeps_its_files():
     writable = [Path("/etc") / service["ConfigurationDirectory"], Path("/var/lib") / service["StateDirectory"]]
     writable += [Path("/run") / service["RuntimeDirectory"]]
     writable += [Path(path) for path in re.split(r"\s+-?", service["ReadWritePaths"].lstrip("-"))]
+    assert service["RuntimeDirectoryPreserve"] == "yes"  # the logins that failed
     for path in (root_utils.PROFILE_DIR, root_utils.FILES_DIR, root_utils.RUNTIME_DIR, root_utils.BACKUP_DIR):
         assert any(path.is_relative_to(directory) for directory in writable), path

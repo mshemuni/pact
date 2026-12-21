@@ -42,7 +42,7 @@ import io
 import logging
 import os
 import tempfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -92,10 +92,19 @@ class Profiles:
     """pact's profiles: stored in ``utils.PROFILE_DIR``, applied through ``backend``.
 
     ``connectors`` maps connector names to classes; by default the installed
-    ones (``discover()``). The directories are read from ``utils`` on each call.
+    ones (``discover()``). ``connects`` tells whether applying a profile also
+    connects with it now. The daemon knows who is at the screen (#41); by
+    default, only machine profiles do. The directories are read from ``utils``
+    on each call.
     """
 
-    def __init__(self, backend: Backend, connectors: Mapping[str, type[Connector]] | None = None) -> None:
+    def __init__(
+        self,
+        backend: Backend,
+        connectors: Mapping[str, type[Connector]] | None = None,
+        connects: Callable[[Target, Owner], bool] = lambda target, owner: owner.scope is Scope.MACHINE,
+    ) -> None:
+        self.connects = connects
         self._backend = backend
         self._connectors = dict(connectors) if connectors is not None else None
 
@@ -262,7 +271,7 @@ class Profiles:
             if text != old_text:
                 if old_text is not None:
                     backup(path)
-                _write(path, text.encode())
+                write_file(path, text.encode())
                 wrote = True
                 log.info("saved profile %s", profile.name)
         changed = wrote or bool(created)
@@ -271,7 +280,7 @@ class Profiles:
             if eap is None:
                 changed |= self._backend.remove(target, owner)
             else:
-                changed |= self._backend.apply(target, owner, eap)
+                changed |= self._backend.apply(target, owner, eap, connect=self.connects(target, owner))
         except PactError:
             if moved_from is not None and not existed:
                 self._undo_move(target, owner)
@@ -280,7 +289,7 @@ class Profiles:
                     if old_text is None:
                         path.unlink(missing_ok=True)
                     else:
-                        _write(path, old_text.encode())
+                        write_file(path, old_text.encode())
                     log.info("put the previous file of profile %s back", profile.name)
                 _delete(created)
             else:
@@ -383,7 +392,7 @@ class Profiles:
             copy = directory / f"{f.name}-{hashlib.sha256(data).hexdigest()[:16]}{Fixer.to_suffix(source)}"
             if not copy.exists():
                 directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-                _write(copy, data)
+                write_file(copy, data)
                 created.append(copy)
                 log.info("copied %s for profile %s to %s", source, name, copy)
             used.add(copy)
@@ -522,7 +531,7 @@ def _read_text(path: Path) -> str | None:
         return ""  # different from any profile, so it is replaced (after a backup)
 
 
-def _write(path: Path, data: bytes) -> None:
+def write_file(path: Path, data: bytes) -> None:
     """Write a root-only (0600) file atomically: a temporary file, then a rename."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".", suffix=".tmp")

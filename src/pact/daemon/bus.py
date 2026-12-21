@@ -60,6 +60,16 @@ XML = f"""
       <arg name="name" type="s" direction="in"/>
       <arg name="deleted" type="b" direction="out"/>
     </method>
+    <method name="Connect">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="connected" type="b" direction="out"/>
+    </method>
+    <signal name="LoginFailed">
+      <arg name="profile" type="s"/>
+      <arg name="machine_connected" type="b"/>
+      <arg name="text" type="s"/>
+      <arg name="error" type="a{{sv}}"/>
+    </signal>
   </interface>
 </node>
 """
@@ -106,9 +116,9 @@ class Polkit:
 class Server:
     """Offers a ``Service`` on a D-Bus connection."""
 
-    def __init__(self, connection: Gio.DBusConnection, service: Service) -> None:
+    def __init__(self, connection: Gio.DBusConnection) -> None:
         self._connection = connection
-        self._service = service
+        self._service: Service  # from start()
         self._waiting: Counter[int] = Counter()  # requests by user ID; only the main loop uses it
         self._methods: dict[str, Callable[..., GLib.Variant]] = {
             "ListConnectors": self._list_connectors,
@@ -119,11 +129,25 @@ class Server:
             "SaveProfile": self._save_profile,
             "ApplyProfile": self._apply_profile,
             "DeleteProfile": self._delete_profile,
+            "Connect": self._connect,
         }
 
-    def start(self) -> None:
+    def start(self, service: Service) -> None:
+        self._service = service
         interface = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0]
         self._connection.register_object(utils.OBJECT_PATH, interface, self._called, None, None)
+
+    def announce(self, profile: str, error: PactError, machine_connected: bool) -> None:
+        """Tell every front end that a person's login failed, as ``pact.daemon.switching.Announce``."""
+        name, text, plain = wire.pack_error(error)
+        details = wire.variants(plain | {"name": name})
+        try:
+            self._connection.emit_signal(
+                None, utils.OBJECT_PATH, utils.INTERFACE, "LoginFailed",
+                GLib.Variant("(sbsa{sv})", (profile, machine_connected, text, details)),
+            )  # fmt: skip
+        except GLib.Error as problem:
+            log.error("can't announce a failed login: %s", problem.message)
 
     # --- requests ------------------------------------------------------------------------
 
@@ -228,6 +252,9 @@ class Server:
 
     def _delete_profile(self, caller: Caller, name: str) -> GLib.Variant:
         return GLib.Variant("(b)", (self._service.delete(caller, name),))
+
+    def _connect(self, caller: Caller, name: str) -> GLib.Variant:
+        return GLib.Variant("(b)", (self._service.connect(caller, name),))
 
 
 def _dictionaries(items: Any) -> GLib.Variant:

@@ -1,5 +1,6 @@
 """Tests for the daemon and its client on a private bus (#37). They need PyGObject, as Pardus 25 has it."""
 
+import gc
 import logging
 import os
 import pwd
@@ -8,6 +9,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fakes import Dummy, FakeBackend, MachineOnly
@@ -20,7 +22,9 @@ from pact.connectors import FieldKind, Scope
 from pact.connectors.none import NoAuth
 from pact.daemon import utils as daemon_utils
 from pact.daemon.access import Access, Caller, Right
+from pact.daemon.screen import Logind, Screen, Session
 from pact.daemon.service import Service
+from pact.daemon.switching import Switcher
 from pact.errors import (
     AccessDenied,
     AuthenticationFailed,
@@ -78,10 +82,12 @@ def main_loop():
 def connect(address):
     connections = []
 
-    def new():
+    def new(hold=True):
         flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
-        connections.append(Gio.DBusConnection.new_for_address_sync(address, flags, None, None))
-        return connections[-1]
+        connection = Gio.DBusConnection.new_for_address_sync(address, flags, None, None)
+        if hold:
+            connections.append(connection)
+        return connection
 
     yield new
     for connection in connections:
@@ -127,16 +133,25 @@ def callers():
 
 
 @pytest.fixture
-def daemon(connect, backend, allowed, callers):
+def sessions():
+    """Who is logged in. I am at the screen."""
+    return [Session("1", os.getuid(), active=True)]
+
+
+@pytest.fixture
+def daemon(connect, backend, allowed, callers, sessions):
     def authorize(caller, right):
         callers.append(caller)
         return right in allowed
 
     connection = connect()
-    profiles = Profiles(backend, {"dummy": Dummy, "machine-only": MachineOnly, "none": NoAuth})
-    Server(connection, Service(profiles, Access(authorize))).start()
+    profiles, server = Profiles(backend, {"dummy": Dummy, "machine-only": MachineOnly, "none": NoAuth}), Server(connection)
+    switcher = Switcher(profiles, backend, Screen(lambda: sessions), server.announce)
+    profiles.connects = switcher.connects
+    service = Service(profiles, Access(authorize), switcher)
+    server.start(service)
     own(connection, daemon_utils.BUS_NAME)
-    return connection
+    return SimpleNamespace(connection=connection, service=service, server=server)
 
 
 @pytest.fixture
@@ -181,7 +196,7 @@ def test_a_profile_from_beginning_to_end(client, backend, ca_cert, callers):
     assert client.save(profile) is False  # as read: nothing changes, and the password stays
     (info,) = client.profiles()
     assert (info.name, info.own, info.broken, info.user) == ("office", True, False, ME)
-    assert info.status == client.status("office") == Status(State.DISCONNECTED)
+    assert info.status == client.status("office") == Status(State.CONNECTED)
     assert client.apply("office") is False
     assert client.delete("office") is True
     assert backend.profiles == {}
@@ -226,7 +241,7 @@ def test_no_secret_in_any_answer_error_or_log(client, daemon, backend, caplog):
             sent.append(message.print_(0))
         return message
 
-    daemon.add_filter(keep)
+    daemon.connection.add_filter(keep)
     client.save(make())
     client.read("office"), client.profiles(), client.status("office"), client.check(make(retries="many"))
     backend.fail = True
@@ -236,6 +251,54 @@ def test_no_secret_in_any_answer_error_or_log(client, daemon, backend, caplog):
     assert len(sent) >= 8
     assert "rejected" in "".join(sent)
     assert PASSWORD not in "".join(sent) + caplog.text
+
+
+def test_connecting_and_a_failed_login_that_every_client_hears_of(client, connect, daemon, backend, sessions):
+    heard = []
+    listener = Client(connect())
+    stop = listener.on_login_failed(lambda *args: heard.append(args))
+    listener.profiles()  # by now the bus knows that it listens
+    assert client.save(make()) is True
+    assert client.connect("office") is True
+
+    backend.fail = True
+    sessions[0] = Session("2", os.getuid(), active=True)  # logged in again
+    backend.in_use.clear()
+    daemon.service.settle()
+    wait_for(lambda: heard)
+    ((name, error, machine_connected),) = heard
+    assert (name, machine_connected) == ("office", False)
+    assert isinstance(error, AuthenticationFailed)
+    assert error.values == {"interface": "eno1", "reason": "rejected"}
+
+    stop()
+    with pytest.raises(AuthenticationFailed):
+        client.connect("office")
+    backend.away.add(Target.wired("eno1"))
+    assert client.connect("office") is False
+    sessions.clear()
+    with pytest.raises(AccessDenied):
+        client.connect("office")
+    assert len(heard) == 1
+
+
+def test_listening_goes_on_without_the_client_object(daemon, connect):
+    """GLib closes a connection that nobody holds, and then nothing would be heard, without any error."""
+    heard, error = [], AuthenticationFailed(interface="eno1", reason="rejected")
+    client = Client(connect(hold=False))
+    client.on_login_failed(lambda *args: heard.append(args))
+    client.profiles()  # by now the bus knows that it listens
+    del client
+    gc.collect()
+    daemon.server.announce("office", error, True)
+    wait_for(lambda: heard)
+    assert heard[0][0] == "office"
+
+
+def test_listening_can_be_stopped_twice(client):
+    stop = client.on_login_failed(print)
+    stop()
+    stop()
 
 
 def test_the_interactive_flag_reaches_polkit(daemon, connect, callers):
@@ -331,10 +394,10 @@ def test_status_answers_during_a_change_and_nobody_can_fill_the_daemon(client, c
     started, go_on, results = threading.Event(), threading.Event(), []
     real_apply = backend.apply
 
-    def slow_apply(*args):
+    def slow_apply(*args, **options):
         started.set()
         assert go_on.wait(10)
-        return real_apply(*args)
+        return real_apply(*args, **options)
 
     def apply():
         try:
@@ -348,7 +411,7 @@ def test_status_answers_during_a_change_and_nobody_can_fill_the_daemon(client, c
     for thread in threads[:1]:
         thread.start()
     assert started.wait(10)
-    assert client.status("office").state is State.DISCONNECTED
+    assert client.status("office").state is State.CONNECTED
     for thread in threads[1:]:
         thread.start()
     wait_for(lambda: results.count("too many") == 3)
@@ -356,7 +419,7 @@ def test_status_answers_during_a_change_and_nobody_can_fill_the_daemon(client, c
     for thread in threads:
         thread.join(10)
     assert sorted(results, key=str) == [False, False, False, "too many", "too many", "too many"]
-    assert client.status("office").state is State.DISCONNECTED  # and the others count no more
+    assert client.status("office").state is State.CONNECTED  # and the others count no more
 
 
 # --- polkit ----------------------------------------------------------------------------------------------
@@ -475,6 +538,53 @@ def test_logins_are_followed_across_a_restart_of_networkmanager(connect):
          f"{NM}.Device", {"ActiveConnection": GLib.Variant("o", active(2))}, [])  # fmt: skip
     state(70, 50, 0)
     wait_for(lambda: logins.failure(UUID) is None)
+
+
+LOGIND_XML = """
+<node><interface name="org.freedesktop.login1.Manager">
+  <method name="ListSessions"><arg type="a(susso)" direction="out"/></method>
+</interface></node>
+"""
+SESSION_XML = """
+<node><interface name="org.freedesktop.DBus.Properties">
+  <method name="GetAll"><arg type="s" direction="in"/><arg type="a{sv}" direction="out"/></method>
+</interface></node>
+"""
+
+
+def test_logind(connect):
+    """The answers are what systemd 257 gave on Pardus 25."""
+    changes, server = [], connect()
+    logind = Logind(connect())
+    logind.start(lambda: changes.append(1))
+    with pytest.raises(OSError):
+        logind.sessions()
+
+    paths = {"10": "/org/freedesktop/login1/session/_310", "gone": "/org/freedesktop/login1/session/gone"}
+
+    def listed(_connection, _sender, _path, _interface, _method, _parameters, invocation):
+        rows = [(name, 1001, "alice", "seat0", path) for name, path in paths.items()]
+        invocation.return_value(GLib.Variant("(a(susso))", (rows,)))
+
+    def values(_connection, _sender, _path, _interface, _method, parameters, invocation):
+        assert parameters.unpack() == ("org.freedesktop.login1.Session",)
+        texts = {"Class": "user", "State": "active", "Type": "tty", "Id": "10"}
+        answer = {key: GLib.Variant("s", value) for key, value in texts.items()}
+        answer |= {"User": GLib.Variant("(uo)", (1001, "/org/freedesktop/login1/user/_1001"))}
+        answer |= {"Seat": GLib.Variant("(so)", ("seat0", "/org/freedesktop/login1/seat/seat0"))}
+        answer |= {"Active": GLib.Variant("b", True), "Remote": GLib.Variant("b", False), "Timestamp": GLib.Variant("t", 5)}
+        invocation.return_value(GLib.Variant("(a{sv})", (answer,)))
+
+    manager = Gio.DBusNodeInfo.new_for_xml(LOGIND_XML).interfaces[0]
+    server.register_object("/org/freedesktop/login1", manager, listed, None, None)
+    raw_values = Gio.DBusNodeInfo.new_for_xml(SESSION_XML).interfaces[0]
+    server.register_object(paths["10"], raw_values, values, None, None)
+    own(server, "org.freedesktop.login1")
+    assert logind.sessions() == [Session("10", 1001, "user", "seat0", False, True, "active", 5)]
+
+    server.emit_signal(None, "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "SessionNew",
+                       GLib.Variant("(so)", ("10", paths["10"])))  # fmt: skip
+    wait_for(lambda: changes)
 
 
 def test_a_file_field_is_what_the_client_opens(client):

@@ -10,6 +10,7 @@ import dataclasses
 import logging
 import os
 import stat
+import shutil
 import tempfile
 import threading
 from collections.abc import Callable, Iterator, Mapping
@@ -21,8 +22,16 @@ from pact.backends import Status
 from pact.connectors import Connector, FieldKind, Problem, Scope
 from pact.daemon import utils
 from pact.daemon.access import Access, Caller, Right, account_name, user_id
+from pact.daemon.switching import Switcher
 from pact.daemon.wire import ProfileInfo
-from pact.errors import InvalidProfile, PactError, ProfileNotFound
+from pact.errors import (
+    AuthenticationFailed,
+    AuthenticationTimeout,
+    CommandFailed,
+    InvalidProfile,
+    PactError,
+    ProfileNotFound,
+)
 from pact.i18n import N_
 from pact.profiles import Profile, Profiles, one_per_field
 
@@ -41,9 +50,15 @@ Files = Mapping[str, OpenFile]  # by setting
 
 
 class Service:
-    def __init__(self, profiles: Profiles, access: Access) -> None:
+    """``changed`` is called after every change, because another connection may be the right one now."""
+
+    def __init__(
+        self, profiles: Profiles, access: Access, switcher: Switcher, changed: Callable[[], None] = lambda: None
+    ) -> None:
         self._profiles = profiles
         self._access = access
+        self._switcher = switcher
+        self._changed = changed
         self._changing = threading.Lock()
 
     # --- for everyone ------------------------------------------------------------------
@@ -129,18 +144,50 @@ class Service:
                 complete, problems = self._problems(received, file_problems, stored, files)
                 if problems:
                     raise InvalidProfile(problems, name=profile.name)
-                return self._profiles.save(complete)
+                return self._put_to_use(complete, lambda: self._profiles.save(complete))
 
             return self._change(caller, f"save profile {profile.name!r} for {_whom(profile)}", right, save, granted)
 
     def apply(self, caller: Caller, name: str) -> bool:
         """Apply a stored profile again. Return whether anything changed."""
         right = lambda: self._access.right(caller, self._profiles.inspect(name)[0])  # noqa: E731
-        return self._change(caller, f"apply profile {name!r}", right, lambda: self._profiles.apply(name))
+
+        def apply() -> bool:
+            profile = self._profiles.load(name)
+            return self._put_to_use(profile, lambda: self._profiles.apply(profile))
+
+        return self._change(caller, f"apply profile {name!r}", right, apply)
 
     def delete(self, caller: Caller, name: str) -> bool:
         right = lambda: self._access.right(caller, self._profiles.inspect(name)[0])  # noqa: E731
         return self._change(caller, f"delete profile {name!r}", right, lambda: self._profiles.delete(name))
+
+    def connect(self, caller: Caller, name: str) -> bool:
+        """Try to connect with a profile now. Return ``False`` if its network isn't there.
+
+        Users may do this with their own profile while they are at the screen.
+        Afterwards, the right connection for whoever is there is put back.
+        """
+
+        def right() -> Right:
+            needed = self._access.right(caller, self._profiles.inspect(name)[0])
+            return needed if self._switcher.is_at_the_screen(caller.uid) else Right.ALL
+
+        return self._change(
+            caller, f"connect with profile {name!r}", right, lambda: self._switcher.connect(self._profiles.load(name))
+        )
+
+    # --- for the daemon itself ----------------------------------------------------------------------
+
+    def settle(self) -> float | None:
+        """Put the right connection into use on every network, when no change is being made (#41)."""
+        with self._changing:
+            return self._switcher.settle()
+
+    def clean_up(self) -> None:
+        """Delete clients' files that a crashed daemon left behind. Only call it before the first request."""
+        for path in Path(root_utils.RUNTIME_DIR).glob(f"{utils.RECEIVED_FILES}*"):
+            shutil.rmtree(path, ignore_errors=True)
 
     def close(self) -> bool:
         """Start no more changes, and wait a moment for the one being made. Return whether it finished."""
@@ -175,8 +222,22 @@ class Service:
                 except PactError as error:
                     log.error("%s: could not %s: %s", caller, what, error)
                     raise
+                finally:
+                    self._changed()
                 log.info("%s: %s: %s", caller, what, "done" if changed else "nothing to change")
                 return changed
+
+    def _put_to_use(self, profile: Profile, work: Callable[[], bool]) -> bool:
+        """Do ``work``, which applies ``profile``, and tell the switcher how that went."""
+        try:
+            changed = work()
+        except (AuthenticationFailed, AuthenticationTimeout, CommandFailed) as error:
+            if self._switcher.connects(profile.target, profile.owner):  # otherwise nobody was using it
+                self._switcher.failed(profile, error)
+            raise
+        if changed:
+            self._switcher.changed(profile)
+        return changed
 
     def _stored(self, name: str) -> tuple[Profile | None, bool]:
         """The stored profile, or ``None`` if its file doesn't say whose it is, and whether there is one at all."""
@@ -197,7 +258,7 @@ class Service:
         fields = self._file_fields(profile)
         settings, problems = dict(profile.settings), []
         Path(root_utils.RUNTIME_DIR).mkdir(mode=0o700, parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=root_utils.RUNTIME_DIR, prefix="files-") as directory:
+        with tempfile.TemporaryDirectory(dir=root_utils.RUNTIME_DIR, prefix=utils.RECEIVED_FILES) as directory:
             for name, file in files.items():
                 settings.pop(name, None)
                 if name not in fields:

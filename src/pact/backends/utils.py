@@ -8,6 +8,10 @@ from pact.utils import Fixer as _Fixer
 # Seconds wpa_supplicant waits for the switch or access point, as in the pilot.
 AUTH_TIMEOUT = 75
 
+# The same for a user's login. After a refusal, wpa_supplicant sends the password again 60 seconds
+# later (seen on Pardus 25). Each try counts towards locking a domain account, so this is shorter.
+USER_AUTH_TIMEOUT = 45
+
 # Seconds `nmcli connection up` waits for the connection, as in the pilot's install guide.
 UP_WAIT = 100
 
@@ -32,6 +36,6 @@ class Checker(_Checker):
     """Backend-specific checkers."""
 
     @staticmethod
-    def is_full_timeout(seconds: object) -> bool:
-        """``True`` when a login that failed after ``seconds`` ran into the 802.1X timeout."""
-        return Checker.is_number(seconds) and seconds >= AUTH_TIMEOUT - TIMER_MARGIN  # type: ignore[operator]
+    def is_full_timeout(seconds: object, timeout: float) -> bool:
+        """``True`` when a login that failed after ``seconds`` ran into the 802.1X ``timeout``."""
+        return Checker.is_number(seconds) and seconds >= timeout - TIMER_MARGIN  # type: ignore[operator]

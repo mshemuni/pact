@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pact.backends import Backend, State, Status
 from pact.connectors import Connector, EapSettings, Field, FieldKind, Scope
-from pact.errors import AuthenticationFailed
+from pact.errors import AuthenticationFailed, CommandFailed
 
 
 class Dummy(Connector):
@@ -50,34 +50,73 @@ class MachineOnly(Dummy):
 
 
 class FakeBackend(Backend):
-    """Keeps EapSettings in memory. Like the NetworkManager backend, a failed change goes back (Q39)."""
+    """Keeps EapSettings in memory, and which profile each target uses.
+
+    Like the NetworkManager backend, a failed change goes back (Q39).
+    """
 
     def __init__(self):
         self.profiles = {}  # (target, owner) -> EapSettings
-        self.fail = False
+        self.in_use = {}  # target -> the owner whose profile is in use, or "other" for a profile that isn't pact's
+        self.away = set()  # targets with the cable out or out of range
+        self.busy = set()  # Wi-Fi targets in range while the device uses another network
+        self.errors = {}  # (target, owner) -> the error of its next logins
+        self.fail = False  # every login fails
         self.calls = []
+        self.logins = []  # (target, owner) of every login that was tried
 
-    def apply(self, target, owner, settings):
+    def apply(self, target, owner, settings, connect=True):
         self.calls.append(("apply", target, owner))
         key = (target, owner)
         old = self.profiles.get(key)
         if old == settings:
             return False
+        was_in_use = self.in_use.get(target) == owner
         self.profiles[key] = settings
-        if self.fail:
-            if old is not None:
-                self.profiles[key] = old
-            raise AuthenticationFailed(interface=target.name, reason="rejected")
+        if connect:
+            try:
+                self.connect(target, owner)
+            except (AuthenticationFailed, CommandFailed):
+                if old is not None:
+                    self.profiles[key] = old
+                    if was_in_use:
+                        self.in_use[target] = owner
+                raise
         return True
+
+    def connect(self, target, owner):
+        self.calls.append(("connect", target, owner))
+        assert (target, owner) in self.profiles
+        if target in self.away:
+            return False
+        self.logins.append((target, owner))
+        error = self.errors.get((target, owner))
+        if error is None and self.fail:
+            error = AuthenticationFailed(interface=target.name, reason="rejected")
+        if error is not None:
+            self.in_use.pop(target, None)
+            raise error
+        self.in_use[target] = owner
+        return True
+
+    def disconnect(self, target, owner):
+        self.calls.append(("disconnect", target, owner))
+        if self.in_use.get(target) == owner:
+            del self.in_use[target]
+
+    def can_connect(self, target):
+        return target not in self.away | self.busy
 
     def remove(self, target, owner):
         self.calls.append(("remove", target, owner))
+        if self.in_use.get(target) == owner:
+            del self.in_use[target]
         return self.profiles.pop((target, owner), None) is not None
 
     def status(self, target, owner):
         if (target, owner) not in self.profiles:
             return Status(State.NOT_CONFIGURED)
-        return Status(State.CONNECTED if owner.scope is Scope.MACHINE else State.DISCONNECTED)
+        return Status(State.CONNECTED if self.in_use.get(target) == owner else State.DISCONNECTED)
 
     def stored_secrets(self, target, owner):
         settings = self.profiles.get((target, owner))
