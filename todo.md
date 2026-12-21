@@ -222,7 +222,7 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - After a certificate that failed pact's own checks, the daily run requests no other until an administrator runs `pact certificate renew`. Otherwise the CA would issue an unusable certificate every day.
   - Renewal is overdue two days after it was due. `pact check` warns then, without failing.
   - Everyone may see `pact certificate`. Renewing and clearing a request take an administrator.
-  - Known limit: a profile that isn't in use when the new certificate comes (cable out, or a user's connection in use) gets it untested, so the old one isn't put back if the network refuses it later.
+  - Known limit: a profile that isn't in use when the new certificate comes (cable out, or a user's connection in use) gets it untested, so the old one isn't put back if the network refuses it later (#73).
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
   - `DomainLoginSSO` extends `DirectoryService`
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
@@ -611,8 +611,13 @@ If the tests fail, stop and report instead of merging.
   - [x] #65 Development venv: PyGObject 3.50.2 leaks open files
 - [ ] Solve the next issues:
   - [x] #61 Certificate store: keep enrolled certificates and switch between them safely
-  - [ ] #62 AD CS client: request a machine certificate over RPC (written; needs a test with a real AD CS)
-  - [ ] #63 Enrolled certificate connector, with automatic renewal (written; needs a test with a real AD CS, as #62 does)
+  - [x] #62 AD CS client: request a machine certificate over RPC
+  - [ ] #63 Enrolled certificate connector, with automatic renewal (works with a real AD CS and network; the daily timer still has to renew by itself on a real PC)
+- [ ] Solve the next issues:
+  - [ ] #70 Debian package: install pact on Pardus 25 (installs the timer that the last test of #63 needs)
+  - [ ] #71 CI: run every test on Debian 13 and build the package (the package part needs #70)
+  - [ ] #72 `pact fix dns-hostname`: correct a short `dNSHostName` in Active Directory (first a test of `adcli` on a pilot machine)
+  - [ ] #73 Put the old certificate back when a network refuses the new one later
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -626,15 +631,15 @@ If the tests fail, stop and report instead of merging.
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
 - [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
 - [ ] Choose the final package and import names (`pact` is free in Debian 13 and Pardus 25; Pardus's own apps are named `pardus-*`)
-- [ ] Debian packaging (`debian/`, `dh-python`), split into `pact`, `pact-tui` and `pact-gui`
-- [ ] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`), PAM hook through `pam-auth-update`
-- [ ] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases
+- [ ] Debian packaging (`debian/`, `dh-python`), split into `pact` (#70), `pact-tui` and `pact-gui`
+- [ ] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`) (#70), PAM hook through `pam-auth-update`
+- [ ] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases (#71)
 - [x] Check which runtime dependencies are packaged in Debian 13 (results in 1.8)
 - [ ] Test user certificate enrollment with the user's Kerberos ticket (pact's RPC client, or `certmonger-session`)
 - [x] Certificate store from the existing code: generation directories, atomic `current` switch, `pending` marker, validation before activation (#61)
-- [ ] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code)
-- [ ] `pact fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25), short `dNSHostName` (Q26)
-- [ ] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix, on a pilot machine
+- [x] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code) (#62)
+- [ ] `pact fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25), short `dNSHostName` (Q26) (#72)
+- [ ] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix, on a pilot machine (#72)
 - [x] Logging to the journal (#37) and the `PactError` exception classes (#15)
 - [x] Translations: gettext setup, Turkish `.po` file, language resolution, errors as code + values (#24)
 - [ ] The language setting in pact's settings files, system-wide and per user (3.5)
@@ -661,6 +666,8 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #62, and tried #63 on a real network: a domain-joined Pardus 25 PC with Debian's `python3-impacket` 0.12.0, a real AD CS and WPA2-Enterprise Wi-Fi. These worked: requesting a machine certificate, which passed the store's checks; connecting with it (EAP-TLS); using the stored certificate again after the profile was deleted and pact reinstalled, without asking the CA; `pact certificate renew`, after which Wi-Fi reconnected; and a domain user's own profile with a username and password (PEAP-MSCHAPv2), while the login screen was in front of their session. #63 stays open: the renewal was started by hand, and the daily timer wasn't installed. Also not tested: cable through pact, returning to the machine's connection when the user logs out, and a refusal by the CA or the network. Seen on the way: deleting a password profile leaves the password in its root-only backup in `/var/backups/pact`, as Q47 and Q60 decided; it was deleted by hand.
+- **2026-12-21**: Created the next issues: #70 (Debian package), #71 (CI), #72 (`pact fix dns-hostname`) and #73 (the old certificate back after a later refusal). Claude chose which ones come next. The package's dependencies and what removing it does, and the options of `pact fix`, are proposed.
 - **2026-12-21**: Wrote the enrolled certificate connector and its renewal for #63; it isn't finished until a domain-joined Pardus 25 machine has enrolled, connected and renewed with a real AD CS. The choices Claude made are marked Proposed in 1.6. The tests use a fake CA, clock and backend: not due, due, short-lived, expired, refused by the CA, refused by the network, unclear, waiting for approval, PC off for a month, and two profiles sharing a certificate.
 - **2026-12-21**: Wrote the AD CS client for #62; it isn't finished until a real AD CS has issued a certificate. The choices Claude made are marked Proposed in 1.6. The tests use a fake CA that speaks RPC, for every answer, a time-out and damaged replies. In a Debian 13 container with Samba as the domain and Debian's `python3-impacket` 0.12.0, these worked: the ticket from the keytab, the check of `dNSHostName` (a short one was refused), finding a port, and the Kerberos login over RPC. Samba has no certificate services and refuses impacket's calls after the login, so an encrypted request was not checked. The code impacket uses for that is the same in 0.12.0 and in the pilot's 0.13.1. Nothing uses the client yet (#63).
 - **2026-12-21**: Solved #61: the certificate store and the checks for enrolled certificates (the issuing CA and the machine's full name). The choices Claude made are marked Proposed in 1.6. The tests stop the process before every change to the disk while requesting, switching and rejecting: the old certificate stays in use until the new one has passed every check. Not tested: a real power cut, and a certificate from a real AD CS (#62). Nothing uses the store yet.
