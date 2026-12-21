@@ -12,8 +12,11 @@
   otherwise anyone logged in could connect with it and be on the network as
   them. NetworkManager then also lets that user read and change it directly.
 - The machine's profile connects automatically. A user profile doesn't: the
-  daemon connects it while that user is at the screen (#41). A refused user
-  password is sent only once, as repeating it can lock a domain account.
+  daemon connects it while that user is at the screen (#41).
+- NetworkManager doesn't tell when a login is refused: it waits for its own time
+  limit. So pact follows wpa_supplicant's messages during a user's login and
+  ends it at the first refusal (Q61). The user is soon back on the machine's
+  connection, and their password isn't sent again, which could lock their account.
 - A profile's file is backed up before it is changed or deleted (#16).
 - Secrets are stored in the profile, NetworkManager's root-only file, and
   are written through ``nmcli connection edit`` on standard input (Q38). They
@@ -27,6 +30,7 @@ What ``nmcli`` does was checked with NetworkManager 1.52 on Pardus 25 (#29).
 
 import logging
 import socket
+import threading
 import time
 import uuid
 from collections.abc import Callable, Iterable
@@ -36,7 +40,15 @@ from pact import utils as root_utils
 from pact.backends import utils
 from pact.backends.base import Backend, Owner, State, Status, Target, TargetKind
 from pact.backends.logins import Logins
-from pact.backends.supplicant import Result, SupplicantLog, read_supplicant_log, refusal, run_command
+from pact.backends.supplicant import (
+    Result,
+    SupplicantFeed,
+    SupplicantLog,
+    follow_supplicant_log,
+    read_supplicant_log,
+    refusal,
+    run_command,
+)
 from pact.backends.utils import Checker
 from pact.backup import backup
 from pact.connectors import EapSettings, Scope
@@ -162,12 +174,13 @@ def _check_secret(name: str, value: str) -> None:
 class NetworkManager(Backend):
     """Applies EAP settings as NetworkManager profiles, through ``nmcli``.
 
-    ``run`` runs nmcli and ``supplicant_log`` reads wpa_supplicant's messages;
-    tests pass fakes. ``machine_id`` defaults to ``/etc/machine-id``.
-    ``cable_prefix`` starts the names of cable profiles; it comes from pact's
-    settings (``pact.settings.load()``). ``host_name`` returns the machine's
-    name, and is asked each time, as it may change. ``logins`` holds the last
-    802.1X results, which the daemon notes there (``LoginWatcher``).
+    ``run`` runs nmcli, ``supplicant_log`` reads wpa_supplicant's messages and
+    ``supplicant_feed`` follows them; tests pass fakes. ``machine_id`` defaults
+    to ``/etc/machine-id``. ``cable_prefix`` starts the names of cable profiles;
+    it comes from pact's settings (``pact.settings.load()``). ``host_name``
+    returns the machine's name, and is asked each time, as it may change.
+    ``logins`` holds the last 802.1X results, which the daemon notes there
+    (``LoginWatcher``).
     """
 
     def __init__(
@@ -177,6 +190,7 @@ class NetworkManager(Backend):
         cable_prefix: str = root_utils.CABLE_PREFIX,
         host_name: Callable[[], str] = socket.gethostname,
         supplicant_log: SupplicantLog = read_supplicant_log,
+        supplicant_feed: SupplicantFeed = follow_supplicant_log,
         logins: Logins | None = None,
     ) -> None:
         if not Checker.is_cable_prefix(cable_prefix):
@@ -186,6 +200,7 @@ class NetworkManager(Backend):
         self._cable_prefix = cable_prefix
         self._host_name = host_name
         self._supplicant_log = supplicant_log
+        self._supplicant_feed = supplicant_feed
         self._logins = logins if logins is not None else Logins()
 
     # --- names ---------------------------------------------------------------
@@ -494,8 +509,16 @@ class NetworkManager(Backend):
             return False
         command = ["--wait", str(utils.UP_WAIT), "connection", "up", "uuid", uid, "ifname", device]
         start, started = time.time(), time.monotonic()
-        result = self._run(command, None)
+        refused = None
+        if owner.scope is Scope.USER:
+            result, refused = self._run_until_refused(command, uid, device, start)
+        else:
+            result = self._run(command, None)
         seconds = time.monotonic() - started
+        if refused is not None:
+            self._logins.failed(uid, refused)  # to NetworkManager, it was only disconnected
+            log.error("802.1X on %s with profile %s failed: %s", device, name, refused)
+            raise AuthenticationFailed(interface=device, reason=refused)
         if result.returncode == 0:
             log.info("connected %s with profile %s", device, name)
             return True
@@ -504,7 +527,7 @@ class NetworkManager(Backend):
         code = _code(reason)
         timeout = AuthenticationTimeout(interface=device, seconds=_auth_timeout(owner))
         if _NO_SECRETS in result.stderr:
-            refused = refusal(self._supplicant_log(start), device)
+            refused = refusal(self._supplicant_log(start).split("\n"), device)
             if refused is None and Checker.is_full_timeout(seconds, _auth_timeout(owner)):
                 error: PactError = timeout
             else:
@@ -521,3 +544,30 @@ class NetworkManager(Backend):
                                   output=result.stderr.strip())  # fmt: skip
         log.error("802.1X on %s with profile %s failed: %s", device, name, error)
         raise error
+
+    def _run_until_refused(self, command: list[str], uid: str, device: str, since: float) -> tuple[Result, str | None]:
+        """Run ``command``, which connects a user's profile, but end that login at the first refusal.
+
+        Return its result, and why the login was refused if it was ended for that.
+        """
+        ending, over, refused = threading.Lock(), False, None
+
+        def watch(messages: Iterable[str]) -> None:
+            nonlocal refused
+            reason = refusal(messages, device)
+            with ending:
+                # It may be over by now, and then the next connection must be left alone.
+                if reason is not None and not over:
+                    if self._run(["connection", "down", "uuid", uid], None).returncode == 0:
+                        refused = reason
+
+        with self._supplicant_feed(since) as messages:
+            watcher = threading.Thread(target=watch, args=(messages,), name="refusal", daemon=True)
+            watcher.start()
+            try:
+                result = self._run(command, None)
+            finally:
+                with ending:
+                    over = True
+        watcher.join()  # the messages have ended with the block
+        return result, refused

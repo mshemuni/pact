@@ -1,11 +1,17 @@
 """What wpa_supplicant logged about a login: the only record of why 802.1X failed (#29)."""
 
+import logging
 import os
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 
+log = logging.getLogger(__name__)
+
+# Both take a time in seconds since the epoch, and give the messages since then.
 SupplicantLog = Callable[[float], str]
+SupplicantFeed = Callable[[float], AbstractContextManager[Iterable[str]]]
 
 
 @dataclass(frozen=True)
@@ -21,29 +27,51 @@ def run_command(command: list[str], stdin: str | None = None) -> Result:
     The locale is ``C.UTF-8``: in plain ``C``, nmcli prints every non-ASCII
     character as ``?``, in names, paths and secrets alike.
     """
-    env = {name: value for name, value in os.environ.items() if name != "LANGUAGE"}
     process = subprocess.run(
-        command, input=stdin, capture_output=True, encoding="utf-8", env={**env, "LC_ALL": "C.UTF-8"}, check=False
+        command, input=stdin, capture_output=True, encoding="utf-8", env=_environment(), check=False
     )
     return Result(process.returncode, process.stdout, process.stderr)
 
 
 def read_supplicant_log(since: float) -> str:
-    """What wpa_supplicant wrote to the journal since ``since``, in seconds since the epoch."""
+    """What wpa_supplicant has written to the journal since ``since``."""
     run_command(["journalctl", "--sync"])  # so the latest messages are in it
-    options = ["--quiet", "--no-pager", "--output", "cat", "--unit", "wpa_supplicant", "--since", f"@{since:.6f}"]
-    return run_command(["journalctl", *options]).stdout
+    return run_command(_journal(since)).stdout
 
 
-def refusal(messages: str, device: str) -> str | None:
+@contextmanager
+def follow_supplicant_log(since: float) -> Iterator[Iterable[str]]:
+    """What wpa_supplicant writes to the journal from ``since`` on, line by line as it comes.
+
+    The lines end with the ``with`` block, or before that if the journal can't be read.
+    """
+    try:
+        process = subprocess.Popen(
+            [*_journal(since), "--no-tail", "--follow"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            encoding="utf-8", errors="replace", env=_environment(),
+        )  # fmt: skip
+    except OSError as error:
+        log.warning("can't follow wpa_supplicant's messages, so a refusal takes longer to notice: %s", error)
+        yield ()
+        return
+    try:
+        yield process.stdout or ()
+    finally:
+        process.terminate()
+        process.wait()
+
+
+def refusal(messages: Iterable[str], device: str) -> str | None:
     """Why 802.1X was refused on ``device``, or ``None`` if it wasn't, e.g. when nobody answered.
 
-    NetworkManager reports both the same way. These messages are part of
-    wpa_supplicant's control interface.
+    NetworkManager reports both the same way. ``messages`` are lines of
+    wpa_supplicant's control interface. It reads no further than the first
+    refusal, so they may still be coming in.
     """
     started, reason = False, "the login was refused"
-    for line in messages.split("\n"):
-        interface, _, event = line.partition(": ")
+    for line in messages:
+        interface, _, event = line.rstrip("\n").partition(": ")
         if interface != device:
             continue
         if event.startswith("CTRL-EVENT-EAP-STARTED"):
@@ -53,6 +81,14 @@ def refusal(messages: str, device: str) -> str | None:
         elif event.startswith("CTRL-EVENT-EAP-FAILURE") and started:
             return reason  # without a start, wpa_supplicant only gave up waiting
     return None
+
+
+def _journal(since: float) -> list[str]:
+    return ["journalctl", "--quiet", "--no-pager", "--output", "cat", "--unit", "wpa_supplicant", "--since", f"@{since:.6f}"]
+
+
+def _environment() -> dict[str, str]:
+    return {name: value for name, value in os.environ.items() if name != "LANGUAGE"} | {"LC_ALL": "C.UTF-8"}
 
 
 def _cert_error(event: str) -> str:

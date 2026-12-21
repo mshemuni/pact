@@ -6,8 +6,8 @@ daemon's errors come back as the same ``PactError`` classes, and each front end
 shows them in its user's language.
 
 A call waits for its answer, which can take minutes: someone may have to type a
-password, and a login that fails takes 75 seconds. A front end with a window
-calls it from a thread of its own.
+password, and a login that nobody answers takes 75 seconds. A front end with a
+window calls it from a thread of its own.
 """
 
 import dataclasses

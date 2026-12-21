@@ -8,8 +8,10 @@ from pact.utils import Fixer as _Fixer
 # Seconds wpa_supplicant waits for the switch or access point, as in the pilot.
 AUTH_TIMEOUT = 75
 
-# The same for a user's login. After a refusal, wpa_supplicant sends the password again 60 seconds
-# later (seen on Pardus 25). Each try counts towards locking a domain account, so this is shorter.
+# The same for a user's login. pact ends that at the first refusal (Q61), so this is for a network
+# that doesn't answer. It is shorter in case the journal can't be read: on cable, wpa_supplicant sends
+# a refused password again after 60 seconds, and each try counts towards locking an account. On Wi-Fi
+# it does so after 14 (both seen on Pardus 25), too soon for any useful limit.
 USER_AUTH_TIMEOUT = 45
 
 # Seconds `nmcli connection up` waits for the connection, as in the pilot's install guide.
