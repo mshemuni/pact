@@ -382,7 +382,8 @@ The answers below were given by approving the drafted issues with the defaults p
 - **When the network refuses the user — Decided (Q56):** pact goes back to the machine connection. That connection is authenticated too, so this isn't the fallback Q16 rules out.
   - As approved in #41: pact logs the error and announces it on the bus, for the front ends to show. Without a machine profile for that network there is nothing to go back to, so Q16 applies: pact logs and raises the error, and the PC stays off that network.
   - As approved in #41: pact doesn't try a refused user again until they log in again, their profile changes or they ask for it, because repeating an expired password can lock a domain account.
-  - **Measured on Pardus 25.2 (2026-12-21):** `connection.auth-retries` 1 alone isn't enough. wpa_supplicant repeats a refused password after 60 seconds, within pact's 75-second limit, so the RADIUS server got it twice. With a 45-second limit for user profiles it gets it once. The cost is up to 45 seconds without that network after a refusal (Q61).
+  - **Measured on Pardus 25.2 (2026-12-21):** `connection.auth-retries` 1 alone isn't enough. wpa_supplicant repeats a refused password after 60 seconds, within pact's 75-second limit, so the RADIUS server got it twice. With a 45-second limit for user profiles it gets it once. The cost is up to 45 seconds without that network after a refusal. This was measured on cable, not on Wi-Fi.
+  - **Decided (Q61):** pact gives up on a user's login at the first refusal, as wpa_supplicant's messages in the journal show it, instead of waiting the 45 seconds. They stay as the upper limit for a network that doesn't answer. The issue is #48; until it is solved, pact waits.
 - **Two people logged in at once — Decided (Q57):** the connection follows the person at the screen. If Alice locks the screen and Bob logs in, Bob's connection is used, and Alice's again when she returns. The network drops for a moment each time.
 - **Switching back at logout (found 2026-12-21):** NetworkManager leaves a connection up at logout when root started it, even one limited to that user, so pact must switch back itself (`nm-manager.c`, 1.52).
 - **Switching — as approved in #41:** the daemon works out which connection each network should use whenever something may have changed, and when it starts, and switches only if it is the wrong one. Nobody at the screen: the machine's. Someone with their own profile: theirs. Someone without one: the any-user profile, or else the machine's. User profiles keep autoconnect off, so without the daemon the machine's connection is used. Changing the machine's profile while a user is connected doesn't disconnect them: the new settings are tried when they are next used, and the old ones aren't put back then.
@@ -393,7 +394,7 @@ The answers below were given by approving the drafted issues with the defaults p
   - Failed logins are kept in `/run/pact/failed-logins.json` until the PC restarts, so a daemon that restarts or keeps crashing doesn't repeat a password. A try counts as refused until its result is there.
   - On a cable, the person's profile replaces any other connection, also one that isn't pact's. On Wi-Fi, pact never takes the card from another network.
   - Without a machine profile, the user's connection is taken down when they leave, and NetworkManager decides what follows. That can be Pardus's own default cable profile, which has no 802.1X; pact itself never connects it.
-  - Changes run one at a time. In each round, networks that go back to the machine's connection come first, but a logout during a login that is failing waits for it (Q61).
+  - Changes run one at a time. In each round, networks that go back to the machine's connection come first, but a logout during a login that is failing waits for it. After a refusal, #48 ends that wait.
   - An administrator's `Connect` with another profile is a try: afterwards the right connection for whoever is at the screen comes back.
 - **Proposed (#28's implementation):**
   - File layout: a `[profile]` section with `wired = <interface>` or `wifi = <SSID>`, `scope`, `user` (user profiles; left out for any user) and `connector`, and a `[settings]` section with the connector's settings by field name. Booleans are written `yes`/`no`. `%` is plain text, and keys keep their case.
@@ -549,6 +550,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #37 Daemon: D-Bus service, and what an ordinary user may do
   - [x] #40 Connection names: add the machine name to machine profiles
   - [x] #41 Switch between machine and user authentication at login and logout (needs #37)
+  - [ ] #48 Go back to the machine's connection as soon as the network refuses the user
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -587,7 +589,6 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 |---|---|---|---|
 | Q59 | How does a named user's certificate profile keep working with newer NetworkManager versions? Since the fix for CVE-2025-9615 (1.54.3 in Debian), a connection limited to a user is refused unless that user can read its certificate and key files. pact's copies are root-only (Q42). Pardus 25 has 1.52.1, without the fix, so it works today, but a security update could bring it. | (a) Let that user read the copies of their own profile's files, and nobody else; (b) keep them root-only and don't limit certificate profiles to their user, so anyone logged in could connect as them; (c) wait until Pardus has the fix | (c): root-only, limited to the user. Recommended: (a), as they are the user's own files |
 | Q60 | Should there be a limit on what an ordinary user can store? Every change to their own profile is backed up and backups are never deleted (1.10), so a user could slowly fill the disk with profiles and backups. | (a) No limit; (b) a limit on profiles per user, and on backups kept per profile | (a) |
-| Q61 | How soon should pact give up on a user the network refuses? Today it waits 45 seconds, so that the password is sent only once (2.6). Until then, that network is down for them, and a logout or a change to a profile waits too. | (a) Go back to the machine's connection as soon as wpa_supplicant reports the refusal, after a second or two; (b) keep the 45 seconds, which leaves time for a network whose first answer is wrong, such as one RADIUS server of several | (b). Recommended: (a), as an issue of its own |
 
 ---
 
@@ -595,6 +596,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Answered Q61 with option (a): pact gives up on a user's login at the first refusal instead of after 45 seconds. Recorded in 2.6, and created #48 for it.
 - **2026-12-21**: Solved #41: the daemon switches between the machine's and the user's connection. Checked with real logins on a throwaway Pardus 25.2 VM, with a small test server in place of `hostapd` and `freeradius`: login, logout, two people taking turns, the cable out and in (also during a login), an administrator trying another profile, a changed machine profile, and the daemon stopped and killed. A wrong password was sent once, and the machine's connection came back. Wi-Fi was checked only in the tests with fakes. The choices Claude made are marked Proposed in 2.6. Opened Q61 (how soon to give up on a refused user).
 - **2026-12-21**: Solved #37: the daemon, its D-Bus API, polkit rules, client and system files. Checked on a throwaway Pardus 25.2 VM: an account outside `sudo` and `netdev`, logged in at the screen, creates, changes and deletes its own profile without a password, is asked for an administrator's password for the machine's, and can't use another user's connection through `nmcli`; and status says "failed" after logins NetworkManager started by itself were refused or got no answer. The choices Claude made are marked Proposed in 2.4. Opened Q59 (certificate files with newer NetworkManager versions) and Q60 (limits for ordinary users).
 - **2026-12-21**: Decided two points that follow from Q58: the daemon starts at boot, and logins NetworkManager starts by itself count too, not only those from `apply`. Recorded in 2.4 and in #37.
