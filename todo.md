@@ -356,8 +356,8 @@ The answers below were given by approving the drafted issues with the defaults p
 - **Replaced copies — Decided (Q47):** when a copied file is replaced or its profile is deleted, the old copy is backed up and the backup is kept, readable only by root (1.10).
 - **Secrets in a profile file — Decided (Q49):** a profile file with a secret written into it is refused until the secret is removed. Chosen by Claude; the user left it open ("Use common sense"). Using the secret would break Q44, and ignoring it would leave a password lying in the file. The NetworkManager profile isn't touched, so the machine stays connected.
 - **Connection names — Decided (Q50):** Wi-Fi uses the SSID, and cable uses the organization's prefix. **Decided (Q52):** they name the connection as users see it: the SSID, or `<prefix>-<interface>` such as `<prefix>-eno1`. The profile file still names the interface (`wired = eno1`).
-  - Proposed: the prefix is a setting in pact's system-wide configuration, not part of the code, because nothing organization-specific lives in code (1.4). Without one, pact uses `pact`.
-  - Proposed: a user profile adds its user, e.g. `Corp (alice)`, so a network's machine and user profiles (Q45) can be told apart. pact finds its NetworkManager profiles by UUID, never by name, so changing the names is safe.
+  - As approved in #36: the prefix is a setting, `cable_prefix` under `[connections]` in pact's system-wide settings file `/etc/pact/pact.ini`, not part of the code, because nothing organization-specific lives in code (1.4). Without one, pact uses `pact`. The file is optional and holds no secrets. Whatever is wrong with it is logged and the default is used, so a bad setting never keeps a machine off the network.
+  - As approved in #36: a user profile adds its user, e.g. `Corp (alice)`, and an any-user profile adds `(users)`, so a network's profiles (Q45) can be told apart. pact finds its NetworkManager profiles by UUID, never by name, so a new prefix renames them at the next `apply`, without reconnecting.
 - **Unsafe profile files — Decided (Q53):** a profile file that someone other than root could change is refused.
 - **Proposed:** a named user's NetworkManager profile is limited to that user (`connection.permissions`). Without it, any logged-in user can connect with it and be on the network as that person. NetworkManager then also lets that user read and change the profile directly, their own password included.
 - **Proposed:** until the switching issue, user profiles are created with autoconnect off, so the machine profile stays in use.
@@ -511,7 +511,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #28 Profiles: store pact's profiles and apply them
   - [ ] #29 Check the NetworkManager backend on Pardus 25
 - [x] Create the next issues:
-  - [ ] #36 Connection names: the SSID for Wi-Fi, a prefix for cable
+  - [x] #36 Connection names: the SSID for Wi-Fi, a prefix for cable
   - [ ] #37 Daemon: D-Bus service, and what an ordinary user may do
 - [x] Link the local folder to the GitHub repo
 
@@ -520,7 +520,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Abstract supplicant backend base class + NetworkManager backend (#18)
 - [ ] Machine / user profiles and identity switching on login and logout
 - [ ] Daemon and its D-Bus API: bus name, polkit actions, error names, and what an ordinary (domain) user may do (#37)
-- [ ] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pact's system-wide settings file to hold the prefix (#36)
+- [x] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pact's system-wide settings file to hold the prefix (#36)
 - [ ] Connectors: `NoAuth`, `UserPassword`, `Certificate`, `DirectoryService`, `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
 - [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
@@ -557,6 +557,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #36: connections are named after the SSID, or `<prefix>-<interface>` for cable, plus `(alice)` or `(users)` for user profiles. `pact.settings.load()` reads the prefix from `/etc/pact/pact.ini`; nothing calls it yet, so the daemon (#37) must pass the prefix to the `NetworkManager` backend. A new prefix renames profiles after a backup, without reconnecting; if a change made at the same time fails, the new name stays. Reading files that only root may change moved from `pact.profiles` to `pact.ini`, shared with the settings. `Owner.label` is gone. The names were tried with the real `nmcli` 1.42 in offline mode; renaming a connection in use is still to be checked on Pardus 25 (#29).
 - **2026-12-21**: Created the next issues: #36 (connection names and pact's settings file) and #37 (the daemon, its D-Bus API and what an ordinary user may do).
 - **2026-12-21**: Answered Q51–Q53 with option (a) for all three, by approving that proposal ("Yes, draft them"). Q51: an ordinary user sees every status and manages their own user profiles; everything else needs an administrator. Q52: the cable prefix names the connection as users see it, `<prefix>-<interface>`. Q53: a profile file others could change is refused, as #28 does. Drafted two issues, connection names and the daemon; not created on GitHub yet. Opened Q54, found while drafting: NetworkManager shows stored secrets to members of `sudo` and `netdev`.
 - **2026-12-21**: Answered Q47–Q50. Q47: replaced copies are backed up and kept, readable only by root, as #28 does. Q48: the GUI must work for an ordinary user, most probably a domain user, who is neither a local nor a domain administrator; this drops the proposal that every change needs admin authentication. Q49: left to Claude ("Use common sense"), who chose to refuse a profile file with a secret in it, as #28 does. Q50: Wi-Fi uses the SSID and cable uses the organization's prefix. Opened Q51 (what an ordinary user may do), Q52 (what the cable prefix names) and Q53 (Q48's own question, profile files others could change, which the answer didn't settle). Recorded in 1.1, 1.10, 2.4 and 2.6.

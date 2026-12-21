@@ -41,13 +41,12 @@ import hashlib
 import io
 import logging
 import os
-import stat
 import tempfile
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pact import utils
+from pact import ini, utils
 from pact.backends import Backend, Owner, State, Status, Target, TargetKind
 from pact.backup import backup
 from pact.connectors import Connector, FieldKind, Problem, Scope, discover
@@ -396,19 +395,19 @@ class Profiles:
         try:
             if path is None:
                 raise FileNotFoundError
-            text = _read_safely(path)
+            text = ini.read_safely(path)
         except FileNotFoundError:
             raise ProfileNotFound(name=name) from None
-        except _Unsafe:
+        except ini.UnsafeFile:
             return None, [Problem(_FILE, N_("must be a regular file that only root can change"))]
         except (OSError, UnicodeDecodeError) as error:
-            return None, [Problem(_FILE, N_("can't be read: {reason}"), {"reason": _reason(error)})]
+            return None, [Problem(_FILE, N_("can't be read: {reason}"), {"reason": ini.reason(error)})]
 
-        parser = _parser()
+        parser = ini.new_parser()
         try:
             parser.read_string(text, source=str(path))
         except configparser.Error as error:
-            return None, [Problem(_FILE, N_("can't be read: {reason}"), {"reason": _reason(error)})]
+            return None, [Problem(_FILE, N_("can't be read: {reason}"), {"reason": ini.reason(error)})]
 
         problems = [
             Problem(_FILE, N_("unknown section [{section}]"), {"section": section})
@@ -469,7 +468,7 @@ class Profiles:
     @staticmethod
     def _render(profile: Profile, connector: Connector) -> str:
         """The profile as INI text, without its secrets (Q44)."""
-        parser = _parser()
+        parser = ini.new_parser()
         header = {profile.target.kind.value: profile.target.name, "scope": profile.scope.value}
         if profile.user is not None:
             header["user"] = profile.user
@@ -487,45 +486,12 @@ class Profiles:
 # --- helpers ---------------------------------------------------------------------------------
 
 
-class _Unsafe(Exception):
-    """A profile file that someone other than root could have changed."""
-
-
-def _parser() -> configparser.ConfigParser:
-    # No interpolation: '%' is an ordinary character. Keys keep their case.
-    # No [DEFAULT] section: every section is read as written.
-    parser = configparser.ConfigParser(interpolation=None, default_section="\0", strict=True)
-    parser.optionxform = str  # type: ignore[assignment,method-assign]
-    return parser
-
-
-def _read_safely(path: Path) -> str:
-    """Read a profile file, which must be a regular file and its directory, both changeable only by root.
-
-    The file is opened without following a symlink and checked through its
-    open descriptor. Raises ``_Unsafe``, ``FileNotFoundError`` or another ``OSError``.
-    """
-    if _changeable_by_others(path.parent.stat()):
-        raise _Unsafe
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as file:
-        info = os.fstat(file.fileno())
-        if not stat.S_ISREG(info.st_mode) or _changeable_by_others(info):
-            raise _Unsafe
-        return file.read().decode("utf-8")
-
-
-def _changeable_by_others(info: os.stat_result) -> bool:
-    """Owned by someone other than root (or pact itself, when not run as root), or writable by group or others."""
-    return info.st_uid not in (0, os.geteuid()) or bool(info.st_mode & (stat.S_IWGRP | stat.S_IWOTH))
-
-
 def _read_text(path: Path) -> str | None:
     try:
-        return _read_safely(path)
+        return ini.read_safely(path)
     except FileNotFoundError:
         return None
-    except (_Unsafe, OSError, UnicodeDecodeError):
+    except (ini.UnsafeFile, OSError, UnicodeDecodeError):
         return ""  # different from any profile, so it is replaced (after a backup)
 
 
@@ -571,23 +537,6 @@ def _text(value: object) -> str:
     if isinstance(value, bool):
         return "yes" if value else "no"
     return str(value)
-
-
-def _reason(error: Exception) -> str:
-    """Why a file couldn't be read, in English, never quoting its content: it may hold a secret."""
-    if isinstance(error, UnicodeDecodeError):
-        return "not UTF-8 text"
-    if isinstance(error, configparser.DuplicateSectionError):
-        return f"section [{error.section}] appears twice"
-    if isinstance(error, configparser.DuplicateOptionError):
-        return f"{error.option} appears twice in [{error.section}]"
-    if isinstance(error, configparser.MissingSectionHeaderError):
-        return f"line {error.lineno} comes before the first [section]"
-    if isinstance(error, configparser.ParsingError) and error.errors:
-        return f"line {error.errors[0][0]} isn't 'name = value'"
-    if isinstance(error, OSError) and error.strerror:
-        return error.strerror
-    return type(error).__name__
 
 
 def _one_per_field(problems: Iterable[Problem]) -> list[Problem]:

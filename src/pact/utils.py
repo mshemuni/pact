@@ -17,6 +17,15 @@ PROFILE_SUFFIX = ".ini"
 FILES_DIR = Path("/var/lib/pact/files")
 PROFILE_NAME_MAX = 64
 
+# pact's system-wide settings (pact/settings.py). Cable connections are named
+# <prefix>-<interface> (Q50, Q52); this is the prefix when none is set.
+SETTINGS_FILE = Path("/etc/pact/pact.ini")
+CABLE_PREFIX = "pact"
+CABLE_PREFIX_MAX = 32
+
+# The characters allowed in profile names and the cable prefix.
+_NAME_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+
 # Translations (todo.md 3.5). pact's own gettext domain, the languages it speaks,
 # where the compiled catalogs are installed, and the variables that give the locale.
 TEXT_DOMAIN = "pact"
@@ -98,8 +107,14 @@ class Checker:
         """
         if not isinstance(value, str) or not 0 < len(value) <= PROFILE_NAME_MAX:
             return False
-        allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
-        return value[0].isascii() and value[0].isalnum() and all(c in allowed for c in value)
+        return value[0].isascii() and value[0].isalnum() and all(c in _NAME_CHARACTERS for c in value)
+
+    @staticmethod
+    def is_cable_prefix(value: object) -> bool:
+        """``True`` for a cable prefix (Q50): 1 to ``CABLE_PREFIX_MAX`` ASCII letters, digits, ``.``, ``_`` or ``-``."""
+        if not isinstance(value, str) or not 0 < len(value) <= CABLE_PREFIX_MAX:
+            return False
+        return all(c in _NAME_CHARACTERS for c in value)
 
     @staticmethod
     def is_user_name(value: object) -> bool:

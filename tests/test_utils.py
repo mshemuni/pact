@@ -40,7 +40,7 @@ def test_is_file(tmp_path):
 
 @pytest.mark.parametrize("value", [None, 42, b"/etc/passwd", "bad\0path", "", object(), ["a"]])
 def test_checkers_never_raise(value):
-    for check in (Checker.is_text, Checker.is_number, Checker.is_boolean, Checker.is_file, Checker.is_user_name, Checker.is_profile_name):
+    for check in (Checker.is_text, Checker.is_number, Checker.is_boolean, Checker.is_file, Checker.is_user_name, Checker.is_profile_name, Checker.is_cable_prefix):
         assert check(value) in (True, False)
 
 
@@ -78,3 +78,10 @@ def test_is_profile_name():
         assert Checker.is_profile_name(good) is True, good
     for bad in ("", ".hidden", "-x", "_x", "a/b", "../x", "a b", "ö", "x" * 65, None, 5):
         assert Checker.is_profile_name(bad) is False, bad
+
+
+def test_is_cable_prefix():
+    for good in ("pact", "CORP", "a.b_c-1", "-", "x" * 32):
+        assert Checker.is_cable_prefix(good) is True, good
+    for bad in ("", "a b", "a/b", "ö", "x\n", "x" * 33, None, 5):
+        assert Checker.is_cable_prefix(bad) is False, bad

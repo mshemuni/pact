@@ -72,13 +72,6 @@ class Owner:
         """A named user's profile, or with ``None`` the profile for any user."""
         return cls(Scope.USER, user)
 
-    @property
-    def label(self) -> str:
-        """``machine``, ``user-alice``, or ``user`` for any user."""
-        if self.scope is Scope.MACHINE:
-            return "machine"
-        return f"user-{self.user}" if self.user else "user"
-
     def __str__(self) -> str:
         if self.scope is Scope.MACHINE:
             return "machine"

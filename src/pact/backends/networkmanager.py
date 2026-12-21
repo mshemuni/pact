@@ -1,9 +1,11 @@
 """The NetworkManager backend. Every change goes through ``nmcli`` (todo.md 1.10).
 
-- One profile per target and owner (Q45), named e.g. ``pact-wired-eno1-machine``
-  or ``pact-wifi-Corp-user-alice``. Its UUID is derived from the machine ID,
-  the target and the owner, as in the pilot, so repeated runs find the same
+- One profile per target and owner (Q45). Its UUID is derived from the machine
+  ID, the target and the owner, as in the pilot, so repeated runs find the same
   profile. pact only ever changes or deletes these profiles.
+- Profiles are named for people (Q50, Q52): ``Corp`` or ``<prefix>-eno1`` for
+  the machine, ``Corp (alice)`` for a user, ``Corp (users)`` for any user.
+  Another profile may have the same name, so pact never looks one up by name.
 - The machine's profile connects automatically. Until switching between
   machine and user at login exists, a user profile is created with
   autoconnect off and isn't connected, so the machine's stays in use.
@@ -23,8 +25,10 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from pact import utils as root_utils
 from pact.backends import utils
 from pact.backends.base import Backend, Owner, State, Status, Target, TargetKind
+from pact.backends.utils import Checker
 from pact.connectors import Scope
 from pact.backup import backup
 from pact.connectors import EapSettings
@@ -39,6 +43,8 @@ NOT_FOUND = 10
 # 7 no secrets, 8 supplicant disconnected, 9 supplicant config failed, 10 supplicant failed.
 _AUTH_FAILED = {7, 8, 9, 10}
 _AUTH_TIMEOUT = 11  # the supplicant took too long
+
+_NAME = "connection.id"  # the name people see
 
 _CERTIFICATES = ("802-1x.ca-cert", "802-1x.client-cert", "802-1x.private-key")
 
@@ -138,12 +144,18 @@ class NetworkManager(Backend):
     """Applies EAP settings as NetworkManager profiles, through ``nmcli``.
 
     ``run`` runs nmcli; tests pass a fake. ``machine_id`` defaults to
-    ``/etc/machine-id``.
+    ``/etc/machine-id``. ``cable_prefix`` starts the names of cable profiles;
+    it comes from pact's settings (``pact.settings.load()``).
     """
 
-    def __init__(self, run: Runner = run_nmcli, machine_id: str | None = None) -> None:
+    def __init__(
+        self, run: Runner = run_nmcli, machine_id: str | None = None, cable_prefix: str = root_utils.CABLE_PREFIX
+    ) -> None:
+        if not Checker.is_cable_prefix(cable_prefix):
+            raise ValueError(f"not a valid cable prefix: {cable_prefix!r}")
         self._run = run
         self._machine_id = machine_id
+        self._cable_prefix = cable_prefix
 
     # --- names ---------------------------------------------------------------
 
@@ -152,10 +164,10 @@ class NetworkManager(Backend):
             self._machine_id = utils.MACHINE_ID_FILE.read_text().strip()
         return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"pact/{self._machine_id}/{target}/{owner}"))
 
-    @staticmethod
-    def profile_name(target: Target, owner: Owner) -> str:
-        """A name to show; profiles are found by their UUID, never by name."""
-        return f"{utils.PROFILE_PREFIX}{target.kind}-{target.name}-{owner.label}"
+    def profile_name(self, target: Target, owner: Owner) -> str:
+        """The name people see (Q50, Q52); profiles are found by their UUID, never by name."""
+        name = target.name if target.kind is TargetKind.WIFI else f"{self._cable_prefix}-{target.name}"
+        return name if owner.scope is Scope.MACHINE else f"{name} ({owner.user or 'users'})"
 
     # --- Backend ---------------------------------------------------------------
 
@@ -176,10 +188,17 @@ class NetworkManager(Backend):
                 _normalize(key, current.get(key, "")) != _normalize(key, value) for key, value in properties.items()
             )
             changed_secrets = {key: value for key, value in secrets.items() if current.get(key, "") != value}
-            if not changed and not changed_secrets:
+            old_name = current.get(_NAME, "")
+            renamed = _normalize(_NAME, old_name) != _normalize(_NAME, name)
+            if not changed and not changed_secrets and not renamed:
                 log.debug("profile %s for %s is up to date", name, target)
                 return False
             backup(*self._files(uid))
+            if renamed:
+                self._nmcli("connection", "modify", "uuid", uid, _NAME, name)
+                log.info("renamed profile %s for %s to %s", old_name, target, name)
+                if not changed and not changed_secrets:
+                    return True  # the connection itself is as it was, so it stays up
             if changed:
                 self._nmcli("connection", "modify", "uuid", uid, *_pairs(properties))
             self._set_secrets(uid, changed_secrets)
@@ -314,7 +333,10 @@ class NetworkManager(Backend):
         secrets: dict[str, str],
         previous: dict[str, str],
     ) -> None:
-        """Put the settings from before a failed change back, and reconnect (Q39). Never raises."""
+        """Put the settings from before a failed change back, and reconnect (Q39). Never raises.
+
+        A new name stays: it has no part in the failure.
+        """
         log.warning("putting the previous settings of profile %s back", name)
         try:
             old = {key: _normalize(key, previous.get(key, "")) for key in properties}
