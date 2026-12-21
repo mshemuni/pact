@@ -324,6 +324,9 @@ So:
   - a profile is the caller's own when its account has the caller's user ID, taken from the bus, never from what the client says;
   - the PAM hook's password handoff is accepted only from a root caller, checked through the bus.
   - The policy file follows Pardus's naming: `tr.org.pardus.pact.policy`.
+- **Failed logins — Decided (Q58):** the daemon follows NetworkManager's state changes and remembers the last 802.1X result, so status can say "failed". Asking NetworkManager afterwards is too late: on Pardus 25 it clears the reason as soon as a connection fails (#29).
+  - Proposed: the daemon therefore starts at boot, not only when a client calls it. Otherwise it would miss a login that fails before anyone opens pact.
+  - Proposed: logins NetworkManager starts by itself count too, not only those from `apply`. A refusal and no answer are told apart as `apply` does, by wpa_supplicant's messages in the journal.
 - **Files an ordinary user picks** (certificate, private key): the client opens the file as that user and passes the open file to the daemon, never a path. The daemon runs as root, so given a path it would copy files the user can't read, such as another user's private key.
 - Errors travel as D-Bus error names such as `tr.org.pardus.pact.Error.AuthenticationFailed`, carrying their values, so clients translate them (3.5).
 - **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pact needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
@@ -558,7 +561,8 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
-| Q58 | How does pact know that the last 802.1X login failed? `status()` reads it from the device's reason, but NetworkManager 1.52 resets that as soon as a connection fails. So on Pardus 25 `status()` never says "failed": it says "disconnected", or "connecting" while NetworkManager retries. Errors from `apply` aren't affected. | (a) the daemon (#37) follows NetworkManager's state changes and remembers the last result; (b) `status()` looks up the last result in NetworkManager's journal messages; (c) drop "failed" from the states, so only `apply` reports failures | — |
+
+*None open right now.*
 
 ---
 
@@ -566,6 +570,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Answered Q58 with option (a), "Use the daemon": the daemon follows NetworkManager's state changes and remembers the last 802.1X result, so status can say "failed". Recorded in 2.4 and added to #37. Proposed with it: the daemon starts at boot. No open questions remain.
 - **2026-12-21**: Solved #29: checked the NetworkManager backend on a throwaway Pardus 25.2 VM (NetworkManager 1.52.1, Python 3.13), with ports nobody answers on and a small EAP-TTLS test switch. Wrong there and fixed, with tests:
   - in the plain `C` locale `nmcli` prints `?` for every non-ASCII character, which broke Turkish passwords, SSIDs and the backup of their profiles; pact now uses `C.UTF-8`;
   - secrets with a backslash read back wrong, and one holding the word "Error" was refused;
