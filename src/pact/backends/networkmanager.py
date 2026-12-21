@@ -14,15 +14,20 @@
 - A profile's file is backed up before it is changed or deleted (#16).
 - Secrets are stored in the profile, NetworkManager's root-only file, and
   are written through ``nmcli connection edit`` on standard input (Q38). They
-  never appear in ``nmcli`` arguments, which every local user can read.
+  never appear in ``nmcli`` arguments, which every local user can read. The
+  editor doesn't report every problem, so pact reads the secrets back.
 - When a changed profile fails to connect, the previous settings are put
   back, then the error is logged and raised (Q39).
+
+What ``nmcli`` does was checked with NetworkManager 1.52 on Pardus 25 (#29).
 """
 
 import logging
 import os
 import socket
 import subprocess
+import time
+import unicodedata
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -47,6 +52,15 @@ NOT_FOUND = 10
 _AUTH_FAILED = {7, 8, 9, 10}
 _AUTH_TIMEOUT = 11  # the supplicant took too long
 
+# NetworkManager waits the whole 802.1X timeout whether the login is refused or
+# nobody answers, then asks for new secrets, and `connection up` fails with this.
+# It fails with it at once when a stored secret is wrong, such as a key's password.
+# By then the device's own reason is gone: it is reset at once (seen on 1.52).
+_NO_SECRETS = "Secrets were required, but not provided"
+
+# NetworkManager's timer can end a little early: 9.8 of 10 seconds was seen.
+_TIMER_MARGIN = 2
+
 _NAME = "connection.id"  # the name people see
 
 # What the system calls itself when nobody has named it.
@@ -66,19 +80,31 @@ class Result:
 
 
 Runner = Callable[[list[str], str | None], Result]
+SupplicantLog = Callable[[float], str]
+
+
+def _run_command(command: list[str], stdin: str | None = None) -> Result:
+    """Run a command without a shell, in English so its output can be parsed.
+
+    The locale is ``C.UTF-8``: in plain ``C``, nmcli prints every non-ASCII
+    character as ``?``, in names, paths and secrets alike.
+    """
+    env = {name: value for name, value in os.environ.items() if name != "LANGUAGE"}
+    process = subprocess.run(
+        command, input=stdin, capture_output=True, encoding="utf-8", env={**env, "LC_ALL": "C.UTF-8"}, check=False
+    )
+    return Result(process.returncode, process.stdout, process.stderr)
 
 
 def run_nmcli(args: list[str], stdin: str | None = None) -> Result:
-    """Run nmcli without a shell, in the C locale so its output can be parsed."""
-    process = subprocess.run(
-        ["nmcli", *args],
-        input=stdin,
-        capture_output=True,
-        text=True,
-        env={**os.environ, "LC_ALL": "C"},
-        check=False,
-    )
-    return Result(process.returncode, process.stdout, process.stderr)
+    return _run_command(["nmcli", *args], stdin)
+
+
+def read_supplicant_log(since: float) -> str:
+    """What wpa_supplicant wrote to the journal since ``since``, in seconds since the epoch."""
+    _run_command(["journalctl", "--sync"])  # so the latest messages are in it
+    options = ["--quiet", "--no-pager", "--output", "cat", "--unit", "wpa_supplicant", "--since", f"@{since:.6f}"]
+    return _run_command(["journalctl", *options]).stdout
 
 
 def _split(line: str) -> list[str]:
@@ -97,7 +123,7 @@ def _split(line: str) -> list[str]:
 
 
 def _unescape(value: str) -> str:
-    """Undo terse mode's backslash escapes (``\\:`` and ``\\\\``), leaving bare colons as they are."""
+    """Undo the backslash escapes (``\\:`` and ``\\\\``) of terse mode's tables, leaving bare colons as they are."""
     result, chars = [], iter(value)
     for char in chars:
         result.append(next(chars, "") if char == "\\" else char)
@@ -105,12 +131,16 @@ def _unescape(value: str) -> str:
 
 
 def _properties(output: str) -> dict[str, str]:
-    """Parse ``name:value`` lines, e.g. from ``nmcli --terse connection show <id>``."""
+    """Parse ``name:value`` lines, e.g. from ``nmcli --terse connection show <id>``.
+
+    nmcli escapes values only in tables, such as ``connection show`` without an
+    ID. Here a backslash is part of the value.
+    """
     properties = {}
-    for line in output.splitlines():
+    for line in output.split("\n"):  # splitlines() would also split at e.g. U+2028 inside a value
         name, _, value = line.partition(":")
         if name:
-            properties[name] = _unescape(value)
+            properties[name] = value
     return properties
 
 
@@ -142,23 +172,30 @@ def _short_name(host_name: str) -> str:
     return name if name not in _NO_HOST_NAME and name.isprintable() else "machine"
 
 
+def _cert_error(event: str) -> str:
+    """The text in ``err='…'`` at the end of wpa_supplicant's certificate error."""
+    return event.partition(" err='")[2].removesuffix("'") or "unknown error"
+
+
 def _pairs(properties: dict[str, str]) -> list[str]:
     return [item for pair in properties.items() for item in pair]
 
 
 def _check_secret(name: str, value: str) -> None:
-    # A line break would end the editor command and start another one.
-    if any(c in value for c in "\n\r\0") or value != value.strip():
-        raise ValueError(f"{name} can't be stored: it has a line break or leading or trailing spaces")
+    # A line break would end the editor command and start another one. The editor takes other
+    # control characters as editing keys: a tab is dropped, Ctrl-U deletes what is before it.
+    if any(unicodedata.category(c) == "Cc" for c in value) or value != value.strip():
+        raise ValueError(f"{name} can't be stored: it has a control character or leading or trailing spaces")
 
 
 class NetworkManager(Backend):
     """Applies EAP settings as NetworkManager profiles, through ``nmcli``.
 
-    ``run`` runs nmcli; tests pass a fake. ``machine_id`` defaults to
-    ``/etc/machine-id``. ``cable_prefix`` starts the names of cable profiles;
-    it comes from pact's settings (``pact.settings.load()``). ``host_name``
-    returns the machine's name, and is asked each time, as it may change.
+    ``run`` runs nmcli and ``supplicant_log`` reads wpa_supplicant's messages;
+    tests pass fakes. ``machine_id`` defaults to ``/etc/machine-id``.
+    ``cable_prefix`` starts the names of cable profiles; it comes from pact's
+    settings (``pact.settings.load()``). ``host_name`` returns the machine's
+    name, and is asked each time, as it may change.
     """
 
     def __init__(
@@ -167,6 +204,7 @@ class NetworkManager(Backend):
         machine_id: str | None = None,
         cable_prefix: str = root_utils.CABLE_PREFIX,
         host_name: Callable[[], str] = socket.gethostname,
+        supplicant_log: SupplicantLog = read_supplicant_log,
     ) -> None:
         if not Checker.is_cable_prefix(cable_prefix):
             raise ValueError(f"not a valid cable prefix: {cable_prefix!r}")
@@ -174,6 +212,7 @@ class NetworkManager(Backend):
         self._machine_id = machine_id
         self._cable_prefix = cable_prefix
         self._host_name = host_name
+        self._supplicant_log = supplicant_log
 
     # --- names ---------------------------------------------------------------
 
@@ -218,9 +257,14 @@ class NetworkManager(Backend):
                 log.info("renamed profile %s for %s to %s", old_name, target, name)
                 if not changed and not changed_secrets:
                     return True  # the connection itself is as it was, so it stays up
-            if changed:
-                self._nmcli("connection", "modify", "uuid", uid, *_pairs(properties))
-            self._set_secrets(uid, changed_secrets)
+            try:
+                if changed:
+                    self._nmcli("connection", "modify", "uuid", uid, *_pairs(properties))
+                self._set_secrets(uid, changed_secrets)
+            except PactError as error:
+                log.error("could not change profile %s for %s: %s", name, target, error)
+                self._restore(uid, name, properties, secrets, current)  # it wasn't reconnected yet
+                raise
             log.info("updated profile %s for %s", name, target)
 
         if owner.scope is not Scope.MACHINE:
@@ -228,8 +272,8 @@ class NetworkManager(Backend):
         try:
             self._activate(target, uid, name)
         except PactError:
-            if current is not None:
-                self._restore(target, uid, name, properties, secrets, current)
+            if current is not None and self._restore(uid, name, properties, secrets, current):
+                self._reconnect(target, uid, name)
             raise
         return True
 
@@ -336,23 +380,31 @@ class NetworkManager(Backend):
         script = "nmcli save-confirmation no\n"
         script += "".join(f"set {key} {value}\n" for key, value in given.items())
         script += "save persistent\nquit\n"
-        result = self._nmcli("connection", "edit", "uuid", uid, stdin=script, secrets=given.values())
-        if "Error" in result.stdout or "Error" in result.stderr:
-            output = result.stderr.strip() or result.stdout.strip()
-            for value in given.values():
-                output = output.replace(value, "***")
-            raise CommandFailed(command=f"nmcli connection edit uuid {uid}", status=result.returncode, output=output)
+        result = self._run(["connection", "edit", "uuid", uid], script)
+        # The editor exits with 0 after a refused command, and echoes every command, secrets included.
+        lines = [*result.stdout.splitlines(), *result.stderr.splitlines()]
+        output = "\n".join(line for line in lines if line.startswith("Error:"))
+        if not output and result.returncode == 0:
+            # It says nothing about a wrong password for the private key. NetworkManager stores that one,
+            # but doesn't give it back while a secret agent runs, as one does in every GNOME session.
+            stored = self._read(uid) or {}
+            wrong = [key for key, value in given.items() if stored.get(key) != value]
+            if not wrong:
+                return
+            output = f"NetworkManager doesn't give back what was set for {', '.join(wrong)}"
+        for value in given.values():
+            output = output.replace(value, "***")
+        raise CommandFailed(command=f"nmcli connection edit uuid {uid}", status=result.returncode, output=output)
 
     def _restore(
         self,
-        target: Target,
         uid: str,
         name: str,
         properties: dict[str, str],
         secrets: dict[str, str],
         previous: dict[str, str],
-    ) -> None:
-        """Put the settings from before a failed change back, and reconnect (Q39). Never raises.
+    ) -> bool:
+        """Put the settings from before a failed change back (Q39). Return whether it worked; never raises.
 
         A new name stays: it has no part in the failure.
         """
@@ -362,20 +414,24 @@ class NetworkManager(Backend):
             self._nmcli("connection", "modify", "uuid", uid, *_pairs(old))
             old_secrets = {key: previous.get(key, "") for key in secrets}
             self._set_secrets(uid, {key: value for key, value in old_secrets.items() if value != secrets[key]})
-            self._activate(target, uid, name)
         except (PactError, ValueError) as error:
             log.error("could not put the previous settings of profile %s back: %s", name, error)
+            return False
+        return True
+
+    def _reconnect(self, target: Target, uid: str, name: str) -> None:
+        """Connect with the settings ``_restore`` put back. Never raises."""
+        try:
+            self._activate(target, uid, name)
+        except PactError:
+            log.error("profile %s doesn't connect with its previous settings either", name)
 
     # --- reading ---------------------------------------------------------------
 
-    def _nmcli(
-        self, *args: str, stdin: str | None = None, allowed: Iterable[int] = (0,), secrets: Iterable[str] = ()
-    ) -> Result:
-        result = self._run(list(args), stdin)
+    def _nmcli(self, *args: str, allowed: Iterable[int] = (0,)) -> Result:
+        result = self._run(list(args), None)
         if result.returncode not in tuple(allowed):
             output = result.stderr.strip() or result.stdout.strip()
-            for value in secrets:
-                output = output.replace(value, "***")
             raise CommandFailed(command=" ".join(["nmcli", *args]), status=result.returncode, output=output)
         return result
 
@@ -441,15 +497,24 @@ class NetworkManager(Backend):
             log.info("%s isn't available now; profile %s will be used when it is", target, name)
             return
         command = ["--wait", str(utils.UP_WAIT), "connection", "up", "uuid", uid, "ifname", device]
+        start, started = time.time(), time.monotonic()
         result = self._run(command, None)
+        seconds = time.monotonic() - started
         if result.returncode == 0:
             log.info("connected %s with profile %s", device, name)
             return
         info = self._device_info(device) or {}
         reason = info.get("GENERAL.REASON", "")
         code = _code(reason)
-        if code == _AUTH_TIMEOUT:
-            error: PactError = AuthenticationTimeout(interface=device, seconds=utils.AUTH_TIMEOUT)
+        timeout = AuthenticationTimeout(interface=device, seconds=utils.AUTH_TIMEOUT)
+        if _NO_SECRETS in result.stderr:
+            refusal = self._refusal(device, start)
+            if refusal is None and seconds >= utils.AUTH_TIMEOUT - _TIMER_MARGIN:
+                error: PactError = timeout
+            else:
+                error = AuthenticationFailed(interface=device, reason=refusal or _NO_SECRETS)
+        elif code == _AUTH_TIMEOUT:
+            error = timeout
         elif code in _AUTH_FAILED:
             error = AuthenticationFailed(interface=device, reason=_reason_text(reason))
         else:
@@ -457,3 +522,21 @@ class NetworkManager(Backend):
                                   output=result.stderr.strip())  # fmt: skip
         log.error("802.1X on %s with profile %s failed: %s", device, name, error)
         raise error
+
+    def _refusal(self, device: str, since: float) -> str | None:
+        """Why 802.1X was refused on ``device``, or ``None`` if it wasn't, e.g. when nobody answered.
+
+        Only wpa_supplicant's log tells the two apart. These messages are part of its control interface.
+        """
+        started, reason = False, "the login was refused"
+        for line in self._supplicant_log(since).split("\n"):
+            interface, _, event = line.partition(": ")
+            if interface != device:
+                continue
+            if event.startswith("CTRL-EVENT-EAP-STARTED"):
+                started = True
+            elif event.startswith("CTRL-EVENT-EAP-TLS-CERT-ERROR"):
+                reason = f"the server's certificate was not accepted ({_cert_error(event)})"
+            elif event.startswith("CTRL-EVENT-EAP-FAILURE") and started:
+                return reason  # without a start, wpa_supplicant only gave up waiting
+        return None
