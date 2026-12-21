@@ -384,7 +384,10 @@ The answers below were given by approving the drafted issues with the defaults p
   - pact finds its NetworkManager profiles by UUID, never by name, so a new prefix or machine name renames them at the next `apply`, without reconnecting.
 - **Unsafe profile files — Decided (Q53):** a profile file that someone other than root could change is refused.
 - **As approved in #37:** a named user's NetworkManager profile is limited to that user (`connection.permissions`). Without it, any logged-in user can connect with it and be on the network as that person. NetworkManager then also lets that user read and change the profile directly, their own password included. Checked on Pardus 25: another user can't see, connect or change it.
-  - **Decided (Q59):** that user may read pact's copies of their own profile's certificate and key files, and nobody else may. Newer NetworkManager versions (since the fix for CVE-2025-9615) refuse such a connection otherwise. The issue is #50; until it is solved, the copies are readable only by root (Q42).
+  - **Decided (Q59, changed 2026-12-21):** no user may read a private key, also not the one of their own profile. Public certificates may be read. #50 is closed as not planned. Today every copy is readable only by root (Q42), so private keys already follow this.
+    - A certificate file that also holds its key (PKCS#12, or a PEM file with both) counts as private *(Claude's reading of the answer)*.
+    - NetworkManager versions with the fix for CVE-2025-9615 check that a private connection's user can access its certificates and keys. A user's certificate profile is therefore expected to stop working there. Pardus 25 has 1.52.1, without the fix.
+  - **Open (Q65):** what to do about user certificate profiles on those versions.
 - **When the network refuses the user — Decided (Q56):** pact goes back to the machine connection. That connection is authenticated too, so this isn't the fallback Q16 rules out.
   - As approved in #41: pact logs the error and announces it on the bus, for the front ends to show. Without a machine profile for that network there is nothing to go back to, so Q16 applies: pact logs and raises the error, and the PC stays off that network.
   - As approved in #41: pact doesn't try a refused user again until they log in again, their profile changes or they ask for it, because repeating an expired password can lock a domain account.
@@ -559,7 +562,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #40 Connection names: add the machine name to machine profiles
   - [x] #41 Switch between machine and user authentication at login and logout (needs #37)
   - [x] #48 Go back to the machine's connection as soon as the network refuses the user
-  - [ ] #50 Let users read the certificate files of their own profile
+  - [x] #50 Let users read the certificate files of their own profile (closed as not planned: the answer to Q59 changed)
   - [x] #51 Limit ordinary users to one cable and one Wi-Fi profile
   - [x] #54 Apply the profile limit to administrators too
 - [x] Link the local folder to the GitHub repo
@@ -599,6 +602,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 | # | Question | Options | Current default |
 |---|---|---|---|
 | Q64 | Who may change or delete a profile that an administrator made for a user? The answer to Q63 says that a profile added by `root` belongs to `root`. Today a profile belongs to the account it is for, whoever made it. | (a) The user it is for, as today; (b) only an administrator: the user can use it, but not change it. pact would have to store who made each profile | (a): with (b), a user whose password has changed can't correct it without an administrator |
+| Q65 | How should a named user's certificate profile work on a NetworkManager with the fix for CVE-2025-9615, now that the user may not read the private key (Q59)? Pardus 25 isn't affected today. | (a) Leave it until Pardus gets such a version; (b) look for a way that keeps the key from the user, such as a PKCS#11 token: whether NetworkManager's check allows it isn't known; (c) don't limit these connections to their user: then any logged-in user could connect as that person | (a) |
 
 ---
 
@@ -606,6 +610,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Changed the answer to Q59: no user may read a private key, also not their own profile's; public certificates may be read. Recorded in 2.6. NetworkManager's release notes (1.58) say its fix for CVE-2025-9615 checks access to certificates and keys, so readable public certificates alone aren't expected to satisfy it. The check's source code wasn't read. Closed #50 as not planned, without a code change: every copy stays readable only by root. Opened Q65 (user certificate profiles on those versions).
 - **2026-12-21**: Solved #54: the limit of one cable and one Wi-Fi profile goes by who a profile is for, whoever makes the change. Checked on a throwaway Pardus 25.2 VM: `root` was refused a second cable and a second Wi-Fi profile for a user and for itself, and so was an administrator at the screen for their own account. Turning an any-user profile or another user's into a second one was refused too. Machine profiles weren't part of the VM check, only of the tests. A hotspot made with NetworkManager kept running through the login and logout of a user whose Wi-Fi network had been in range just before; without the hotspot, pact did try that network.
 - **2026-12-21**: Answered Q63 with none of its options, and changed the answer to Q62: nobody can have a second cable or Wi-Fi profile, also not from an administrator. Other types of connection, such as a hotspot, are left to NetworkManager. Recorded in 2.6. Created #54 to take the exception from #51 out of the code. Opened Q64 (who may change a profile that an administrator made for a user).
 - **2026-12-21**: Solved #51: an ordinary user can have one cable and one Wi-Fi profile of their own. Checked on a throwaway Pardus 25.2 VM as a user outside `sudo`, logged in at the screen: creating one of each, being refused a second of each, moving both to other networks, deleting one and creating another, all without a password. Of two requests sent at once, one was refused. `root` could give the user a second cable profile, which the user could then change. Opened Q63 (an administrator's own second profile).
