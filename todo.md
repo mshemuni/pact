@@ -33,6 +33,16 @@ That means **plain GTK 4 without libadwaita** *(Claude's reading of the answer)*
 
 **Proposed:** the layout follows the reference. The sidebar lists the network interfaces and profiles, and the main area shows each interface's status in sections.
 
+**Proposed (#58's implementation, Claude's choices), the CLI:**
+- Commands: `list`, `status`, `show`, `connectors`, `create`, `change`, `apply`, `connect`, `delete` and `check`. Exit codes: 0 for success, 1 for a failure or a problem found, 2 for wrong usage. The `netdev` warning (Q54) doesn't change the exit code.
+- A field `server_name` becomes the option `--server-name`. A field with the name of one of pact's own options, such as `user`, becomes `--setting-user`.
+- A secret is never an argument. `--ask-<field>` asks for it, and `--secrets-stdin` reads `SETTING=VALUE` lines for scripts. An error never repeats an extra argument or an input line, because it may be a secret typed in the wrong place.
+- In a terminal, `create` and `change` also ask for settings that the daemon finds missing, such as the password of an encrypted key.
+- In a text console or over SSH, where no window can ask for a password, `pact` starts polkit's own terminal agent (`pkttyagent`, in `polkitd`), as `systemctl` does.
+- Control characters in names are shown as escapes: any user can choose a network name, and it must not control an administrator's terminal.
+- Ctrl+C stops waiting; the daemon may still finish the change.
+- `check` without a name covers the caller's own profiles, and every profile for `root`.
+
 ### 1.2 Authentication modes — Decided
 
 | # | Mode | Machine auth | User auth | EAP method (Proposed) |
@@ -354,7 +364,8 @@ pact/
   daemon/         root service + API: access.py (who may do what), service.py, bus.py, wire.py,
                   screen.py (who is at the screen), switching.py
   client.py       how the CLI, TUI and GUI talk to the daemon
-  cli/
+  cli/            the command `pact`: commands.py, settings.py (options from the connectors' fields),
+                  app.py (client, language, printing), agent.py (password prompt in a terminal)
   tui/
   gui/
 ```
@@ -565,6 +576,8 @@ If the tests fail, stop and report instead of merging.
   - [x] #50 Let users read the certificate files of their own profile (closed as not planned: the answer to Q59 changed)
   - [x] #51 Limit ordinary users to one cable and one Wi-Fi profile
   - [x] #54 Apply the profile limit to administrators too
+- [x] Create the next issue:
+  - [x] #58 CLI: the `pact` command
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -573,7 +586,8 @@ If the tests fail, stop and report instead of merging.
 - [x] Machine / user profiles and identity switching on login and logout, going back to the machine connection when the network refuses the user (#41)
 - [x] Daemon and its D-Bus API: bus name, polkit actions, error names, and what an ordinary (domain) user may do (#37)
 - [x] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pact's system-wide settings file to hold the prefix (#36)
-- [ ] Connectors: `NoAuth`, `UserPassword`, `Certificate`, `DirectoryService`, `SingleSignOn`
+- [x] Connectors: `NoAuth` (#25), `UserPassword` (#26), `Certificate` (#27)
+- [ ] Connectors: `DirectoryService`, `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
 - [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
 - [ ] Choose the final package and import names (`pact` is free in Debian 13 and Pardus 25; Pardus's own apps are named `pardus-*`)
@@ -586,9 +600,10 @@ If the tests fail, stop and report instead of merging.
 - [ ] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code)
 - [ ] `pact fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25), short `dNSHostName` (Q26)
 - [ ] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix, on a pilot machine
-- [ ] Logging to the journal and the `PactError` exception classes
-- [ ] Translations: gettext setup, Turkish `.po` file, language resolution (setting → locale → English), errors as code + values
-- [ ] CLI, including a `check` that warns when someone who isn't an administrator is in the group `netdev` (Q54)
+- [x] Logging to the journal (#37) and the `PactError` exception classes (#15)
+- [x] Translations: gettext setup, Turkish `.po` file, language resolution, errors as code + values (#24)
+- [ ] The language setting in pact's settings files, system-wide and per user (3.5)
+- [x] CLI, including a `check` that warns when someone who isn't an administrator is in the group `netdev` (Q54) (#58)
 - [ ] TUI
 - [ ] GUI
 - [ ] Connector developer guide
@@ -610,6 +625,8 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #58: the CLI. The choices Claude made are marked Proposed in 1.1. Checked on a throwaway Pardus 25.2 VM (the live image, without a desktop) with `python3-click` 8.1.8 from the repositories, and `hostapd` as the switch. A user outside `sudo` and `netdev`, logged in on a text console, created, checked, changed, connected and deleted their own cable profile without an administrator's password. Creating and changing the machine's profile asked for one in the terminal, and a wrong one was refused. A wrong network password gave a clear message and exit code 1, and the previous settings were back in use. The user's commands worked in Turkish as well. Not checked: Wi-Fi, SSH, a desktop's password window, and certificate profiles. Corrected the "Later" list.
+- **2026-12-21**: Created the next issue: #58 (the CLI). Its command names, options and exit codes are proposed. `pact fix` isn't part of it.
 - **2026-12-21**: Changed the answer to Q59: no user may read a private key, also not their own profile's; public certificates may be read. Recorded in 2.6. NetworkManager's release notes (1.58) say its fix for CVE-2025-9615 checks access to certificates and keys, so readable public certificates alone aren't expected to satisfy it. The check's source code wasn't read. Closed #50 as not planned, without a code change: every copy stays readable only by root. Opened Q65 (user certificate profiles on those versions).
 - **2026-12-21**: Solved #54: the limit of one cable and one Wi-Fi profile goes by who a profile is for, whoever makes the change. Checked on a throwaway Pardus 25.2 VM: `root` was refused a second cable and a second Wi-Fi profile for a user and for itself, and so was an administrator at the screen for their own account. Turning an any-user profile or another user's into a second one was refused too. Machine profiles weren't part of the VM check, only of the tests. A hotspot made with NetworkManager kept running through the login and logout of a user whose Wi-Fi network had been in range just before; without the hotspot, pact did try that network.
 - **2026-12-21**: Answered Q63 with none of its options, and changed the answer to Q62: nobody can have a second cable or Wi-Fi profile, also not from an administrator. Other types of connection, such as a hotspot, are left to NetworkManager. Recorded in 2.6. Created #54 to take the exception from #51 out of the code. Opened Q64 (who may change a profile that an administrator made for a user).

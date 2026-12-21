@@ -8,13 +8,13 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 13:35+0300\n"
+"POT-Creation-Date: 2026-12-21 13:59+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
 #: src/pact/backends/base.py
@@ -99,33 +99,503 @@ msgstr ""
 msgid "doesn't match the certificate"
 msgstr ""
 
+#: src/pact/cli/app.py
+msgid "Working; a login can take a minute or two…"
+msgstr ""
+
+#: src/pact/cli/app.py
+msgid "Stopped waiting. pact's service may still finish the change."
+msgstr ""
+
+#: src/pact/cli/app.py src/pact/cli/__main__.py
+#, python-brace-format
+msgid "Error: {message}"
+msgstr ""
+
+#: src/pact/cli/app.py
+#, python-brace-format
+msgid "{name} (cable)"
+msgstr ""
+
+#: src/pact/cli/app.py
+#, python-brace-format
+msgid "{name} (Wi-Fi)"
+msgstr ""
+
+#: src/pact/cli/app.py src/pact/cli/commands.py
+msgid "the machine"
+msgstr ""
+
+#: src/pact/cli/app.py
+msgid "any user"
+msgstr ""
+
+#: src/pact/cli/app.py
+msgid "unknown"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "[OPTIONS]"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "NAME"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "[NAME]"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Manage 802.1X network authentication."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "COMMAND [ARGUMENTS]..."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "The language of this command's output. By default, the system's."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "List every profile and its status."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "There are no profiles."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "NETWORK"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "FOR"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "CONNECTOR"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "STATUS"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "{state} (broken file)"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Show the status of one profile, or of all."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "REASON"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Show a profile's settings, without its secrets."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Name: {name}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Network: {network}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "For: {owner}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Connector: {label} ({connector})"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "List the installed connectors, or one connector's settings."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "DESCRIPTION"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "secret"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "INTERFACE"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "The cable network on this interface, such as eno1."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "The Wi-Fi network with this name."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "The profile is for the machine itself."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "USER"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "The profile is for this user."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "The profile is for every user without one of their own."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "The way to authenticate; `pact connectors` lists them."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Read secrets from standard input, as SETTING=VALUE lines."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Create a profile and apply it. It is for you, unless you say for whom. In a terminal, you are asked for the settings that are missing."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "give the network with --wired or --wifi"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "give the connector with --connector: {names}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "there is already a profile named {name}; use `pact change`"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "The profile is stored. Correct it with `pact change`, or remove it with `pact delete`."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Created profile {name} for {owner}."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Change the given settings of a profile and apply it. Everything else stays, stored secrets included."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "SETTING"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Remove an optional setting, such as server_name. Can be given more than once."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "nothing to change was given"
+msgstr ""
+
+#: src/pact/cli/commands.py src/pact/cli/settings.py
 #: src/pact/connectors/base.py src/pact/profiles.py
 msgid "unknown setting"
 msgstr ""
 
-#: src/pact/connectors/base.py src/pact/daemon/wire.py src/pact/profiles.py
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "a stored secret can only be replaced, not cleared: {name}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Changed profile {name}."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Profile {name} was already like this."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Apply a stored profile again."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Applied profile {name}."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Profile {name} is up to date."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Try to connect with a profile now."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Connected with profile {name}."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "The network of profile {name} isn't there: the cable is out, or the Wi-Fi network is out of range."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Delete a profile."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Delete without asking."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "nobody can be asked here; use --yes to delete the profile"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Nothing was deleted."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Deleted profile {name}."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Look for problems, and change nothing. Without a name, it checks the profiles you may change without an administrator's password."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "{name}: could not be checked"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "{name}: has problems"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "{name}: no problems found"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "You have no profiles to check."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Not checked, because that needs an administrator: {names}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Warning: {user} is in the group {group} without being an administrator, and can read every stored network password."
+msgstr ""
+
+#: src/pact/cli/commands.py src/pact/daemon/service.py src/pact/profiles.py
+#, python-brace-format
+msgid "no connector named {connector} is installed"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "users"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "give only one of --wired and --wifi"
+msgstr ""
+
+#: src/pact/cli/commands.py src/pact/daemon/wire.py src/pact/profiles.py
+msgid "not a valid interface or network name"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "give only one of --machine, --user and --any-user"
+msgstr ""
+
+#: src/pact/cli/commands.py src/pact/profiles.py
+msgid "not a valid user name"
+msgstr ""
+
+#: src/pact/cli/commands.py src/pact/cli/settings.py
+msgid "yes"
+msgstr ""
+
+#: src/pact/cli/commands.py src/pact/cli/settings.py
+msgid "no"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Delete profile {name}, {network}, for {owner}?"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Status: {status}"
+msgstr ""
+
+#: src/pact/cli/__main__.py
+msgid "Usage:"
+msgstr ""
+
+#: src/pact/cli/__main__.py src/pact/cli/settings.py
+msgid "Options"
+msgstr ""
+
+#: src/pact/cli/__main__.py
+msgid "Commands"
+msgstr ""
+
+#: src/pact/cli/__main__.py
+msgid "Show this message and exit."
+msgstr ""
+
+#: src/pact/cli/__main__.py
+#, python-brace-format
+msgid "Try '{command} {option}' for help."
+msgstr ""
+
+#: src/pact/cli/__main__.py
+msgid "Missing command."
+msgstr ""
+
+#: src/pact/cli/__main__.py
+msgid "Missing argument"
+msgstr ""
+
+#: src/pact/cli/__main__.py
+msgid "No such command {name!r}."
+msgstr ""
+
+#: src/pact/cli/__main__.py
+#, python-brace-format
+msgid "No such option: {name}"
+msgstr ""
+
+#: src/pact/cli/__main__.py
+msgid "Option {name!r} does not take a value."
+msgstr ""
+
+#: src/pact/cli/__main__.py
+msgid "Option {name!r} requires an argument."
+msgstr ""
+
+#: src/pact/cli/__main__.py
+#, python-brace-format
+msgid "Error: {e.message}"
+msgstr ""
+
+#: src/pact/cli/__main__.py
+msgid "--language must be auto, en or tr"
+msgstr ""
+
+#: src/pact/cli/__main__.py
+msgid "Aborted."
+msgstr ""
+
+#: src/pact/cli/__main__.py
+#, python-brace-format
+msgid "Did you mean {options}?"
+msgstr ""
+
+#: src/pact/cli/settings.py
+msgid "TEXT"
+msgstr ""
+
+#: src/pact/cli/settings.py
+msgid "NUMBER"
+msgstr ""
+
+#: src/pact/cli/settings.py
+msgid "YES|NO"
+msgstr ""
+
+#: src/pact/cli/settings.py
+msgid "FILE"
+msgstr ""
+
+#: src/pact/cli/settings.py
+msgid "too many arguments"
+msgstr ""
+
+#: src/pact/cli/settings.py
+#, python-brace-format
+msgid "The connectors' options are missing here: {reason}"
+msgstr ""
+
+#: src/pact/cli/settings.py
+#, python-brace-format
+msgid "Settings of {connector}"
+msgstr ""
+
+#: src/pact/cli/settings.py src/pact/connectors/base.py src/pact/daemon/wire.py
+#: src/pact/profiles.py
 msgid "required"
 msgstr ""
 
-#: src/pact/connectors/base.py
-msgid "must be text"
+#: src/pact/cli/settings.py
+#, python-brace-format
+msgid "default: {default}"
 msgstr ""
 
-#: src/pact/connectors/base.py
+#: src/pact/cli/settings.py src/pact/connectors/base.py
+msgid "must be yes or no"
+msgstr ""
+
+#: src/pact/cli/settings.py src/pact/connectors/base.py
+msgid "must be a number"
+msgstr ""
+
+#: src/pact/cli/settings.py src/pact/connectors/base.py src/pact/daemon/wire.py
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "must be one of: {choices}"
+msgstr ""
+
+#: src/pact/cli/settings.py
+msgid "--secrets-stdin and the --ask options can't be used together"
+msgstr ""
+
+#: src/pact/cli/settings.py
+msgid "--secrets-stdin is for scripts; in a terminal, use the --ask options"
+msgstr ""
+
+#: src/pact/cli/settings.py
+msgid "nobody can be asked for a secret here; use --secrets-stdin"
+msgstr ""
+
+#: src/pact/cli/settings.py
+#, python-brace-format
+msgid "line {line} of standard input must be SETTING=VALUE, once for each of: {names}"
+msgstr ""
+
+#: src/pact/cli/settings.py src/pact/connectors/base.py
 msgid "can't hold control characters, or start or end with a space"
 msgstr ""
 
 #: src/pact/connectors/base.py
-msgid "must be a number"
-msgstr ""
-
-#: src/pact/connectors/base.py
-msgid "must be yes or no"
-msgstr ""
-
-#: src/pact/connectors/base.py src/pact/daemon/wire.py src/pact/profiles.py
-#, python-brace-format
-msgid "must be one of: {choices}"
+msgid "must be text"
 msgstr ""
 
 #: src/pact/connectors/base.py
@@ -232,11 +702,6 @@ msgstr ""
 msgid "required to check the RADIUS server's certificate"
 msgstr ""
 
-#: src/pact/daemon/service.py src/pact/profiles.py
-#, python-brace-format
-msgid "no connector named {connector} is installed"
-msgstr ""
-
 #: src/pact/daemon/service.py
 #, python-brace-format
 msgid "you can have only one cable profile, and you already have {other}"
@@ -276,10 +741,6 @@ msgstr ""
 
 #: src/pact/daemon/wire.py src/pact/profiles.py
 msgid "give exactly one of wired or wifi"
-msgstr ""
-
-#: src/pact/daemon/wire.py src/pact/profiles.py
-msgid "not a valid interface or network name"
 msgstr ""
 
 #: src/pact/errors.py
@@ -344,10 +805,6 @@ msgstr ""
 
 #: src/pact/profiles.py
 msgid "only a user profile has a user"
-msgstr ""
-
-#: src/pact/profiles.py
-msgid "not a valid user name"
 msgstr ""
 
 #: src/pact/profiles.py

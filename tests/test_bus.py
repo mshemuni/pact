@@ -1,6 +1,7 @@
 """Tests for the daemon and its client on a private bus (#37). They need PyGObject, as Pardus 25 has it."""
 
 import gc
+import io
 import logging
 import os
 import pwd
@@ -590,3 +591,39 @@ def test_logind(connect):
 def test_a_file_field_is_what_the_client_opens(client):
     assert client._file_fields("dummy") == [f.name for f in Dummy.fields if f.kind is FieldKind.FILE]
     assert client._file_fields("gone") == []
+
+
+# --- the command `pact` (#58) ----------------------------------------------------------------
+
+
+def test_the_command_from_beginning_to_end(daemon, connect, ca_cert, capsys, monkeypatch):
+    pytest.importorskip("click")
+    from pact.cli.__main__ import run
+
+    monkeypatch.setenv("LANGUAGE", "en")  # run() sets it; this puts it back
+
+    def pact(*arguments):
+        code = run(["--language", "en", *arguments], Client(connect(), interactive=False), False)
+        return code, capsys.readouterr()
+
+    monkeypatch.setattr("sys.stdin", SimpleNamespace(buffer=io.BytesIO(f"password={PASSWORD}\n".encode())))
+    code, output = pact(
+        "create", "office", "--wired", "eno1", "--connector", "dummy", "--identity", "alice",
+        "--check-server", "no", "--ca-cert", str(ca_cert), "--secrets-stdin",
+    )  # fmt: skip
+    assert (code, output.err) == (0, "")
+    assert output.out == f"Created profile office for {ME}.\nStatus: connected\n"
+
+    code, output = pact("show", "office")
+    assert "Identity (identity): alice" in output.out and str(utils.FILES_DIR) in output.out
+    assert PASSWORD not in output.out
+    assert pact("change", "office", "--identity", "bob")[0] == 0  # keeps the copied file and the password
+    assert pact("check")[0] == 0
+    assert "office" in pact("list")[1].out
+
+    code, output = pact("change", "office", "--machine")
+    assert code == 1 and "you are not allowed to do this" in output.err
+    code, output = pact("change", "office", "--ca-cert", str(ca_cert) + "-missing", "--retries", "2")
+    assert code == 1 and "ca_cert: must be a readable file" in output.err
+    assert pact("delete", "office", "--yes")[0] == 0
+    assert daemon.service.profiles(None) == []

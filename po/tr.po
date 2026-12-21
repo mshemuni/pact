@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 13:35+0300\n"
+"POT-Creation-Date: 2026-12-21 13:59+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -99,34 +99,504 @@ msgstr "zorunlu, çünkü sertifika dosyasında anahtar yok"
 msgid "doesn't match the certificate"
 msgstr "sertifikayla eşleşmiyor"
 
+#: src/pact/cli/app.py
+msgid "Working; a login can take a minute or two…"
+msgstr "Çalışıyor; oturum açma bir iki dakika sürebilir…"
+
+#: src/pact/cli/app.py
+msgid "Stopped waiting. pact's service may still finish the change."
+msgstr "Bekleme bırakıldı. pact servisi değişikliği yine de tamamlayabilir."
+
+#: src/pact/cli/app.py src/pact/cli/__main__.py
+#, python-brace-format
+msgid "Error: {message}"
+msgstr "Hata: {message}"
+
+#: src/pact/cli/app.py
+#, python-brace-format
+msgid "{name} (cable)"
+msgstr "{name} (kablo)"
+
+#: src/pact/cli/app.py
+#, python-brace-format
+msgid "{name} (Wi-Fi)"
+msgstr "{name} (kablosuz)"
+
+#: src/pact/cli/app.py src/pact/cli/commands.py
+msgid "the machine"
+msgstr "makine"
+
+#: src/pact/cli/app.py
+msgid "any user"
+msgstr "her kullanıcı"
+
+#: src/pact/cli/app.py
+msgid "unknown"
+msgstr "bilinmiyor"
+
+#: src/pact/cli/commands.py
+msgid "[OPTIONS]"
+msgstr "[SEÇENEKLER]"
+
+#: src/pact/cli/commands.py
+msgid "NAME"
+msgstr "AD"
+
+#: src/pact/cli/commands.py
+msgid "[NAME]"
+msgstr "[AD]"
+
+#: src/pact/cli/commands.py
+msgid "Manage 802.1X network authentication."
+msgstr "802.1X ağ kimlik doğrulamasını yönetir."
+
+#: src/pact/cli/commands.py
+msgid "COMMAND [ARGUMENTS]..."
+msgstr "KOMUT [ARGÜMANLAR]..."
+
+#: src/pact/cli/commands.py
+msgid "The language of this command's output. By default, the system's."
+msgstr "Bu komutun çıktısının dili. Varsayılan, sistemin dilidir."
+
+#: src/pact/cli/commands.py
+msgid "List every profile and its status."
+msgstr "Tüm profilleri ve durumlarını listeler."
+
+#: src/pact/cli/commands.py
+msgid "There are no profiles."
+msgstr "Hiç profil yok."
+
+#: src/pact/cli/commands.py
+msgid "NETWORK"
+msgstr "AĞ"
+
+#: src/pact/cli/commands.py
+msgid "FOR"
+msgstr "KİMİN İÇİN"
+
+#: src/pact/cli/commands.py
+msgid "CONNECTOR"
+msgstr "BAĞLAYICI"
+
+#: src/pact/cli/commands.py
+msgid "STATUS"
+msgstr "DURUM"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "{state} (broken file)"
+msgstr "{state} (dosyası bozuk)"
+
+#: src/pact/cli/commands.py
+msgid "Show the status of one profile, or of all."
+msgstr "Bir profilin ya da tüm profillerin durumunu gösterir."
+
+#: src/pact/cli/commands.py
+msgid "REASON"
+msgstr "NEDEN"
+
+#: src/pact/cli/commands.py
+msgid "Show a profile's settings, without its secrets."
+msgstr "Bir profilin ayarlarını, gizli bilgileri olmadan gösterir."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Name: {name}"
+msgstr "Ad: {name}"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Network: {network}"
+msgstr "Ağ: {network}"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "For: {owner}"
+msgstr "Kimin için: {owner}"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Connector: {label} ({connector})"
+msgstr "Bağlayıcı: {label} ({connector})"
+
+#: src/pact/cli/commands.py
+msgid "List the installed connectors, or one connector's settings."
+msgstr "Kurulu bağlayıcıları ya da bir bağlayıcının ayarlarını listeler."
+
+#: src/pact/cli/commands.py
+msgid "DESCRIPTION"
+msgstr "AÇIKLAMA"
+
+#: src/pact/cli/commands.py
+msgid "secret"
+msgstr "gizli"
+
+#: src/pact/cli/commands.py
+msgid "INTERFACE"
+msgstr "ARAYÜZ"
+
+#: src/pact/cli/commands.py
+msgid "The cable network on this interface, such as eno1."
+msgstr "Bu arayüzdeki kablolu ağ, örneğin eno1."
+
+#: src/pact/cli/commands.py
+msgid "The Wi-Fi network with this name."
+msgstr "Bu addaki kablosuz ağ."
+
+#: src/pact/cli/commands.py
+msgid "The profile is for the machine itself."
+msgstr "Profil makinenin kendisi içindir."
+
+#: src/pact/cli/commands.py
+msgid "USER"
+msgstr "KULLANICI"
+
+#: src/pact/cli/commands.py
+msgid "The profile is for this user."
+msgstr "Profil bu kullanıcı içindir."
+
+#: src/pact/cli/commands.py
+msgid "The profile is for every user without one of their own."
+msgstr "Profil, kendi profili olmayan her kullanıcı içindir."
+
+#: src/pact/cli/commands.py
+msgid "The way to authenticate; `pact connectors` lists them."
+msgstr "Kimlik doğrulama yolu; `pact connectors` bunları listeler."
+
+#: src/pact/cli/commands.py
+msgid "Read secrets from standard input, as SETTING=VALUE lines."
+msgstr "Gizli bilgileri standart girdiden, AYAR=DEĞER satırları olarak okur."
+
+#: src/pact/cli/commands.py
+msgid "Create a profile and apply it. It is for you, unless you say for whom. In a terminal, you are asked for the settings that are missing."
+msgstr "Bir profil oluşturur ve uygular. Kimin için olduğunu belirtmezseniz profil sizin içindir. Uçbirimde, eksik ayarlar size sorulur."
+
+#: src/pact/cli/commands.py
+msgid "give the network with --wired or --wifi"
+msgstr "ağı --wired veya --wifi ile verin"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "give the connector with --connector: {names}"
+msgstr "bağlayıcıyı --connector ile verin: {names}"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "there is already a profile named {name}; use `pact change`"
+msgstr "{name} adında bir profil zaten var; `pact change` kullanın"
+
+#: src/pact/cli/commands.py
+msgid "The profile is stored. Correct it with `pact change`, or remove it with `pact delete`."
+msgstr "Profil kaydedildi. `pact change` ile düzeltin ya da `pact delete` ile silin."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Created profile {name} for {owner}."
+msgstr "{name} profili oluşturuldu. Kimin için: {owner}."
+
+#: src/pact/cli/commands.py
+msgid "Change the given settings of a profile and apply it. Everything else stays, stored secrets included."
+msgstr "Bir profilin verilen ayarlarını değiştirir ve profili uygular. Kayıtlı gizli bilgiler dahil geri kalan her şey aynı kalır."
+
+#: src/pact/cli/commands.py
+msgid "SETTING"
+msgstr "AYAR"
+
+#: src/pact/cli/commands.py
+msgid "Remove an optional setting, such as server_name. Can be given more than once."
+msgstr "server_name gibi isteğe bağlı bir ayarı kaldırır. Birden çok kez verilebilir."
+
+#: src/pact/cli/commands.py
+msgid "nothing to change was given"
+msgstr "değiştirilecek bir şey verilmedi"
+
+#: src/pact/cli/commands.py src/pact/cli/settings.py
 #: src/pact/connectors/base.py src/pact/profiles.py
 msgid "unknown setting"
 msgstr "bilinmeyen ayar"
 
-#: src/pact/connectors/base.py src/pact/daemon/wire.py src/pact/profiles.py
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "a stored secret can only be replaced, not cleared: {name}"
+msgstr "kayıtlı bir gizli bilgi kaldırılamaz, yalnızca değiştirilebilir: {name}"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Changed profile {name}."
+msgstr "{name} profili değiştirildi."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Profile {name} was already like this."
+msgstr "{name} profili zaten böyleydi."
+
+#: src/pact/cli/commands.py
+msgid "Apply a stored profile again."
+msgstr "Kayıtlı bir profili yeniden uygular."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Applied profile {name}."
+msgstr "{name} profili uygulandı."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Profile {name} is up to date."
+msgstr "{name} profili güncel."
+
+#: src/pact/cli/commands.py
+msgid "Try to connect with a profile now."
+msgstr "Bir profille şimdi bağlanmayı dener."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Connected with profile {name}."
+msgstr "{name} profiliyle bağlanıldı."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "The network of profile {name} isn't there: the cable is out, or the Wi-Fi network is out of range."
+msgstr "{name} profilinin ağı yok: kablo takılı değil ya da kablosuz ağ kapsama alanı dışında."
+
+#: src/pact/cli/commands.py
+msgid "Delete a profile."
+msgstr "Bir profili siler."
+
+#: src/pact/cli/commands.py
+msgid "Delete without asking."
+msgstr "Sormadan siler."
+
+#: src/pact/cli/commands.py
+msgid "nobody can be asked here; use --yes to delete the profile"
+msgstr "burada kimseye sorulamaz; profili silmek için --yes kullanın"
+
+#: src/pact/cli/commands.py
+msgid "Nothing was deleted."
+msgstr "Hiçbir şey silinmedi."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Deleted profile {name}."
+msgstr "{name} profili silindi."
+
+#: src/pact/cli/commands.py
+msgid "Look for problems, and change nothing. Without a name, it checks the profiles you may change without an administrator's password."
+msgstr "Sorunları arar, hiçbir şeyi değiştirmez. Ad verilmezse, yönetici parolası olmadan değiştirebileceğiniz profilleri denetler."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "{name}: could not be checked"
+msgstr "{name}: denetlenemedi"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "{name}: has problems"
+msgstr "{name}: sorunlu"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "{name}: no problems found"
+msgstr "{name}: sorun bulunmadı"
+
+#: src/pact/cli/commands.py
+msgid "You have no profiles to check."
+msgstr "Denetlenecek profiliniz yok."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Not checked, because that needs an administrator: {names}"
+msgstr "Yönetici gerektirdiği için denetlenmedi: {names}"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Warning: {user} is in the group {group} without being an administrator, and can read every stored network password."
+msgstr "Uyarı: {user}, yönetici olmadığı halde {group} grubunda ve kayıtlı tüm ağ parolalarını okuyabilir."
+
+#: src/pact/cli/commands.py src/pact/daemon/service.py src/pact/profiles.py
+#, python-brace-format
+msgid "no connector named {connector} is installed"
+msgstr "{connector} adında bir bağlayıcı kurulu değil"
+
+#: src/pact/cli/commands.py
+msgid "users"
+msgstr "kullanıcılar"
+
+#: src/pact/cli/commands.py
+msgid "give only one of --wired and --wifi"
+msgstr "--wired ve --wifi seçeneklerinden yalnızca birini verin"
+
+#: src/pact/cli/commands.py src/pact/daemon/wire.py src/pact/profiles.py
+msgid "not a valid interface or network name"
+msgstr "geçerli bir arayüz ya da ağ adı değil"
+
+#: src/pact/cli/commands.py
+msgid "give only one of --machine, --user and --any-user"
+msgstr "--machine, --user ve --any-user seçeneklerinden yalnızca birini verin"
+
+#: src/pact/cli/commands.py src/pact/profiles.py
+msgid "not a valid user name"
+msgstr "geçerli bir kullanıcı adı değil"
+
+#: src/pact/cli/commands.py src/pact/cli/settings.py
+msgid "yes"
+msgstr "evet"
+
+#: src/pact/cli/commands.py src/pact/cli/settings.py
+msgid "no"
+msgstr "hayır"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Delete profile {name}, {network}, for {owner}?"
+msgstr "{name} profili silinsin mi? Ağ: {network}, kimin için: {owner}"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Status: {status}"
+msgstr "Durum: {status}"
+
+#: src/pact/cli/__main__.py
+msgid "Usage:"
+msgstr "Kullanım:"
+
+#: src/pact/cli/__main__.py src/pact/cli/settings.py
+msgid "Options"
+msgstr "Seçenekler"
+
+#: src/pact/cli/__main__.py
+msgid "Commands"
+msgstr "Komutlar"
+
+#: src/pact/cli/__main__.py
+msgid "Show this message and exit."
+msgstr "Bu iletiyi gösterir ve çıkar."
+
+#: src/pact/cli/__main__.py
+#, python-brace-format
+msgid "Try '{command} {option}' for help."
+msgstr "Yardım için '{command} {option}' komutunu deneyin."
+
+#: src/pact/cli/__main__.py
+msgid "Missing command."
+msgstr "Komut eksik."
+
+#: src/pact/cli/__main__.py
+msgid "Missing argument"
+msgstr "Eksik argüman:"
+
+#: src/pact/cli/__main__.py
+msgid "No such command {name!r}."
+msgstr "{name!r} diye bir komut yok."
+
+#: src/pact/cli/__main__.py
+#, python-brace-format
+msgid "No such option: {name}"
+msgstr "Böyle bir seçenek yok: {name}"
+
+#: src/pact/cli/__main__.py
+msgid "Option {name!r} does not take a value."
+msgstr "{name!r} seçeneği değer almaz."
+
+#: src/pact/cli/__main__.py
+msgid "Option {name!r} requires an argument."
+msgstr "{name!r} seçeneği bir değer ister."
+
+#: src/pact/cli/__main__.py
+#, python-brace-format
+msgid "Error: {e.message}"
+msgstr "Hata: {e.message}"
+
+#: src/pact/cli/__main__.py
+msgid "--language must be auto, en or tr"
+msgstr "--language auto, en veya tr olmalı"
+
+#: src/pact/cli/__main__.py
+msgid "Aborted."
+msgstr "İptal edildi."
+
+#: src/pact/cli/__main__.py
+#, python-brace-format
+msgid "Did you mean {options}?"
+msgstr "Şunu mu demek istediniz: {options}?"
+
+#: src/pact/cli/settings.py
+msgid "TEXT"
+msgstr "METİN"
+
+#: src/pact/cli/settings.py
+msgid "NUMBER"
+msgstr "SAYI"
+
+#: src/pact/cli/settings.py
+msgid "YES|NO"
+msgstr "EVET|HAYIR"
+
+#: src/pact/cli/settings.py
+msgid "FILE"
+msgstr "DOSYA"
+
+#: src/pact/cli/settings.py
+msgid "too many arguments"
+msgstr "çok fazla argüman"
+
+#: src/pact/cli/settings.py
+#, python-brace-format
+msgid "The connectors' options are missing here: {reason}"
+msgstr "Bağlayıcıların seçenekleri burada eksik: {reason}"
+
+#: src/pact/cli/settings.py
+#, python-brace-format
+msgid "Settings of {connector}"
+msgstr "{connector} ayarları"
+
+#: src/pact/cli/settings.py src/pact/connectors/base.py src/pact/daemon/wire.py
+#: src/pact/profiles.py
 msgid "required"
 msgstr "zorunlu"
 
-#: src/pact/connectors/base.py
-msgid "must be text"
-msgstr "metin olmalı"
+#: src/pact/cli/settings.py
+#, python-brace-format
+msgid "default: {default}"
+msgstr "varsayılan: {default}"
 
-#: src/pact/connectors/base.py
+#: src/pact/cli/settings.py src/pact/connectors/base.py
+msgid "must be yes or no"
+msgstr "evet ya da hayır olmalı"
+
+#: src/pact/cli/settings.py src/pact/connectors/base.py
+msgid "must be a number"
+msgstr "sayı olmalı"
+
+#: src/pact/cli/settings.py src/pact/connectors/base.py src/pact/daemon/wire.py
+#: src/pact/profiles.py
+#, python-brace-format
+msgid "must be one of: {choices}"
+msgstr "şunlardan biri olmalı: {choices}"
+
+#: src/pact/cli/settings.py
+msgid "--secrets-stdin and the --ask options can't be used together"
+msgstr "--secrets-stdin ile --ask seçenekleri birlikte kullanılamaz"
+
+#: src/pact/cli/settings.py
+msgid "--secrets-stdin is for scripts; in a terminal, use the --ask options"
+msgstr "--secrets-stdin betikler içindir; uçbirimde --ask seçeneklerini kullanın"
+
+#: src/pact/cli/settings.py
+msgid "nobody can be asked for a secret here; use --secrets-stdin"
+msgstr "burada kimseye gizli bilgi sorulamaz; --secrets-stdin kullanın"
+
+#: src/pact/cli/settings.py
+#, python-brace-format
+msgid "line {line} of standard input must be SETTING=VALUE, once for each of: {names}"
+msgstr "standart girdinin {line}. satırı AYAR=DEĞER biçiminde olmalı; her biri bir kez verilebilir: {names}"
+
+#: src/pact/cli/settings.py src/pact/connectors/base.py
 msgid "can't hold control characters, or start or end with a space"
 msgstr "denetim karakteri içeremez, boşlukla başlayamaz veya bitemez"
 
 #: src/pact/connectors/base.py
-msgid "must be a number"
-msgstr "sayı olmalı"
-
-#: src/pact/connectors/base.py
-msgid "must be yes or no"
-msgstr "evet ya da hayır olmalı"
-
-#: src/pact/connectors/base.py src/pact/daemon/wire.py src/pact/profiles.py
-#, python-brace-format
-msgid "must be one of: {choices}"
-msgstr "şunlardan biri olmalı: {choices}"
+msgid "must be text"
+msgstr "metin olmalı"
 
 #: src/pact/connectors/base.py
 msgid "must be an existing file"
@@ -232,11 +702,6 @@ msgstr "RADIUS sunucusunun sertifikasını doğrular. Bu doğrulama olmadan saht
 msgid "required to check the RADIUS server's certificate"
 msgstr "RADIUS sunucusunun sertifikasını doğrulamak için zorunlu"
 
-#: src/pact/daemon/service.py src/pact/profiles.py
-#, python-brace-format
-msgid "no connector named {connector} is installed"
-msgstr "{connector} adında bir bağlayıcı kurulu değil"
-
 #: src/pact/daemon/service.py
 #, python-brace-format
 msgid "you can have only one cable profile, and you already have {other}"
@@ -277,10 +742,6 @@ msgstr "okunabilir bir dosya olmalı"
 #: src/pact/daemon/wire.py src/pact/profiles.py
 msgid "give exactly one of wired or wifi"
 msgstr "wired ya da wifi'den yalnızca birini verin"
-
-#: src/pact/daemon/wire.py src/pact/profiles.py
-msgid "not a valid interface or network name"
-msgstr "geçerli bir arayüz ya da ağ adı değil"
 
 #: src/pact/errors.py
 msgid "pact failed"
@@ -345,10 +806,6 @@ msgstr "bu bağlayıcı tarafından desteklenmiyor"
 #: src/pact/profiles.py
 msgid "only a user profile has a user"
 msgstr "yalnızca bir kullanıcı profilinin kullanıcısı olur"
-
-#: src/pact/profiles.py
-msgid "not a valid user name"
-msgstr "geçerli bir kullanıcı adı değil"
 
 #: src/pact/profiles.py
 #, python-brace-format

@@ -1,0 +1,416 @@
+"""The commands of ``pact``.
+
+They are built for each run, in the user's language: Click takes help texts
+when a command is made.
+"""
+
+import dataclasses
+import grp
+import os
+import pwd
+
+import click
+
+from pact.backends import State, Target
+from pact.cli import utils
+from pact.cli.app import App
+from pact.cli.settings import Command, SettingsCommand, ask, describe, given, secrets, shown
+from pact.cli.utils import Checker
+from pact.client import ConnectorInfo, ProfileInfo
+from pact.connectors import Connector, Problem, Scope
+from pact.errors import (
+    AuthenticationFailed,
+    AuthenticationTimeout,
+    CommandFailed,
+    InvalidProfile,
+    PactError,
+    ProfileNotFound,
+)
+from pact.i18n import N_
+from pact.profiles import Profile
+
+
+def build(app: App) -> click.Group:
+    """The command ``pact`` with its subcommands."""
+    _ = app.text
+    metavar = _(N_("[OPTIONS]"))
+    name = click.argument("name", metavar=_(N_("NAME")))
+    any_name = click.argument("name", metavar=_(N_("[NAME]")), required=False)
+
+    @click.group(
+        help=_(N_("Manage 802.1X network authentication.")),
+        options_metavar=metavar,
+        subcommand_metavar=_(N_("COMMAND [ARGUMENTS]...")),
+    )
+    # main() reads it before the commands are built. Here it is only documented.
+    @click.option(
+        "--language", metavar="auto|en|tr", expose_value=False,
+        help=_(N_("The language of this command's output. By default, the system's.")),
+    )  # fmt: skip
+    def pact() -> None:
+        pass
+
+    def command(name: str, help: str, cls: type[Command] = Command):  # type: ignore[no-untyped-def]
+        return pact.command(name, cls=cls, app=app, help=_(help), options_metavar=metavar)
+
+    # --- looking ------------------------------------------------------------------------------
+
+    @command("list", N_("List every profile and its status."))
+    def list_() -> None:
+        infos = app.call(app.client.profiles)
+        if not infos:
+            app.say(N_("There are no profiles."))
+            return
+        app.table(
+            (N_("NAME"), N_("NETWORK"), N_("FOR"), N_("CONNECTOR"), N_("STATUS")),
+            [
+                (
+                    info.name,
+                    app.network(info),
+                    app.owner(info),
+                    info.connector or "?",
+                    _(N_("{state} (broken file)"), state=app.state(info.status)) if info.broken else app.state(info.status),
+                )
+                for info in infos
+            ],
+        )
+
+    @command("status", N_("Show the status of one profile, or of all."))
+    @any_name
+    def status(name: str | None) -> None:
+        if name is not None:
+            found = app.call(app.client.status, name)
+            app.echo(app.state(found) + (f": {found.reason}" if found.reason else ""))
+            return
+        infos = app.call(app.client.profiles)
+        if not infos:
+            app.say(N_("There are no profiles."))
+            return
+        app.table(
+            (N_("NAME"), N_("STATUS"), N_("REASON")),
+            [(info.name, app.state(info.status), info.status.reason if info.status else "") for info in infos],
+        )
+
+    @command("show", N_("Show a profile's settings, without its secrets."))
+    @name
+    def show(name: str) -> None:
+        profile = app.ask_daemon(app.client.read, name)
+        info = app.connectors().get(profile.connector)
+        label = info.text(info.label, app.language) if info is not None else profile.connector
+        app.say(N_("Name: {name}"), name=profile.name)
+        app.say(N_("Network: {network}"), network=app.network(profile))
+        app.say(N_("For: {owner}"), owner=app.owner(profile))
+        app.say(N_("Connector: {label} ({connector})"), label=label, connector=profile.connector)
+        fields = {field.name: field for field in info.fields} if info is not None else {}
+        for key, value in profile.settings.items():
+            field = fields.get(key)
+            if field is None or field.secret:  # the daemon never sends a secret; don't rely on it
+                continue
+            app.echo(f"{info.text(field.label, app.language)} ({key}): {shown(app, value)}")  # type: ignore[union-attr]
+
+    @command("connectors", N_("List the installed connectors, or one connector's settings."))
+    @any_name
+    def connectors(name: str | None) -> None:
+        if name is None:
+            app.table(
+                (N_("CONNECTOR"), N_("DESCRIPTION"), N_("FOR")),
+                [
+                    (info.name, info.text(info.label, app.language), _scopes(app, info))
+                    for info in app.connectors().values()
+                ],
+            )
+            return
+        info = _connector(app, name, None)
+        app.echo(f"{info.text(info.label, app.language)} ({info.name})")
+        app.say(N_("For: {owner}"), owner=_scopes(app, info))
+        for field in info.fields:
+            secret = " (" + _(N_("secret")) + ")" if field.secret else ""
+            choices = f" ({', '.join(field.choices)})" if field.choices else ""
+            app.echo(f"  {field.name}{secret}{choices}: {describe(app, info, field)}")
+
+    # --- changing -----------------------------------------------------------------------------
+
+    def profile_options(function):  # type: ignore[no-untyped-def]
+        for option in reversed(
+            [
+                click.option("--wired", metavar=_(N_("INTERFACE")), help=_(N_("The cable network on this interface, such as eno1."))),
+                click.option("--wifi", metavar="SSID", help=_(N_("The Wi-Fi network with this name."))),
+                click.option("--machine", is_flag=True, help=_(N_("The profile is for the machine itself."))),
+                click.option("--user", metavar=_(N_("USER")), help=_(N_("The profile is for this user."))),
+                click.option("--any-user", is_flag=True, help=_(N_("The profile is for every user without one of their own."))),
+                click.option("--connector", metavar=_(N_("CONNECTOR")), help=_(N_("The way to authenticate; `pact connectors` lists them."))),
+                click.option("--secrets-stdin", is_flag=True, help=_(N_("Read secrets from standard input, as SETTING=VALUE lines."))),
+            ]
+        ):  # fmt: skip
+            function = option(function)
+        return function
+
+    @command(
+        "create",
+        N_("Create a profile and apply it. It is for you, unless you say for whom. In a terminal, you are asked for the settings that are missing."),
+        cls=SettingsCommand,
+    )  # fmt: skip
+    @name
+    @profile_options
+    def create(name: str, connector: str | None, secrets_stdin: bool, **options: object) -> None:
+        target, owner = _target(app, options), _owner(app, options)
+        if target is None:
+            raise click.UsageError(_(N_("give the network with --wired or --wifi")))
+        if connector is None:
+            names = ", ".join(app.connectors())
+            raise click.UsageError(_(N_("give the connector with --connector: {names}"), names=names))
+        if _find(app, name) is not None:
+            raise click.UsageError(_(N_("there is already a profile named {name}; use `pact change`"), name=name))
+        info = _connector(app, connector, name)
+        scope, user = owner if owner is not None else (Scope.USER, _me())
+        settings = given(app, info, options) | secrets(app, info, options, secrets_stdin)
+        if app.terminal:
+            for field in info.fields:
+                if field.required and Connector.is_missing(settings.get(field.name)):
+                    settings[field.name] = ask(app, info, field)
+        profile = Profile(name=name, target=target, scope=scope, user=user, connector=connector, settings=settings)
+        profile = _complete(app, info, profile)
+        try:
+            app.change(app.client.save, profile)
+        except (AuthenticationFailed, AuthenticationTimeout, CommandFailed) as error:
+            app.error(error)
+            if _find(app, name) is not None:
+                app.say(N_("The profile is stored. Correct it with `pact change`, or remove it with `pact delete`."), err=True)
+            raise click.exceptions.Exit(utils.FAILURE) from None
+        app.say(N_("Created profile {name} for {owner}."), name=name, owner=app.owner(profile))
+        _say_status(app, name)
+
+    @command(
+        "change",
+        N_("Change the given settings of a profile and apply it. Everything else stays, stored secrets included."),
+        cls=SettingsCommand,
+    )
+    @name
+    @profile_options
+    @click.option(
+        "--clear", metavar=_(N_("SETTING")), multiple=True,
+        help=_(N_("Remove an optional setting, such as server_name. Can be given more than once.")),
+    )  # fmt: skip
+    def change(name: str, connector: str | None, secrets_stdin: bool, clear: tuple[str, ...], **options: object) -> None:
+        target, owner = _target(app, options), _owner(app, options)
+        settings_given = any(value is not None and value is not False for value in options.values())
+        if not (target or owner or connector or secrets_stdin or clear or settings_given):
+            raise click.UsageError(_(N_("nothing to change was given")))
+        old = app.ask_daemon(app.client.read, name)
+        info = _connector(app, connector or old.connector, name)
+        fields = {field.name: field for field in info.fields}
+        settings = dict(old.settings)
+        if info.name != old.connector:
+            before = {field.name: field.kind for field in _connector(app, old.connector, name).fields}
+            settings = {k: v for k, v in settings.items() if k in fields and fields[k].kind is before.get(k)}
+        for key in clear:
+            field = fields.get(key)
+            if field is None:
+                raise InvalidProfile([Problem(key, N_("unknown setting"))], name=name)
+            if field.secret:
+                raise click.UsageError(_(N_("a stored secret can only be replaced, not cleared: {name}"), name=key))
+            settings.pop(key, None)
+        settings |= given(app, info, options) | secrets(app, info, options, secrets_stdin)
+        scope, user = owner if owner is not None else (old.scope, old.user)
+        profile = Profile(
+            name=name, target=target or old.target, scope=scope, user=user, connector=info.name, settings=settings
+        )
+        profile = _complete(app, info, profile)
+        changed = app.change(app.client.save, profile)
+        app.say(N_("Changed profile {name}.") if changed else N_("Profile {name} was already like this."), name=name)
+        _say_status(app, name)
+
+    @command("apply", N_("Apply a stored profile again."))
+    @name
+    def apply(name: str) -> None:
+        changed = app.change(app.client.apply, name)
+        app.say(N_("Applied profile {name}.") if changed else N_("Profile {name} is up to date."), name=name)
+        _say_status(app, name)
+
+    @command("connect", N_("Try to connect with a profile now."))
+    @name
+    def connect(name: str) -> int:
+        if app.change(app.client.connect, name):
+            app.say(N_("Connected with profile {name}."), name=name)
+            return utils.SUCCESS
+        app.say(N_("The network of profile {name} isn't there: the cable is out, or the Wi-Fi network is out of range."), name=name, err=True)  # fmt: skip
+        return utils.FAILURE
+
+    @command("delete", N_("Delete a profile."))
+    @name
+    @click.option("--yes", is_flag=True, help=_(N_("Delete without asking.")))
+    def delete(name: str, yes: bool) -> int:
+        info = _find(app, name)
+        if info is None:
+            raise ProfileNotFound(name=name)
+        if not yes:
+            if not app.terminal:
+                raise click.UsageError(_(N_("nobody can be asked here; use --yes to delete the profile")))
+            if not _confirm(app, info):
+                app.say(N_("Nothing was deleted."), err=True)
+                return utils.FAILURE
+        if not app.ask_daemon(app.client.delete, name):
+            raise ProfileNotFound(name=name)
+        app.say(N_("Deleted profile {name}."), name=name)
+        return utils.SUCCESS
+
+    # --- checking --------------------------------------------------------------------------------
+
+    @command(
+        "check",
+        N_("Look for problems, and change nothing. Without a name, it checks the profiles you may change without an administrator's password."),
+    )  # fmt: skip
+    @any_name
+    def check(name: str | None) -> int:
+        left_out: list[str] = []
+        if name is not None:
+            names = [name]
+        else:
+            infos = app.call(app.client.profiles)
+            names = [info.name for info in infos if info.own or os.geteuid() == 0]
+            left_out = [info.name for info in infos if info.name not in names]
+        found = False
+        for each in names:
+            try:
+                problems = app.ask_daemon(app.client.check, app.ask_daemon(app.client.read, each))
+            except InvalidProfile as error:
+                problems = list(error.problems)
+            except PactError as error:
+                if name is not None:
+                    raise
+                app.say(N_("{name}: could not be checked"), name=each)
+                app.error(error)
+                found = True
+                continue
+            if problems:
+                found = True
+                app.say(N_("{name}: has problems"), name=each)
+                app.problems(problems)
+            else:
+                app.say(N_("{name}: no problems found"), name=each)
+        if name is None and not names:
+            app.say(N_("You have no profiles to check."))
+        if left_out:
+            app.say(N_("Not checked, because that needs an administrator: {names}"), names=", ".join(left_out))
+        for user in outsiders():
+            app.say(
+                N_("Warning: {user} is in the group {group} without being an administrator, and can read every stored network password."),
+                err=True, user=user, group=utils.NETWORK_GROUP,
+            )  # fmt: skip
+        return utils.FAILURE if found else utils.SUCCESS
+
+    return pact
+
+
+# --- what the commands share ---------------------------------------------------------------------
+
+
+def _me() -> str:
+    """The account running the command."""
+    return pwd.getpwuid(os.getuid()).pw_name
+
+
+def _find(app: App, name: str) -> ProfileInfo | None:
+    return next((info for info in app.call(app.client.profiles) if info.name == name), None)
+
+
+def _connector(app: App, connector: str, profile: str | None) -> ConnectorInfo:
+    info = app.connectors().get(connector)
+    if info is not None:
+        return info
+    if profile is None:
+        raise click.UsageError(app.text(N_("no connector named {connector} is installed"), connector=connector))
+    problem = Problem("connector", N_("no connector named {connector} is installed"), {"connector": connector})
+    raise InvalidProfile([problem], name=profile)
+
+
+def _scopes(app: App, info: ConnectorInfo) -> str:
+    texts = {Scope.MACHINE: N_("the machine"), Scope.USER: N_("users")}
+    return ", ".join(app.text(texts[scope]) for scope in Scope if scope in info.scopes)
+
+
+def _target(app: App, options: dict[str, object]) -> Target | None:
+    """The network given with ``--wired`` or ``--wifi``, taken out of ``options``."""
+    wired, wifi = options.pop("wired"), options.pop("wifi")
+    if wired is not None and wifi is not None:
+        raise click.UsageError(app.text(N_("give only one of --wired and --wifi")))
+    try:
+        if wired is not None:
+            return Target.wired(str(wired))
+        if wifi is not None:
+            return Target.wifi(str(wifi))
+    except ValueError:
+        raise click.UsageError(app.text(N_("not a valid interface or network name"))) from None
+    return None
+
+
+def _owner(app: App, options: dict[str, object]) -> tuple[Scope, str | None] | None:
+    """Whom the profile is for, if that was given, taken out of ``options``."""
+    machine, user, any_user = options.pop("machine"), options.pop("user"), options.pop("any_user")
+    if sum((bool(machine), user is not None, bool(any_user))) > 1:
+        raise click.UsageError(app.text(N_("give only one of --machine, --user and --any-user")))
+    if machine:
+        return Scope.MACHINE, None
+    if any_user:
+        return Scope.USER, None
+    if user is None:
+        return None
+    if not Checker.is_user_name(user):  # an empty one would mean any user
+        raise click.UsageError(app.text(N_("not a valid user name")))
+    return Scope.USER, str(user)
+
+
+def _complete(app: App, info: ConnectorInfo, profile: Profile) -> Profile:
+    """In a terminal, ask for the settings that turn out to be needed, such as the password of an encrypted key.
+
+    Which ones are needed can depend on the others, and only the daemon knows
+    the stored secrets, so it is asked after each round. A setting that was
+    given but is wrong is an error, not a question.
+    """
+    if not app.terminal:
+        return profile
+    fields = {field.name: field for field in info.fields}
+    while True:
+        problems = app.ask_daemon(app.client.check, profile)
+        if not problems:
+            return profile
+        if any(p.field not in fields or not Connector.is_missing(profile.settings.get(p.field)) for p in problems):
+            raise InvalidProfile(problems, name=profile.name)
+        app.problems(problems, err=True)
+        answers = {p.field: ask(app, info, fields[p.field]) for p in problems}
+        profile = dataclasses.replace(profile, settings={**profile.settings, **answers})
+
+
+def _confirm(app: App, info: ProfileInfo) -> bool:
+    """Ask yes or no, in the user's language or in English. The default is no."""
+    yes, no = app.text(N_("yes")), app.text(N_("no"))
+    question = app.text(N_("Delete profile {name}, {network}, for {owner}?"), name=info.name, network=app.network(info), owner=app.owner(info))  # fmt: skip
+    while True:
+        answer = click.prompt(
+            utils.Fixer.to_printable(f"{question} [{yes}/{no}]"), default="", show_default=False, err=True
+        )
+        word = answer.strip().lower()
+        if word in ("yes", "y", yes, yes[0]):
+            return True
+        if word in ("", "no", "n", no, no[0]):
+            return False
+
+
+def _say_status(app: App, name: str) -> None:
+    """How a profile does after a change. That it can't be told is no failure of the change."""
+    try:
+        status = app.call(app.client.status, name)
+    except PactError:
+        return
+    if status.state is not State.NOT_CONFIGURED:  # "no authentication" has nothing to connect with
+        app.say(N_("Status: {status}"), status=app.state(status) + (f": {status.reason}" if status.reason else ""))
+
+
+def outsiders() -> list[str]:
+    """The members of ``netdev`` who aren't administrators (Q54)."""
+    try:
+        group = grp.getgrnam(utils.NETWORK_GROUP)
+    except KeyError:
+        return []
+    members = set(group.gr_mem) | {account.pw_name for account in pwd.getpwall() if account.pw_gid == group.gr_gid}
+    return sorted(user for user in members if not Checker.is_administrator(user))
