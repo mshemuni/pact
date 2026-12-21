@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 14:32+0300\n"
+"POT-Creation-Date: 2026-12-21 14:50+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -97,6 +97,19 @@ msgstr ""
 
 #: src/pact/certificates.py
 msgid "doesn't match the certificate"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "not issued by the expected CA"
+msgstr ""
+
+#: src/pact/certificates.py
+#, python-brace-format
+msgid "made for {names}, not for {name}"
+msgstr ""
+
+#: src/pact/certificates.py
+msgid "a part of the certificate can't be read"
 msgstr ""
 
 #: src/pact/cli/app.py
@@ -787,6 +800,30 @@ msgstr ""
 #: src/pact/errors.py
 #, python-brace-format
 msgid "could not back up {path}, so it was not changed: {reason}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the certificate requested from {source} on {requested} is still pending, so no other is requested"
+msgstr ""
+
+#: src/pact/errors.py
+msgid "no certificate request is pending"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the answer from {source} isn't a certificate"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the new certificate with serial number {serial} can't be used: {reason}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{path} can't be read, or holds no CA certificate"
 msgstr ""
 
 #: src/pact/errors.py

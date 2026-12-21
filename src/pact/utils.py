@@ -20,6 +20,8 @@ FILES_DIR = Path("/var/lib/pact/files")
 # refused private key never reaches the disk.
 RUNTIME_DIR = Path("/run/pact")
 PROFILE_NAME_MAX = 64
+# Certificates that pact requested itself, and their keys (pact/certificate_store.py).
+CERTIFICATES_DIR = Path("/var/lib/pact/certificates")
 
 # pact's system-wide settings (pact/settings.py). Cable connections are named
 # <prefix>-<interface> (Q50, Q52); this is the prefix when none is set.

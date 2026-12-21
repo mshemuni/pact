@@ -26,7 +26,8 @@ from pact.daemon import utils
 from pact.daemon.access import account_name, user_id
 from pact.daemon.screen import Person, Screen
 from pact.errors import AuthenticationFailed, PactError, ProfileNotFound
-from pact.profiles import Profile, Profiles, write_file
+from pact.files import write_file
+from pact.profiles import Profile, Profiles
 
 log = logging.getLogger(__name__)
 

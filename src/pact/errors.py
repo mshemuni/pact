@@ -105,6 +105,44 @@ class BackupFailed(PactError):
     template = N_("could not back up {path}, so it was not changed: {reason}")
 
 
+class CertificateRequestPending(PactError):
+    """A certificate was requested and the result isn't known, so no other may be requested. Values: ``source``, ``requested``."""
+
+    code = "certificate-request-pending"
+    template = N_("the certificate requested from {source} on {requested} is still pending, so no other is requested")
+
+
+class NoCertificateRequest(PactError):
+    """There is no certificate request to finish or cancel."""
+
+    code = "no-certificate-request"
+    template = N_("no certificate request is pending")
+
+
+class CertificateUnreadable(PactError):
+    """What the CA sent isn't a certificate. The request stays pending, as the CA may have issued one. Values: ``source``."""
+
+    code = "certificate-unreadable"
+    template = N_("the answer from {source} isn't a certificate")
+
+
+class CertificateRejected(PactError):
+    """A new certificate failed pact's checks and is never used. Values: ``serial``, ``reason``.
+
+    The CA's administrators can revoke it by its serial number, in hexadecimal.
+    """
+
+    code = "certificate-rejected"
+    template = N_("the new certificate with serial number {serial} can't be used: {reason}")
+
+
+class IssuerUnreadable(PactError):
+    """The file with the issuing CA's certificate can't be used. Values: ``path``."""
+
+    code = "issuer-unreadable"
+    template = N_("{path} can't be read, or holds no CA certificate")
+
+
 class ProfileNotFound(PactError):
     """No profile has this name. Values: ``name``."""
 
