@@ -16,7 +16,11 @@ requires-python = ">=3.12"
 # Runtime dependencies come from the Pardus repositories (todo.md 1.8, Q23).
 # Pardus 25 ships python3-cryptography 43.0.0. The daemon and its clients also need
 # PyGObject (python3-gi). It is left out here because pip has to compile it.
-dependencies = ["cryptography>=43"]
+# Pardus 25 ships python3-click 8.1.8.
+dependencies = ["cryptography>=43", "click>=8.1"]
+
+[project.scripts]
+pact = "pact.cli.__main__:main"
 
 # pact's own connectors are found the same way as third-party ones (todo.md 2.5).
 # The name on the left must match the connector's `name`.
