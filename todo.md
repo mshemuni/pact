@@ -584,6 +584,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Create the next issue:
   - [x] #58 CLI: the `pact` command
   - [x] #60 CLI: a clear message when PyGObject is missing, and venv setup docs
+  - [x] #65 Development venv: PyGObject 3.50.2 leaks open files
 - [ ] Solve the next issues:
   - [ ] #61 Certificate store: keep enrolled certificates and switch between them safely
   - [ ] #62 AD CS client: request a machine certificate over RPC (needs #61, and a real AD CS to finish)
@@ -628,6 +629,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 |---|---|---|---|
 | Q64 | Who may change or delete a profile that an administrator made for a user? The answer to Q63 says that a profile added by `root` belongs to `root`. Today a profile belongs to the account it is for, whoever made it. | (a) The user it is for, as today; (b) only an administrator: the user can use it, but not change it. pact would have to store who made each profile | (a): with (b), a user whose password has changed can't correct it without an administrator |
 | Q65 | How should a named user's certificate profile work on a NetworkManager with the fix for CVE-2025-9615, now that the user may not read the private key (Q59)? Pardus 25 isn't affected today. | (a) Leave it until Pardus gets such a version; (b) look for a way that keeps the key from the user, such as a PKCS#11 token: whether NetworkManager's check allows it isn't known; (c) don't limit these connections to their user: then any logged-in user could connect as that person | (a) |
+| Q66 | Should the daemon protect itself against PyGObject versions that leave every file a client sends open (#65)? Pardus 25 has 3.50.0, which doesn't. 3.50.2 does, and by their source 3.52 to 3.56 too. With one of those, any user could use up the daemon's files. | (a) Leave it until Pardus gets such a version: `test_no_file_stays_open` fails with it; (b) the daemon takes the files out of each message itself (`Gio.UnixFDList.steal_fds()`) and closes them; a little memory per request still leaks | (a) |
 
 ---
 
@@ -635,6 +637,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #65: `CONTRIBUTING.md` installs `PyGObject==3.50.0`, the version in Pardus 25. The open files noted under #60 come from a bug in PyGObject 3.50.2, not from pact. With 3.50.0 every test passes on Debian 12, in new venvs with Python 3.12 and 3.13, and a Debian 13 container with Pardus 25's package versions doesn't leak either. Not checked on a Pardus 25 PC. Opened Q66 (whether the daemon should protect itself).
 - **2026-12-21**: Solved #60: without PyGObject, `pact` gives a message that names `python3-gi`, in English and Turkish, and exit code 1. `CONTRIBUTING.md` explains the development venv. Compiling PyGObject 3.50.2 with pip was tried on Debian 12 with Python 3.12 and 3.13; the venv with the system's PyGObject was not tried. `test_no_file_stays_open` in `tests/test_bus.py` fails on that machine (GLib 2.74), also without this change: one open file stays behind for every request that carries a file. The cause isn't known yet.
 - **2026-12-21**: The user said pact must be able to get and renew certificates. Created the next issues for it: #61 (certificate store), #62 (AD CS client) and #63 (connector and renewal), with the defaults recorded in 1.6.
 - **2026-12-21**: Solved #58: the CLI. The choices Claude made are marked Proposed in 1.1. Checked on a throwaway Pardus 25.2 VM (the live image, without a desktop) with `python3-click` 8.1.8 from the repositories, and `hostapd` as the switch. A user outside `sudo` and `netdev`, logged in on a text console, created, checked, changed, connected and deleted their own cable profile without an administrator's password. Creating and changing the machine's profile asked for one in the terminal, and a wrong one was refused. A wrong network password gave a clear message and exit code 1, and the previous settings were back in use. The user's commands worked in Turkish as well. Not checked: Wi-Fi, SSH, a desktop's password window, and certificate profiles. Corrected the "Later" list.
