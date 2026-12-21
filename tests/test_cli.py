@@ -21,7 +21,7 @@ from pact.cli import commands, utils
 from pact.cli.__main__ import run
 from pact.cli.agent import Agent
 from pact.cli.utils import Checker, Fixer
-from pact.client import ConnectorInfo, ProfileInfo
+from pact.client import Client, ConnectorInfo, ProfileInfo
 from pact.connectors import Field, FieldKind, Scope
 from pact.errors import AccessDenied, AuthenticationFailed, ProfileNotFound, ServiceUnavailable
 from pact.profiles import Profile, Profiles
@@ -503,6 +503,20 @@ def test_no_command_shows_a_traceback(pact, client, command):
     result = pact(*command)
     assert (result.code, result.out) == (1, "")
     assert result.err == "Error: pact's service can't be reached: no such service\n"
+
+
+@pytest.mark.parametrize(
+    ("language", "message"),
+    [("en", "Error: PyGObject can't be loaded ("), ("tr", "Hata: PyGObject yüklenemiyor (")],
+)
+def test_missing_pygobject_gives_a_message(capsys, monkeypatch, language, message):
+    compile_po(TR_PO, root_utils.LOCALE_DIR, "tr")
+    for module in ("gi", "gi.repository"):
+        monkeypatch.setitem(sys.modules, module, None)  # importing it fails
+    assert run(["--language", language, "connectors"], Client(), terminal=False) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.startswith(message) and "python3-gi" in err and len(err.splitlines()) == 1
 
 
 def test_help_works_without_the_daemon(pact, client):

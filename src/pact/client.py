@@ -20,7 +20,7 @@ from pact.backends import State, Status
 from pact.connectors import Connector, FieldKind, Problem
 from pact.daemon import utils, wire
 from pact.daemon.wire import ConnectorInfo, ProfileInfo
-from pact.errors import PactError, ServiceUnavailable
+from pact.errors import PactError, PyGObjectMissing, ServiceUnavailable
 from pact.profiles import Profile
 
 if TYPE_CHECKING:
@@ -102,7 +102,7 @@ class Client:
         connection is in use instead. It is called from the GLib main loop of
         the thread that calls this, so that thread must run one.
         """
-        from gi.repository import Gio
+        Gio, _GLib = _pygobject()
 
         def receive(_connection, _sender, _path, _interface, _signal, parameters, *_data):  # type: ignore[no-untyped-def]
             profile, machine_connected, _text, plain = parameters.unpack()
@@ -126,7 +126,7 @@ class Client:
 
     def _send(self, method: str, profile: Profile) -> tuple:
         """Call a method that takes a profile, with its files open."""
-        from gi.repository import Gio, GLib
+        Gio, GLib = _pygobject()
 
         settings = {key: value for key, value in profile.settings.items() if value is not None}
         descriptors, files = Gio.UnixFDList(), {}
@@ -157,7 +157,7 @@ class Client:
         return [field.name for field in info.fields if field.kind is FieldKind.FILE] if info is not None else []
 
     def _bus(self) -> "Gio.DBusConnection":
-        from gi.repository import Gio, GLib
+        Gio, GLib = _pygobject()
 
         if self._connection is None:
             try:
@@ -169,7 +169,7 @@ class Client:
     def _call(
         self, method: str, arguments: "GLib.Variant | str | None" = None, *values: object, descriptors: object = None
     ) -> tuple:
-        from gi.repository import Gio, GLib
+        Gio, GLib = _pygobject()
 
         message = Gio.DBusMessage.new_method_call(utils.BUS_NAME, utils.OBJECT_PATH, utils.INTERFACE, method)
         if isinstance(arguments, str):
@@ -191,6 +191,15 @@ class Client:
         if answer.get_message_type() is Gio.DBusMessageType.ERROR:
             raise _error(answer.get_error_name(), content)
         return content
+
+
+def _pygobject():  # type: ignore[no-untyped-def]
+    """``Gio`` and ``GLib``. Imported only when needed, so ``pact --help`` works without PyGObject."""
+    try:
+        from gi.repository import Gio, GLib
+    except ImportError as error:  # not installed, or built for another Python version
+        raise PyGObjectMissing(reason=str(error)) from None
+    return Gio, GLib
 
 
 def _error(name: str, content: tuple) -> PactError:

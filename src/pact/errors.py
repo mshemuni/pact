@@ -73,6 +73,13 @@ class ServiceUnavailable(PactError):
     template = N_("pact's service can't be reached: {reason}")
 
 
+class PyGObjectMissing(PactError):
+    """A client can't talk to the daemon, because Python can't load PyGObject. Values: ``reason``."""
+
+    code = "pygobject-missing"
+    template = N_("PyGObject can't be loaded ({reason}); on Pardus it is in the package python3-gi")
+
+
 class InternalError(PactError):
     """Something unexpected went wrong in the daemon. Clients get no details, as those could hold anything."""
 
