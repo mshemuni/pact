@@ -335,6 +335,151 @@ def test_a_missing_profile_is_reported_before_asking_for_a_password(service, pol
     assert polkit.asked == []
 
 
+# --- how many a user can have (Q60, #51) --------------------------------------------------------------
+
+CABLE_LIMIT = "you can have only one cable profile, and you already have office"
+WIFI_LIMIT = "you can have only one Wi-Fi profile, and you already have office"
+each_kind = pytest.mark.parametrize(
+    "first, second, message",
+    [(WIRED, Target.wired("eno2"), CABLE_LIMIT), (WIFI, Target.wifi("Guest"), WIFI_LIMIT)],
+    ids=["cable", "Wi-Fi"],
+)
+
+
+def refused(service, caller, profile):
+    """What ``check`` and ``save`` say is wrong with the profile's network, which must be the same."""
+    problems = service.check(caller, profile, {})
+    with pytest.raises(InvalidProfile) as caught:
+        service.save(caller, profile, {})
+    assert list(caught.value.problems) == problems
+    return [problem.message() for problem in problems if problem.field == "target"]
+
+
+@each_kind
+def test_a_second_profile_of_a_kind_is_refused(service, profiles, backend, polkit, first, second, message):
+    service.save(ALICE, make(target=first), {})
+    before = dict(backend.profiles)
+    assert refused(service, ALICE, make(name="second", target=second)) == [message]
+    assert refused(service, ALICE, make(name="second", target=first)) == [message]  # the same network
+    assert profiles.names() == ["office"]
+    assert backend.profiles == before
+    assert set(polkit.asked) == {Right.OWN}  # and no password helps
+
+
+def test_the_limit_is_reported_with_the_other_problems(service):
+    service.save(ALICE, make(), {})
+    problems = service.check(ALICE, make(name="second", target=Target.wired("eno2"), identity=""), {})
+    assert [problem.field for problem in problems] == ["target", "identity"]
+
+
+def test_one_cable_and_one_wifi_profile(service, profiles):
+    service.save(ALICE, make(), {})
+    service.save(ALICE, make(name="wifi", target=WIFI), {})
+    service.save(BOB, make(name="bobs", user="bob"), {})
+    assert profiles.names() == ["bobs", "office", "wifi"]
+
+
+@each_kind
+def test_a_profile_can_be_changed_and_replaced(service, profiles, first, second, message):
+    service.save(ALICE, make(target=first), {})
+    assert service.save(ALICE, make(target=second), {}) is True
+    other_connector = Profile(name="office", target=second, scope=Scope.USER, user="alice", connector="none")
+    assert service.save(ALICE, other_connector, {}) is True
+    service.delete(ALICE, "office")
+    assert service.save(ALICE, make(name="new", target=first), {}) is True
+    assert profiles.names() == ["new"]
+
+
+def test_changing_a_profile_to_the_other_kind(service, profiles):
+    service.save(ALICE, make(name="mine"), {})
+    service.save(ALICE, make(name="mine", target=WIFI), {})
+    service.save(ALICE, make(), {})
+    assert refused(service, ALICE, make(name="mine", target=WIRED)) == [CABLE_LIMIT]
+    assert refused(service, ALICE, make(target=Target.wifi("Guest"))) == [WIFI_LIMIT.replace("office", "mine")]
+    assert (profiles.load("mine").target, profiles.load("office").target) == (WIFI, WIRED)
+
+
+@pytest.mark.parametrize("name", ["alice", "alice@corp.example"])
+def test_a_profile_from_an_administrator_counts_by_user_id(service, profiles, name):
+    profiles.save(make(user=name))
+    assert refused(service, ALICE, make(name="second", target=Target.wired("eno2"))) == [CABLE_LIMIT]
+    assert refused(service, ALICE, make(name="second", target=Target.wired("eno2"), user="alice@corp.example")) == [CABLE_LIMIT]
+
+
+@each_other
+def test_other_peoples_profiles_dont_count(service, profiles, whose):
+    profiles.save(make(name="theirs", **whose))
+    assert service.save(ALICE, make(), {}) is True
+
+
+def test_a_profile_with_a_broken_file_still_counts(service, profiles):
+    profiles.save(make())
+    path = Path(utils.PROFILE_DIR) / "office.ini"
+    path.write_text(path.read_text().replace("dummy", "no-such-connector"))
+    assert refused(service, ALICE, make(name="second", target=Target.wired("eno2"))) == [CABLE_LIMIT]
+
+
+def test_someone_who_already_has_several_keeps_them(service, profiles, screen):
+    for name in ("office", "second", "third"):
+        profiles.save(make(name=name, target=Target.wired(name)))
+    screen.log_in(ALICE)
+    for name in ("office", "second", "third"):
+        profile = make(name=name, target=Target.wired(name))
+        assert service.check(ALICE, profile, {}) == []
+        assert service.save(ALICE, make(name=name, target=Target.wired(name), identity="new"), {}) is True
+        assert service.save(ALICE, make(name=name, target=Target.wired(f"{name}2")), {}) is True
+        assert service.apply(ALICE, name) is False
+        assert service.connect(ALICE, name) is True
+    fourth = make(name="fourth", target=Target.wired("eno4"))
+    assert refused(service, ALICE, fourth) == [CABLE_LIMIT]
+    service.delete(ALICE, "third")
+    assert refused(service, ALICE, fourth) == [CABLE_LIMIT]
+    assert service.save(ALICE, make(name="wifi", target=WIFI), {}) is True
+
+
+@each_kind
+def test_an_administrator_can_give_a_user_more(service, profiles, polkit, first, second, message):
+    service.save(ALICE, make(target=first), {})
+    polkit.allowed = {Right.ALL}
+    more = make(name="second", target=second)
+    assert service.check(ROOT, more, {}) == []
+    assert service.save(ROOT, more, {}) is True
+    polkit.allowed = {Right.OWN}
+    assert service.save(ALICE, make(name="second", target=second, identity="new"), {}) is True
+
+
+def test_an_administrators_password_lifts_the_limit(service, profiles, polkit):
+    """Alice replaces a Wi-Fi profile that isn't hers with a second cable profile of her own."""
+    service.save(ALICE, make(), {})
+    profiles.save(make(name="shared", target=WIFI, user=None))
+    second = make(name="shared", target=Target.wired("eno2"))
+    with pytest.raises(AccessDenied):
+        service.save(ALICE, second, {})
+    polkit.allowed = {Right.ALL}
+    assert service.check(ALICE, second, {}) == []
+    assert service.save(ALICE, second, {}) is True
+
+
+def test_two_requests_at_once_cant_both_get_through(service, profiles, polkit):
+    both_allowed = threading.Barrier(2)
+    polkit.meanwhile = lambda: both_allowed.wait(10)
+    results = []
+
+    def save(number):
+        try:
+            results.append(service.save(ALICE, make(name=f"p{number}", target=Target.wired(f"eno{number}")), {}))
+        except InvalidProfile as error:
+            results.append([problem.field for problem in error.problems])
+
+    threads = [threading.Thread(target=save, args=(number,)) for number in (1, 2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert sorted(results, key=str) == [True, ["target"]]
+    assert len(profiles.names()) == 1
+
+
 # --- files ---------------------------------------------------------------------------------------------
 
 

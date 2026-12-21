@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 10:29+0300\n"
+"POT-Creation-Date: 2026-12-21 11:19+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -235,6 +235,16 @@ msgstr ""
 #: src/pact/daemon/service.py src/pact/profiles.py
 #, python-brace-format
 msgid "no connector named {connector} is installed"
+msgstr ""
+
+#: src/pact/daemon/service.py
+#, python-brace-format
+msgid "you can have only one cable profile, and you already have {other}"
+msgstr ""
+
+#: src/pact/daemon/service.py
+#, python-brace-format
+msgid "you can have only one Wi-Fi profile, and you already have {other}"
 msgstr ""
 
 #: src/pact/daemon/service.py
