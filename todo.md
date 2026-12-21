@@ -27,6 +27,10 @@ pact has three user interfaces:
 
 That means **plain GTK 4 without libadwaita** *(Claude's reading of the answer)*. A libadwaita app always draws its own Adwaita style and ignores the system GTK theme, so it wouldn't pick up the Pardus theme the way the reference app does. For the record: most Pardus Python apps are still GTK 3 (27 of the 32 repositories found on 2026-12-18), and 4 of the 5 GTK 4 ones (e.g. Parental Control) use libadwaita. If the GUI should follow those instead, switching to libadwaita is easy: `gir1.2-adw-1` 1.7.6 is in Debian 13.
 
+**Who uses the GUI — Decided (Q48):** an ordinary user, most probably a domain user, who is neither a local administrator nor a domain administrator. The GUI must work for them. What they may do without an administrator's password is in 2.4 (Q51).
+
+**Proposed:** the CLI and TUI follow the same rule, because the daemon decides by who is calling, not by which front end they use (2.4).
+
 **Proposed:** the layout follows the reference. The sidebar lists the network interfaces and profiles, and the main area shows each interface's status in sections.
 
 ### 1.2 Authentication modes — Decided
@@ -245,13 +249,16 @@ Notes:
 
 **Secrets — Decided (Q38):** secrets (passwords, a private key's password) are **stored in pact's NetworkManager profile**, a root-only file, as NetworkManager does by default for system profiles. That covers machine auth at boot and the domain-login password alike. They never appear in `nmcli` arguments, which every local user can read. Instead pact writes them by feeding `nmcli connection edit` on its standard input. That must be tested on Pardus 25.
 
+**Who else can read them (found 2026-12-21):** the file is root-only, but NetworkManager itself shows a system profile's secrets to anyone allowed to change system profiles. Debian's rule allows that, without a password, to logged-in members of the groups `sudo` and `netdev`. Ordinary and domain users aren't in them unless someone adds them. Seen in Debian's packaging source and on a Pardus 23 machine; still to be confirmed on Pardus 25. What pact does about it is open (Q54).
+
 **Proposed (not decided):**
 - Rule 3 applies whether pact edits a file itself or runs a tool that changes it. pact backs up the files it knows the tool will touch, for example:
   - `pam-auth-update` changes `/etc/pam.d/common-*`;
   - `adcli update` can change `/etc/krb5.keytab`, and with `--add-samba-data` also Samba's `secrets.tdb`;
   - `nmcli` writes profiles under `/etc/NetworkManager/system-connections/`.
 - **Backup location — Decided (Q40): `/var/backups/pact`**, Debian's usual place for backups. Each change gets `/var/backups/pact/<date-time>/<original path>`.
-  - Proposed: owner and permissions are kept, and the directory is root-only, because some backed-up files hold secrets (keytab, `secrets.tdb`, NetworkManager profiles). Each change is logged with its backup path, and backups are never deleted automatically.
+  - **Decided (Q47):** backups are kept, and only root can read them. Some hold secrets (keytab, `secrets.tdb`, NetworkManager profiles, private keys). Q47 asked about profiles' copied files; applying the answer to every backup is *(Claude's reading of the answer)*.
+  - Proposed: owner and permissions are kept inside that root-only directory, and each change is logged with its backup path.
 - **Failed change — Decided (Q39): re-apply the previous settings.** When a changed profile fails to connect, pact puts the previous settings back through `nmcli`, then logs it and raises the error (Q16). The machine stays on its last working 802.1X profile and can still be reached. `nmcli device checkpoint`, which the pilot's install guide uses for manual testing, isn't used: it waits for someone to confirm the change and otherwise rolls it back.
   - Proposed: pact reads the profile's current settings, secrets included, before changing it. That is the same read `apply` does to compare. On a first `apply` there is no earlier pact profile to go back to. Removing the new one would leave the link without 802.1X (Q16), so pact keeps it and only logs and raises the error.
 - Where no tool exists, pact edits the file with a format-aware writer (never `sed`), after the backup, and checks the result with the owner's checker where one exists. Example: no tool sets `ad_update_samba_machine_account_password` (Q25), so pact writes it into `sssd.conf`, runs `sssctl config-check` (`sssd-tools`, in the Pardus repositories), then restarts SSSD.
@@ -311,11 +318,13 @@ So:
 **D-Bus — Proposed (not decided):**
 - The daemon is on the **system bus** as `tr.org.pardus.pact`, following Pardus's `tr.org.pardus.<app>` naming. The name changes with the final package name (Q19).
 - It runs as a systemd service of `Type=dbus`, with a D-Bus activation file, so a client call starts it if it isn't running. Its D-Bus policy file ships in the `pact` package.
-- **Authorization through polkit** (`polkitd` 126, in the Pardus repositories):
-  - any local user may read status;
-  - changing settings, enrolling and `pact fix` need admin authentication (`auth_admin_keep`);
+- **What an ordinary user may do — Decided (Q51):** without an administrator's password, they see every status and create, change, delete and connect their own user profiles. Machine profiles, any-user profiles and other users' profiles need an administrator.
+- **Authorization through polkit** (`polkitd` 126, in the Pardus repositories) enforces that:
+  - whatever Q51 leaves to an administrator, and `pact fix`, needs admin authentication (`auth_admin_keep`);
+  - a profile is the caller's own when its account has the caller's user ID, taken from the bus, never from what the client says;
   - the PAM hook's password handoff is accepted only from a root caller, checked through the bus.
   - The policy file follows Pardus's naming: `tr.org.pardus.pact.policy`.
+- **Files an ordinary user picks** (certificate, private key): the client opens the file as that user and passes the open file to the daemon, never a path. The daemon runs as root, so given a path it would copy files the user can't read, such as another user's private key.
 - Errors travel as D-Bus error names such as `tr.org.pardus.pact.Error.AuthenticationFailed`, carrying their values, so clients translate them (3.5).
 - **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pact needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
 
@@ -343,14 +352,20 @@ The answers below were given by approving the drafted issues with the defaults p
 - **Secrets — Decided (Q44):** a profile's secrets live only in its NetworkManager profile (Q38). pact's own files never hold them. A later `apply`, such as the daily run, reuses the stored ones. If someone deletes the NetworkManager profile, the secret must be entered again.
 - **Files — Decided (Q42):** files a profile refers to (CA certificate, client certificate, private key) are copied into a root-only directory under `/var/lib/pact/` when the profile is applied, and NetworkManager uses the copies, so nobody can swap or delete them behind pact's back.
 - **NetworkManager profiles — Decided (Q45):** every pact profile gets its own NetworkManager profile, with its own settings and secrets: a target's machine profile and each of its user profiles. Switching between machine and user only changes which one is active, so no secret is ever overwritten. This changes #18's backend, which kept one NetworkManager profile per target: its profile ID and name now include the scope and, for a user profile, the user.
-- **Who a user profile is for — Decided (Q46):** one named local account, or any user, which covers everyone without a profile of their own (e.g. domain-login SSO later). A target has at most one machine profile, one profile per named user and one any-user profile.
+- **Who a user profile is for — Decided (Q46):** one named account, or any user, which covers everyone without a profile of their own (e.g. domain-login SSO later). A target has at most one machine profile, one profile per named user and one any-user profile. The account can be a local or a domain one, since most users are probably domain users (Q48) *(Claude's reading of the answers)*.
+- **Replaced copies — Decided (Q47):** when a copied file is replaced or its profile is deleted, the old copy is backed up and the backup is kept, readable only by root (1.10).
+- **Secrets in a profile file — Decided (Q49):** a profile file with a secret written into it is refused until the secret is removed. Chosen by Claude; the user left it open ("Use common sense"). Using the secret would break Q44, and ignoring it would leave a password lying in the file. The NetworkManager profile isn't touched, so the machine stays connected.
+- **Connection names — Decided (Q50):** Wi-Fi uses the SSID, and cable uses the organization's prefix. **Decided (Q52):** they name the connection as users see it: the SSID, or `<prefix>-<interface>` such as `<prefix>-eno1`. The profile file still names the interface (`wired = eno1`).
+  - Proposed: the prefix is a setting in pact's system-wide configuration, not part of the code, because nothing organization-specific lives in code (1.4). Without one, pact uses `pact`.
+  - Proposed: a user profile adds its user, e.g. `Corp (alice)`, so a network's machine and user profiles (Q45) can be told apart. pact finds its NetworkManager profiles by UUID, never by name, so changing the names is safe.
+- **Unsafe profile files — Decided (Q53):** a profile file that someone other than root could change is refused.
+- **Proposed:** a named user's NetworkManager profile is limited to that user (`connection.permissions`). Without it, any logged-in user can connect with it and be on the network as that person. NetworkManager then also lets that user read and change the profile directly, their own password included.
 - **Proposed:** until the switching issue, user profiles are created with autoconnect off, so the machine profile stays in use.
 - **Proposed (#28's implementation):**
-  - File layout (Q50): a `[profile]` section with `wired = <interface>` or `wifi = <SSID>`, `scope`, `user` (user profiles; left out for any user) and `connector`, and a `[settings]` section with the connector's settings by field name. Booleans are written `yes`/`no`. `%` is plain text, and keys keep their case.
+  - File layout: a `[profile]` section with `wired = <interface>` or `wifi = <SSID>`, `scope`, `user` (user profiles; left out for any user) and `connector`, and a `[settings]` section with the connector's settings by field name. Booleans are written `yes`/`no`. `%` is plain text, and keys keep their case.
   - A copy is named after its content's hash (`/var/lib/pact/files/<profile>/<field>-<hash>.<ext>`), so applying the same file again changes nothing, and a failed change can go back to the old copy. `save` writes the copies' paths into the profile, so the original files may go. The connector checks the copy, so what is checked is what NetworkManager uses.
-  - Copies no longer in use are backed up, then deleted (Q47).
   - A connector's secret field gets back the stored secret with the same `EapSettings` name (`password`, `private_key_password`). A secret field with another name must be given at every `apply`.
-  - A profile file that someone other than root could change is refused (Q48), and so is a secret written into a profile file (Q49). Read errors never quote the file's content.
+  - Read errors never quote the file's content.
   - If the backend fails on a profile it already had, the old profile file and copies are put back, as the backend puts its old settings back (Q39). A new profile is kept.
 
 ---
@@ -495,13 +510,17 @@ If the tests fail, stop and report instead of merging.
   - [x] #27 `Certificate` connector (EAP-TLS) and certificate checks (needs #24)
   - [x] #28 Profiles: store pact's profiles and apply them
   - [ ] #29 Check the NetworkManager backend on Pardus 25
+- [x] Create the next issues:
+  - [ ] #36 Connection names: the SSID for Wi-Fi, a prefix for cable
+  - [ ] #37 Daemon: D-Bus service, and what an ordinary user may do
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
 - [x] Abstract auth connector base class (#17)
 - [x] Abstract supplicant backend base class + NetworkManager backend (#18)
 - [ ] Machine / user profiles and identity switching on login and logout
-- [ ] Daemon and its D-Bus API: bus name, polkit actions, error names
+- [ ] Daemon and its D-Bus API: bus name, polkit actions, error names, and what an ordinary (domain) user may do (#37)
+- [ ] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pact's system-wide settings file to hold the prefix (#36)
 - [ ] Connectors: `NoAuth`, `UserPassword`, `Certificate`, `DirectoryService`, `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
 - [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
@@ -530,10 +549,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
-| Q47 | When a profile's copied file (a certificate or private key) is replaced or the profile deleted, is the old copy backed up? Backups are never deleted automatically, so old private keys pile up in `/var/backups/pact` (root-only). | (a) back up, as rule 3 of 1.10 says; (b) don't back up pact's own copies; (c) back up, but keep only the last few | (a), as implemented in #28 *(Proposed)* |
-| Q48 | A profile file that someone other than root could change (not owned by root, writable by group or others, a symlink, or in such a directory): | (a) refuse it; (b) use it with a warning | (a), as implemented in #28 *(Proposed)* |
-| Q49 | A secret (e.g. `password`) written by hand into a profile file: | (a) refuse the profile until it is removed; (b) ignore the secret with a warning; (c) use it | (a), as implemented in #28 *(Proposed)* |
-| Q50 | How a profile file names its target | (a) `wired = eno1` or `wifi = Corp`; (b) `target = wired:eno1`; (c) `type = wired` plus `interface = eno1` / `ssid = Corp` | (a), as implemented in #28 *(Proposed)* |
+| Q54 | Logged-in members of the groups `sudo` and `netdev` can read the secrets in pact's NetworkManager profiles, the machine's password included (1.10). `sudo` members are administrators anyway; `netdev` members need not be. | (a) accept it: ordinary users stay out of `netdev`, and `check` warns when someone is in it without being an administrator; (b) pact ships a polkit rule that asks `netdev` members for an administrator's password, for every system connection, not only pact's | (a) *(Proposed)* |
 
 ---
 
@@ -541,6 +557,9 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Created the next issues: #36 (connection names and pact's settings file) and #37 (the daemon, its D-Bus API and what an ordinary user may do).
+- **2026-12-21**: Answered Q51–Q53 with option (a) for all three, by approving that proposal ("Yes, draft them"). Q51: an ordinary user sees every status and manages their own user profiles; everything else needs an administrator. Q52: the cable prefix names the connection as users see it, `<prefix>-<interface>`. Q53: a profile file others could change is refused, as #28 does. Drafted two issues, connection names and the daemon; not created on GitHub yet. Opened Q54, found while drafting: NetworkManager shows stored secrets to members of `sudo` and `netdev`.
+- **2026-12-21**: Answered Q47–Q50. Q47: replaced copies are backed up and kept, readable only by root, as #28 does. Q48: the GUI must work for an ordinary user, most probably a domain user, who is neither a local nor a domain administrator; this drops the proposal that every change needs admin authentication. Q49: left to Claude ("Use common sense"), who chose to refuse a profile file with a secret in it, as #28 does. Q50: Wi-Fi uses the SSID and cable uses the organization's prefix. Opened Q51 (what an ordinary user may do), Q52 (what the cable prefix names) and Q53 (Q48's own question, profile files others could change, which the answer didn't settle). Recorded in 1.1, 1.10, 2.4 and 2.6.
 - **2026-12-18**: Solved #28: profiles are stored as root-only INI files in `/etc/pact/profiles/` without secrets, their files copied under `/var/lib/pact/files/`, and applied through the backend. The backend now keeps one NetworkManager profile per target and owner (Q45, Q46) and can read its stored secrets back. Q47–Q50 are implemented with their proposed defaults.
 - **2026-12-18**: Opened Q47–Q50 while solving #28, for choices its implementation had to make: backing up replaced copies of certificates and keys (Q47), profile files others could change (Q48), secrets written into profile files (Q49), and how a profile file names its target (Q50). Each is implemented with its proposed default. The other implementation choices are listed as Proposed in 2.6.
 - **2026-12-18**: Answered Q45 and Q46, raised while planning #28. Q45: every pact profile gets its own NetworkManager profile (the machine one and each user one), because with one NetworkManager profile per target, switching to a user profile would overwrite the machine's secret, which by Q44 is stored nowhere else. Q46: a user profile is for one named local account or for any user. Recorded in 2.6; #28 needs its text updated, including the backend change.
