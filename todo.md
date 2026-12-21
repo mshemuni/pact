@@ -317,7 +317,7 @@ So:
 
 **D-Bus — Proposed (not decided):**
 - The daemon is on the **system bus** as `tr.org.pardus.pact`, following Pardus's `tr.org.pardus.<app>` naming. The name changes with the final package name (Q19).
-- It runs as a systemd service of `Type=dbus`, with a D-Bus activation file, so a client call starts it if it isn't running. Its D-Bus policy file ships in the `pact` package.
+- It runs as a systemd service of `Type=dbus`, with a D-Bus activation file, so a client call starts it if it isn't running. It also starts at boot (Decided, below). Its D-Bus policy file ships in the `pact` package.
 - **What an ordinary user may do — Decided (Q51):** without an administrator's password, they see every status and create, change, delete and connect their own user profiles. Machine profiles, any-user profiles and other users' profiles need an administrator.
 - **Authorization through polkit** (`polkitd` 126, in the Pardus repositories) enforces that:
   - whatever Q51 leaves to an administrator, and `pact fix`, needs admin authentication (`auth_admin_keep`);
@@ -325,8 +325,9 @@ So:
   - the PAM hook's password handoff is accepted only from a root caller, checked through the bus.
   - The policy file follows Pardus's naming: `tr.org.pardus.pact.policy`.
 - **Failed logins — Decided (Q58):** the daemon follows NetworkManager's state changes and remembers the last 802.1X result, so status can say "failed". Asking NetworkManager afterwards is too late: on Pardus 25 it clears the reason as soon as a connection fails (#29).
-  - Proposed: the daemon therefore starts at boot, not only when a client calls it. Otherwise it would miss a login that fails before anyone opens pact.
-  - Proposed: logins NetworkManager starts by itself count too, not only those from `apply`. A refusal and no answer are told apart as `apply` does, by wpa_supplicant's messages in the journal.
+  - **Decided:** the daemon therefore starts at boot, not only when a client calls it. Otherwise it would miss a login that fails before anyone opens pact.
+  - **Decided:** logins NetworkManager starts by itself count too, not only those from `apply`.
+  - Proposed: a refusal and no answer are told apart as `apply` does, by wpa_supplicant's messages in the journal.
 - **Files an ordinary user picks** (certificate, private key): the client opens the file as that user and passes the open file to the daemon, never a path. The daemon runs as root, so given a path it would copy files the user can't read, such as another user's private key.
 - Errors travel as D-Bus error names such as `tr.org.pardus.pact.Error.AuthenticationFailed`, carrying their values, so clients translate them (3.5).
 - **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pact needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
@@ -570,6 +571,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Decided two points that follow from Q58: the daemon starts at boot, and logins NetworkManager starts by itself count too, not only those from `apply`. Recorded in 2.4 and in #37.
 - **2026-12-21**: Answered Q58 with option (a), "Use the daemon": the daemon follows NetworkManager's state changes and remembers the last 802.1X result, so status can say "failed". Recorded in 2.4 and added to #37. Proposed with it: the daemon starts at boot. No open questions remain.
 - **2026-12-21**: Solved #29: checked the NetworkManager backend on a throwaway Pardus 25.2 VM (NetworkManager 1.52.1, Python 3.13), with ports nobody answers on and a small EAP-TTLS test switch. Wrong there and fixed, with tests:
   - in the plain `C` locale `nmcli` prints `?` for every non-ASCII character, which broke Turkish passwords, SSIDs and the backup of their profiles; pact now uses `C.UTF-8`;
