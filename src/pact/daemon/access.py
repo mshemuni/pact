@@ -62,6 +62,20 @@ def user_id(name: str) -> int | None:
         return None
 
 
+def same_user(profile: Profile, other: Profile) -> bool:
+    """Whether both profiles are for the same named user. Machine and any-user profiles are for nobody in particular.
+
+    One person's names have one user ID. Accounts the system doesn't know, such
+    as when the domain can't be reached, are compared by name.
+    """
+    if profile.scope is not Scope.USER or other.scope is not Scope.USER or profile.user is None or other.user is None:
+        return False
+    if profile.user == other.user:
+        return True
+    uid = user_id(profile.user)
+    return uid is not None and uid == user_id(other.user)
+
+
 class Access:
     """Decides what a caller may do. ``authorize`` asks polkit; tests pass a fake."""
 

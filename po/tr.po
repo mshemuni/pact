@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 11:17+0300\n"
+"POT-Creation-Date: 2026-12-21 13:35+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -246,6 +246,16 @@ msgstr "yalnızca bir kablolu ağ profiliniz olabilir ve zaten bir tane var: {ot
 #, python-brace-format
 msgid "you can have only one Wi-Fi profile, and you already have {other}"
 msgstr "yalnızca bir Wi-Fi profiliniz olabilir ve zaten bir tane var: {other}"
+
+#: src/pact/daemon/service.py
+#, python-brace-format
+msgid "user {user} can have only one cable profile, and already has {other}"
+msgstr "{user} kullanıcısının yalnızca bir kablolu ağ profili olabilir ve zaten bir tane var: {other}"
+
+#: src/pact/daemon/service.py
+#, python-brace-format
+msgid "user {user} can have only one Wi-Fi profile, and already has {other}"
+msgstr "{user} kullanıcısının yalnızca bir Wi-Fi profili olabilir ve zaten bir tane var: {other}"
 
 #: src/pact/daemon/service.py
 msgid "doesn't take a file"
