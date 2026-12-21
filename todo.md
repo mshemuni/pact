@@ -195,6 +195,11 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - The PAM hook (e.g. `pam_exec` with `expose_authtok`) hands the password only to the daemon, over its local API. The daemon accepts it only from root and never logs it. The only place it is written is that root-only profile (Q38).
   - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking. pact's own RPC client (Q23) can use the user's ticket just as it uses the machine's; `certmonger-session` (1.8) is the other option.
 - *Enrolled certificate*: works for machine and user, then EAP-TLS, as in Certificate mode. Certificates must be renewed before they expire. AD CS can be reached two ways: over RPC (MS-ICPR), which every AD CS offers and which the existing code uses (1.4), or through the optional CEP/CES web services, which is all `cepces` speaks.
+- **As approved in #61, #62 and #63**, by accepting the drafted defaults *(Claude's reading of the answer)*:
+  - renewal starts 30 days before expiry, adjustable, or when a third of a short lifetime is left;
+  - for the first request, the PC must already reach the domain and the CA; pact reports it if it can't;
+  - with an expired certificate on a blocked 802.1X port, pact says so and keeps trying daily;
+  - machine certificates only for now; user certificates get their own issue.
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
   - `DomainLoginSSO` extends `DirectoryService`
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
@@ -578,6 +583,11 @@ If the tests fail, stop and report instead of merging.
   - [x] #54 Apply the profile limit to administrators too
 - [x] Create the next issue:
   - [x] #58 CLI: the `pact` command
+  - [x] #60 CLI: a clear message when PyGObject is missing, and venv setup docs
+- [ ] Solve the next issues:
+  - [ ] #61 Certificate store: keep enrolled certificates and switch between them safely
+  - [ ] #62 AD CS client: request a machine certificate over RPC (needs #61, and a real AD CS to finish)
+  - [ ] #63 Enrolled certificate connector, with automatic renewal (needs #61 and #62)
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -625,6 +635,8 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-21**: Solved #60: without PyGObject, `pact` gives a message that names `python3-gi`, in English and Turkish, and exit code 1. `CONTRIBUTING.md` explains the development venv. Compiling PyGObject 3.50.2 with pip was tried on Debian 12 with Python 3.12 and 3.13; the venv with the system's PyGObject was not tried. `test_no_file_stays_open` in `tests/test_bus.py` fails on that machine (GLib 2.74), also without this change: one open file stays behind for every request that carries a file. The cause isn't known yet.
+- **2026-12-21**: The user said pact must be able to get and renew certificates. Created the next issues for it: #61 (certificate store), #62 (AD CS client) and #63 (connector and renewal), with the defaults recorded in 1.6.
 - **2026-12-21**: Solved #58: the CLI. The choices Claude made are marked Proposed in 1.1. Checked on a throwaway Pardus 25.2 VM (the live image, without a desktop) with `python3-click` 8.1.8 from the repositories, and `hostapd` as the switch. A user outside `sudo` and `netdev`, logged in on a text console, created, checked, changed, connected and deleted their own cable profile without an administrator's password. Creating and changing the machine's profile asked for one in the terminal, and a wrong one was refused. A wrong network password gave a clear message and exit code 1, and the previous settings were back in use. The user's commands worked in Turkish as well. Not checked: Wi-Fi, SSH, a desktop's password window, and certificate profiles. Corrected the "Later" list.
 - **2026-12-21**: Created the next issue: #58 (the CLI). Its command names, options and exit codes are proposed. `pact fix` isn't part of it.
 - **2026-12-21**: Changed the answer to Q59: no user may read a private key, also not their own profile's; public certificates may be read. Recorded in 2.6. NetworkManager's release notes (1.58) say its fix for CVE-2025-9615 checks access to certificates and keys, so readable public certificates alone aren't expected to satisfy it. The check's source code wasn't read. Closed #50 as not planned, without a code change: every copy stays readable only by root. Opened Q65 (user certificate profiles on those versions).

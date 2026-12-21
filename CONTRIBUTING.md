@@ -93,10 +93,46 @@ msgfmt --check --statistics --output-file=/dev/null po/tr.po
 
 The tests fail when `po/pact.pot` is out of date, or when `po/tr.po` misses a text, has a fuzzy one, or changes a placeholder.
 
+## Development venv
+
+pact needs PyGObject (the module `gi`), which `pip install -e .` doesn't install: on Pardus it comes from the package `python3-gi`. There are two ways to have it in a venv.
+
+**With the system's PyGObject**, on Pardus 25 or Debian 13. It only works with the system's own Python version, and the venv must see the system's packages:
+
+```bash
+sudo apt install python3-venv python3-gi
+```
+
+```bash
+/usr/bin/python3 -m venv --system-site-packages .venv
+```
+
+```bash
+.venv/bin/pip install -e ".[dev]" "click==8.1.8"
+```
+
+**With any other Python**, such as one from pyenv, pip compiles PyGObject. That needs a C compiler and the development files of GObject introspection, cairo and libffi:
+
+```bash
+sudo apt install gcc pkg-config libgirepository1.0-dev libcairo2-dev libffi-dev
+```
+
+```bash
+python3 -m venv .venv
+```
+
+```bash
+.venv/bin/pip install -e ".[dev]" "click==8.1.8" "PyGObject>=3.50,<3.51"
+```
+
+These are the versions in Pardus 25. Newer PyGObject releases need other development files (`girepository-2.0`), and the tests of the CLI don't run with Click 8.2 or newer.
+
+The command `pact` also needs pact's daemon on the system bus, and says that the service can't be reached without it. `tests/test_bus.py` runs the daemon and its client on a private bus instead, so it needs no installed daemon.
+
 ## Tests
 
 ```bash
 python3 -m pytest
 ```
 
-The tests never touch the system. Those in `tests/test_bus.py` run the daemon and its client on a private D-Bus bus. They need PyGObject and `dbus-daemon`, and are skipped without them, so run them on Pardus 25 or Debian 13 (`python3-gi`, `dbus`, `python3-pytest`, `python3-cryptography`) before changing `src/pact/daemon/` or `src/pact/client.py`.
+The tests never touch the system. Those in `tests/test_bus.py` run the daemon and its client on a private D-Bus bus. They need PyGObject and `dbus-daemon`, and are skipped without them, so run them in a venv set up as above, or on Pardus 25 or Debian 13 (`python3-gi`, `dbus`, `python3-pytest`, `python3-cryptography`), before changing `src/pact/daemon/` or `src/pact/client.py`.

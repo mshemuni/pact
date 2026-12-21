@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 13:59+0300\n"
+"POT-Creation-Date: 2026-12-21 14:32+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -769,6 +769,11 @@ msgstr "çok fazla istek bekliyor; bunlar bitince yeniden deneyin"
 #, python-brace-format
 msgid "pact's service can't be reached: {reason}"
 msgstr "pact hizmetine ulaşılamıyor: {reason}"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "PyGObject can't be loaded ({reason}); on Pardus it is in the package python3-gi"
+msgstr "PyGObject yüklenemiyor ({reason}); Pardus'ta python3-gi paketindedir"
 
 #: src/pact/errors.py
 msgid "something went wrong in pact's service; its log has the details"
