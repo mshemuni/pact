@@ -193,6 +193,23 @@ class CertificateOutcomeUnknown(PactError):
     )
 
 
+class RenewalStopped(PactError):
+    """The last certificate failed pact's checks, so the daily run requests no other. Values: ``source``."""
+
+    code = "renewal-stopped"
+    template = N_(
+        "the last certificate from {source} couldn't be used, so no other is requested "
+        "until an administrator renews it with `pact certificate renew`"
+    )
+
+
+class NoCertificate(PactError):
+    """A profile needs a certificate that pact hasn't got yet."""
+
+    code = "no-certificate"
+    template = N_("pact has no certificate for this profile yet")
+
+
 class ProfileNotFound(PactError):
     """No profile has this name. Values: ``name``."""
 

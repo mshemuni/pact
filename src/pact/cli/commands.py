@@ -16,18 +16,42 @@ from pact.cli import utils
 from pact.cli.app import App
 from pact.cli.settings import Command, SettingsCommand, ask, describe, given, secrets, shown
 from pact.cli.utils import Checker
-from pact.client import ConnectorInfo, ProfileInfo
+from pact.client import CertificateInfo, ConnectorInfo, ProfileInfo
 from pact.connectors import Connector, Problem, Scope
 from pact.errors import (
     AuthenticationFailed,
     AuthenticationTimeout,
+    CertificateOutcomeUnknown,
+    CertificateRejected,
+    CertificateRequestPending,
+    CertificateRequestRefused,
+    CertificateRequestWaiting,
+    CertificateUnreadable,
     CommandFailed,
+    DnsHostNameWrong,
+    EnrollmentFailed,
     InvalidProfile,
+    MachineAccountMissing,
+    NoCertificateRequest,
     PactError,
     ProfileNotFound,
 )
 from pact.i18n import N_
 from pact.profiles import Profile
+
+# A new profile stays stored after these.
+_LOGIN_FAILED = (AuthenticationFailed, AuthenticationTimeout, CommandFailed)
+_NO_CERTIFICATE = (
+    CertificateOutcomeUnknown,
+    CertificateRejected,
+    CertificateRequestPending,
+    CertificateRequestRefused,
+    CertificateRequestWaiting,
+    CertificateUnreadable,
+    DnsHostNameWrong,
+    EnrollmentFailed,
+    MachineAccountMissing,
+)
 
 
 def build(app: App) -> click.Group:
@@ -172,10 +196,13 @@ def build(app: App) -> click.Group:
         profile = _complete(app, info, profile)
         try:
             app.change(app.client.save, profile)
-        except (AuthenticationFailed, AuthenticationTimeout, CommandFailed) as error:
+        except (*_LOGIN_FAILED, *_NO_CERTIFICATE) as error:
             app.error(error)
             if _find(app, name) is not None:
-                app.say(N_("The profile is stored. Correct it with `pact change`, or remove it with `pact delete`."), err=True)
+                if isinstance(error, _NO_CERTIFICATE):
+                    app.say(N_("The profile is stored, and pact asks for its certificate again every day. `pact certificate` shows how that goes."), err=True)  # fmt: skip
+                else:
+                    app.say(N_("The profile is stored. Correct it with `pact change`, or remove it with `pact delete`."), err=True)
             raise click.exceptions.Exit(utils.FAILURE) from None
         app.say(N_("Created profile {name} for {owner}."), name=name, owner=app.owner(profile))
         _say_status(app, name)
@@ -254,6 +281,58 @@ def build(app: App) -> click.Group:
         app.say(N_("Deleted profile {name}."), name=name)
         return utils.SUCCESS
 
+    # --- certificates that pact requests itself ------------------------------------------------------
+
+    @pact.group(
+        "certificate",
+        help=_(N_("Show the certificates that pact requested itself: when they expire, and how renewing them goes.")),
+        invoke_without_command=True,
+        options_metavar=metavar,
+        subcommand_metavar=_(N_("[COMMAND] [ARGUMENTS]...")),
+    )
+    @click.pass_context
+    def certificate(ctx: click.Context) -> None:
+        if ctx.invoked_subcommand is not None:
+            return
+        infos = app.call(app.client.certificates)
+        if not infos:
+            app.say(N_("No profile uses a certificate that pact requests itself."))
+        for number, info in enumerate(infos):
+            if number:
+                app.echo("")
+            _show_certificate(app, info)
+
+    @certificate.command(
+        "renew", cls=Command, app=app, options_metavar=metavar,
+        help=_(N_("Renew the certificates now, and use the new ones. The old ones stay in use until then.")),
+    )  # fmt: skip
+    @click.option("--due", is_flag=True, help=_(N_("Renew only those that need it, as the daily run does.")))
+    def renew(due: bool) -> None:
+        if not due and not app.call(app.client.certificates):
+            app.say(N_("No profile uses a certificate that pact requests itself."))
+            return
+        if app.change(app.client.renew, due):
+            app.say(N_("The certificate was renewed."))
+        else:
+            app.say(N_("No certificate needs to be renewed yet."))
+
+    @certificate.command(
+        "clear", cls=Command, app=app, options_metavar=metavar,
+        help=_(N_("End a certificate request that got no clear answer, so that pact can make another. First look at the CA: if it issued a certificate for the request, revoke it.")),
+    )  # fmt: skip
+    @any_name
+    def clear(name: str | None) -> None:
+        if name is None:
+            pending = [info for info in app.call(app.client.certificates) if info.requested]
+            if not pending:
+                raise NoCertificateRequest
+            if len(pending) > 1:
+                names = ", ".join(info.profiles[0] for info in pending)
+                raise click.UsageError(_(N_("several requests are pending; give the profile of one: {names}"), names=names))
+            name = pending[0].profiles[0]
+        app.ask_daemon(app.client.clear_request, name)
+        app.say(N_("The request is over. pact requests another certificate in its daily run, or now with `pact certificate renew`."))
+
     # --- checking --------------------------------------------------------------------------------
 
     @command(
@@ -292,6 +371,7 @@ def build(app: App) -> click.Group:
             app.say(N_("You have no profiles to check."))
         if left_out:
             app.say(N_("Not checked, because that needs an administrator: {names}"), names=", ".join(left_out))
+        _warn_about_certificates(app)
         for user in outsiders():
             app.say(
                 N_("Warning: {user} is in the group {group} without being an administrator, and can read every stored network password."),
@@ -404,6 +484,52 @@ def _say_status(app: App, name: str) -> None:
         return
     if status.state is not State.NOT_CONFIGURED:  # "no authentication" has nothing to connect with
         app.say(N_("Status: {status}"), status=app.state(status) + (f": {status.reason}" if status.reason else ""))
+
+
+def _show_certificate(app: App, info: CertificateInfo) -> None:
+    app.say(N_("Certificate from {source}, for {profiles}"), source=info.source, profiles=", ".join(info.profiles))
+    time = utils.Fixer.to_local_time
+    if not info.expires:
+        app.say(N_("  There is no certificate yet."))
+    elif info.expired:
+        app.say(N_("  Expired: {time}"), time=time(info.expires))
+        app.say(N_("  If the network lets in only machines with a valid certificate, pact can't renew it there. Connect this PC to another network that reaches the domain."))  # fmt: skip
+    else:
+        app.say(N_("  Expires: {time}"), time=time(info.expires))
+        app.say(N_("  Renewal: from {time}"), time=time(info.renewal))
+    if info.attempted:
+        if info.problem is None:
+            result = app.text(N_("it worked"))
+        else:
+            result = info.problem.message(app.language)
+            if info.problem.field:
+                result = f"{info.problem.field}: {result}"
+        app.say(N_("  Last attempt: {time}: {result}"), time=time(info.attempted), result=result)
+    if info.request_id:
+        app.say(N_("  Request: waiting for approval at the CA, as number {request}"), request=info.request_id)
+    elif info.requested:
+        app.say(N_("  Request: it isn't known what became of it. Look at the CA, then use `pact certificate clear`."))
+    if info.refused:
+        app.say(N_("  Still using the certificate before it: {profiles}"), profiles=", ".join(info.refused))
+
+
+def _warn_about_certificates(app: App) -> None:
+    """Warn when a certificate should have been renewed, or when a network refused the new one."""
+    time = utils.Fixer.to_local_time
+    try:
+        infos = app.call(app.client.certificates)
+    except PactError as error:  # what was checked is still worth showing
+        app.error(error)
+        return
+    for info in infos:
+        profiles = ", ".join(info.profiles)
+        if info.expired:
+            app.say(N_("Warning: the certificate for {profiles} expired on {time} and wasn't renewed; see `pact certificate`."), err=True, profiles=profiles, time=time(info.expires))  # fmt: skip
+        elif info.overdue:
+            app.say(N_("Warning: renewing the certificate for {profiles} is overdue; it expires on {time}. See `pact certificate`."), err=True, profiles=profiles, time=time(info.expires))  # fmt: skip
+        if info.refused:
+            until = time(info.previous_expires) if info.previous_expires else "?"
+            app.say(N_("Warning: the new certificate didn't work for {profiles}, so the old one is still used there; it expires on {time}."), err=True, profiles=", ".join(info.refused), time=until)  # fmt: skip
 
 
 def outsiders() -> list[str]:

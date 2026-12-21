@@ -1,0 +1,13 @@
+# Every day, and soon after the PC starts if it was off then. It goes to /usr/lib/systemd/system/pact-renew.timer.
+[Unit]
+Description=pact: renew the machine's certificates every day
+Documentation=https://github.com/mshemuni/pact
+
+[Timer]
+OnCalendar=daily
+Persistent=yes
+# So that not every PC asks the CA at once: at midnight, or when everyone comes to work.
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

@@ -21,9 +21,15 @@ from pact.cli import commands, utils
 from pact.cli.__main__ import run
 from pact.cli.agent import Agent
 from pact.cli.utils import Checker, Fixer
-from pact.client import Client, ConnectorInfo, ProfileInfo
-from pact.connectors import Field, FieldKind, Scope
-from pact.errors import AccessDenied, AuthenticationFailed, ProfileNotFound, ServiceUnavailable
+from pact.client import CertificateInfo, Client, ConnectorInfo, ProfileInfo
+from pact.connectors import Field, FieldKind, Problem, Scope
+from pact.errors import (
+    AccessDenied,
+    AuthenticationFailed,
+    CertificateRequestWaiting,
+    ProfileNotFound,
+    ServiceUnavailable,
+)
 from pact.profiles import Profile, Profiles
 
 SECRET = "s3cret-pass"
@@ -55,6 +61,10 @@ class FakeClient:
         self.sent = []
         self.calls = []
         self.fail = None  # raised by every method
+        self.enrolled = []  # CertificateInfo
+        self.renewed = True
+        self.renewals = []
+        self.cleared = []
 
     def _called(self, what):
         self.calls.append(what)
@@ -101,6 +111,19 @@ class FakeClient:
         self._called("connect")
         profile = self.store.load(name)
         return self.backend.connect(profile.target, profile.owner)
+
+    def certificates(self):
+        self._called("certificates")
+        return self.enrolled
+
+    def renew(self, only_due=False):
+        self._called("renew")
+        self.renewals.append(only_due)
+        return self.renewed
+
+    def clear_request(self, profile):
+        self._called("clear_request")
+        self.cleared.append(profile)
 
 
 @pytest.fixture(autouse=True)
@@ -594,3 +617,114 @@ def test_the_agent_is_told_whom_it_serves_and_stopped(monkeypatch, tmp_path):
     assert (tmp_path / "arguments").read_text().startswith(f"--fallback --process {os.getpid()} --notify-fd ")
     agent.stop()
     assert process.returncode is not None
+
+
+# --- certificates that pact requests itself (#63) ------------------------------------------------
+
+ENROLLED = CertificateInfo(
+    source="ca1.example.org\\Example CA",
+    profiles=("cable", "wifi"),
+    expires="2027-01-20T12:00:00+00:00",
+    renewal="2026-12-21T12:00:00+00:00",
+    attempted="2026-12-01T12:00:00+00:00",
+)
+
+
+def test_certificate_shows_the_certificates(pact, client):
+    client.enrolled = [ENROLLED]
+    result = pact("certificate")
+    assert result.code == 0
+    assert "Certificate from ca1.example.org\\Example CA, for cable, wifi" in result.out
+    assert "Expires: 2027-01-20" in result.out
+    assert "Renewal: from 2026-12-21" in result.out
+    assert "Last attempt: 2026-12-01" in result.out and "it worked" in result.out
+    assert "Request" not in result.out
+
+
+def test_certificate_without_any(pact, client):
+    for command in (["certificate"], ["certificate", "renew"]):
+        result = pact(*command)
+        assert (result.code, result.out) == (0, "No profile uses a certificate that pact requests itself.\n")
+    assert client.renewals == []
+
+
+def test_certificate_shows_what_is_wrong(pact, client):
+    problem = Problem("wifi", "802.1X authentication failed on {interface}: {reason}", {"interface": "wlan0", "reason": "no"})
+    client.enrolled = [
+        dataclasses.replace(ENROLLED, problem=problem, refused=("wifi",), requested="2026-12-01T12:00:00+00:00"),
+        dataclasses.replace(ENROLLED, expires="", renewal="", requested="2026-12-01T12:00:00+00:00", request_id="42"),
+        dataclasses.replace(ENROLLED, expired=True, overdue=True),
+    ]
+    first, second, third = pact("certificate").out.split("\n\n")
+    assert "wifi: 802.1X authentication failed on wlan0: no" in first
+    assert "Still using the certificate before it: wifi" in first
+    assert "pact certificate clear" in first
+    assert "There is no certificate yet" in second and "as number 42" in second
+    assert "Expired: 2027-01-20" in third and "another network" in third
+
+
+def test_certificate_renew(pact, client):
+    client.enrolled = [ENROLLED]
+    assert "was renewed" in pact("certificate", "renew").out
+    client.renewed = False
+    assert "needs to be renewed yet" in pact("certificate", "renew", "--due").out
+    assert client.renewals == [False, True]
+
+
+def test_the_timer_is_quiet_without_certificates(pact, client):
+    client.renewed = False
+    result = pact("certificate", "renew", "--due")
+    assert (result.code, result.err) == (0, "")
+
+
+def test_a_failed_renewal_fails_the_command(pact, client):
+    client.fail = CertificateRequestWaiting(source="CA", request="42")
+    result = pact("certificate", "renew", "--due")
+    assert result.code == 1
+    assert "waiting for approval at CA, as number 42" in result.err
+
+
+def test_certificate_clear(pact, client):
+    assert pact("certificate", "clear").code == 1  # nothing is pending
+    pending = dataclasses.replace(ENROLLED, requested="2026-12-01T12:00:00+00:00")
+    client.enrolled = [ENROLLED, pending]
+    assert pact("certificate", "clear").code == 0
+    client.enrolled = [pending, dataclasses.replace(pending, profiles=("lab",))]
+    result = pact("certificate", "clear")
+    assert result.code == 2 and "cable, lab" in result.err
+    assert pact("certificate", "clear", "lab").code == 0
+    assert client.cleared == ["cable", "lab"]
+
+
+def test_certificate_refuses_what_it_does_not_know(pact):
+    assert pact("certificate", "nonsense").code == 2
+    assert pact("certificate", "renew", "nonsense").code == 2
+    assert "renew" in pact("certificate", "--help").out
+
+
+@pytest.mark.parametrize(
+    ("changes", "text"),
+    [
+        ({"overdue": True}, "is overdue"),
+        ({"overdue": True, "expired": True}, "wasn't renewed"),
+        ({"refused": ("wifi",), "previous_expires": "2026-12-30T12:00:00+00:00"}, "didn't work for wifi"),
+    ],
+)
+def test_check_warns_about_certificates(pact, client, changes, text):
+    client.enrolled = [ENROLLED]
+    assert "Warning" not in pact("check").err
+    client.enrolled = [dataclasses.replace(ENROLLED, **changes)]
+    result = pact("check")
+    assert result.code == 0
+    assert result.err.count("Warning") == 1 and text in result.err
+
+
+def test_a_new_profile_that_waits_for_its_certificate_is_stored(pact, client, monkeypatch):
+    def prepare(self, settings):
+        raise CertificateRequestWaiting(source="CA", request="42")
+
+    monkeypatch.setattr(Dummy, "prepare", prepare)
+    result = pact("create", "office", "--wired", "eno1", "--connector", "dummy", "--identity", "alice", "--secrets-stdin", stdin=f"password={SECRET}\n")  # fmt: skip
+    assert result.code == 1
+    assert "as number 42" in result.err and "every day" in result.err
+    assert client.store.names() == ["office"]

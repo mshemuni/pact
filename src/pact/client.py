@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 from pact.backends import State, Status
 from pact.connectors import Connector, FieldKind, Problem
 from pact.daemon import utils, wire
-from pact.daemon.wire import ConnectorInfo, ProfileInfo
+from pact.daemon.wire import CertificateInfo, ConnectorInfo, ProfileInfo
 from pact.errors import PactError, PyGObjectMissing, ServiceUnavailable
 from pact.profiles import Profile
 
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Client", "ConnectorInfo", "ProfileInfo"]
+__all__ = ["CertificateInfo", "Client", "ConnectorInfo", "ProfileInfo"]
 
 
 # GLib closes a connection that nobody holds, and a handler would then hear nothing, without any error.
@@ -63,6 +63,11 @@ class Client:
         state, reason = self._call("GetStatus", "(s)", name)
         return Status(State(state), reason)
 
+    def certificates(self) -> list[CertificateInfo]:
+        """The certificates that pact requests itself, and how renewing them goes."""
+        (certificates,) = self._call("ListCertificates")
+        return [wire.unpack_certificate(certificate) for certificate in certificates]
+
     # --- for your own profiles, or with an administrator's password -------------------------------
 
     def read(self, name: str) -> Profile:
@@ -92,6 +97,16 @@ class Client:
         For your own profiles, while you are at the screen.
         """
         return self._call("Connect", "(s)", name)[0]
+
+    # --- with an administrator's password ----------------------------------------------------------------
+
+    def renew(self, only_due: bool = False) -> bool:
+        """Renew the certificates that pact requests itself. Return whether there is a new one."""
+        return self._call("RenewCertificates", "(b)", only_due)[0]
+
+    def clear_request(self, profile: str) -> None:
+        """End the certificate request that a profile waits for, after looking at the CA."""
+        self._call("ClearCertificateRequest", "(s)", profile)
 
     # --- listening ----------------------------------------------------------------------------------
 

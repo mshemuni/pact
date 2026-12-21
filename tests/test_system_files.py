@@ -65,5 +65,16 @@ def test_the_daemon_may_write_where_it_keeps_its_files():
     writable += [Path("/run") / service["RuntimeDirectory"]]
     writable += [Path(path) for path in re.split(r"\s+-?", service["ReadWritePaths"].lstrip("-"))]
     assert service["RuntimeDirectoryPreserve"] == "yes"  # the logins that failed
-    for path in (root_utils.PROFILE_DIR, root_utils.FILES_DIR, root_utils.RUNTIME_DIR, root_utils.BACKUP_DIR):
+    for path in (root_utils.PROFILE_DIR, root_utils.FILES_DIR, root_utils.CERTIFICATES_DIR, root_utils.RUNTIME_DIR, root_utils.BACKUP_DIR):
         assert any(path.is_relative_to(directory) for directory in writable), path
+
+
+def test_certificates_are_renewed_every_day_and_after_the_pc_was_off():
+    timer = read_unit("pact-renew.timer")
+    assert timer["Timer"]["OnCalendar"] == "daily"
+    assert timer["Timer"]["Persistent"] == "yes"
+    assert timer["Timer"]["RandomizedDelaySec"]
+    assert timer["Install"]["WantedBy"] == "timers.target"
+    service = read_unit("pact-renew.service")["Service"]
+    assert service["Type"] == "oneshot"
+    assert service["ExecStart"].endswith(" -m pact.cli certificate renew --due")
