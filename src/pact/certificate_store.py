@@ -5,7 +5,7 @@ Everything is in one root-only directory, ``utils.CERTIFICATES_DIR``::
     cert-20261221T113000Z-k3x9a2b1/   one directory per request
         key.pem                       the private key, made for this request only
         certificate.pem               what the CA issued
-        record.json                   where it came from, when, and its serial number
+        record.json                   where it came from, when, and its numbers at the CA
     current -> cert-…                 the certificate in use
     previous -> cert-…                the one used before it
     pending                           the request whose result isn't known yet
@@ -21,7 +21,10 @@ A request goes through these steps:
    ``current`` at it, in one atomic step. A certificate that fails a check goes
    to ``rejected`` with its serial number, for the CA's administrators to
    revoke, and is never used.
-3. ``cancel()`` instead ends a request that the CA refused, or that an
+3. ``wait()`` instead keeps the CA's number for a request that someone has to
+   approve first, so that the certificate can be fetched later. The request
+   stays pending until then.
+4. ``cancel()`` ends a request that the CA refused, or that an
    administrator has looked into.
 
 ``current`` changes in a single rename, so stopping pact at any point leaves
@@ -76,6 +79,7 @@ class Enrollment:
     requested: str  # when, in UTC (ISO 8601)
     serial: str = ""  # the certificate's serial number in hexadecimal; empty until it is known
     reason: str = ""  # why the certificate was rejected, in English
+    request_id: str = ""  # the CA's number for a request that had to wait for approval
 
     @property
     def certificate(self) -> Path:
@@ -89,6 +93,11 @@ class Enrollment:
     def received(self) -> bool:
         """Whether the CA's certificate is stored here."""
         return self.certificate.is_file()
+
+    @property
+    def waiting(self) -> bool:
+        """Whether the request waits for approval, so that the CA can be asked about it again."""
+        return bool(self.request_id) and not self.received
 
 
 class CertificateStore:
@@ -193,6 +202,21 @@ class CertificateStore:
             self._switch(request.directory.name)
             self._clear_marker()
             log.info("now using the certificate with serial number %s from %s", serial, request.source)
+            return _read_enrollment(request.directory)
+
+    def wait(self, request_id: str) -> Enrollment:
+        """Note that the pending request waits for someone's approval, as ``request_id`` at the CA.
+
+        It stays pending. Raises ``NoCertificateRequest`` if no request is pending.
+        """
+        with self._locked():
+            request = self._pending()
+            if request is None:
+                raise NoCertificateRequest
+            if request.request_id != request_id:
+                _write_record(request.directory, _record(request) | {"request_id": request_id})
+                sync_directory(request.directory)
+            log.info("the certificate request to %s waits for approval, as number %s", request.source, request_id)
             return _read_enrollment(request.directory)
 
     def cancel(self) -> None:
@@ -304,12 +328,17 @@ def _read(path: Path) -> bytes:
 def _record(enrollment: Enrollment) -> dict[str, str]:
     """What the record says now, to add to."""
     enrollment = _read_enrollment(enrollment.directory)
-    fields = {name: getattr(enrollment, name) for name in ("source", "requested", "serial", "reason")}
+    fields = {name: getattr(enrollment, name) for name in ("source", "requested", "serial", "reason", "request_id")}
     return {name: value for name, value in fields.items() if value}
 
 
 def _write_record(directory: Path, record: Mapping[str, str]) -> None:
     write_file(directory / _RECORD, json.dumps(record, ensure_ascii=False, indent=2).encode())
+
+
+def _request_id(value: object) -> str:
+    """The CA's number for a request, or nothing if the record doesn't hold a number."""
+    return value if isinstance(value, str) and value.isascii() and value.isdigit() else ""
 
 
 def _read_enrollment(directory: Path) -> Enrollment:
@@ -326,4 +355,5 @@ def _read_enrollment(directory: Path) -> Enrollment:
         str(record.get("requested", "?")),
         str(record.get("serial", "")),
         str(record.get("reason", "")),
+        _request_id(record.get("request_id")),
     )

@@ -143,6 +143,56 @@ class IssuerUnreadable(PactError):
     template = N_("{path} can't be read, or holds no CA certificate")
 
 
+class MachineAccountMissing(PactError):
+    """The keytab holds no computer account, or several and none has the machine's name. Values: ``path``."""
+
+    code = "machine-account-missing"
+    template = N_("{path} holds no key of this machine's computer account; the machine must be joined to the domain")
+
+
+class DnsHostNameWrong(PactError):
+    """Active Directory has another DNS name for the machine, so no certificate was requested.
+
+    Values: ``account``, ``found``, ``expected``.
+    """
+
+    code = "dns-host-name-wrong"
+    template = N_(
+        "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}"
+    )
+
+
+class EnrollmentFailed(PactError):
+    """The CA couldn't be asked, or didn't answer a question that is safe to repeat. Values: ``source``, ``reason``."""
+
+    code = "enrollment-failed"
+    template = N_("{source} couldn't be asked for the certificate: {reason}")
+
+
+class CertificateRequestRefused(PactError):
+    """The CA refused to issue a certificate. Values: ``source``, ``reason``."""
+
+    code = "certificate-request-refused"
+    template = N_("{source} refused the certificate request: {reason}")
+
+
+class CertificateRequestWaiting(PactError):
+    """Someone has to approve the request at the CA. The certificate is fetched later. Values: ``source``, ``request``."""
+
+    code = "certificate-request-waiting"
+    template = N_("the certificate request is waiting for approval at {source}, as number {request}")
+
+
+class CertificateOutcomeUnknown(PactError):
+    """The CA gave no clear answer, so it may have issued a certificate. Values: ``source``, ``reason``."""
+
+    code = "certificate-outcome-unknown"
+    template = N_(
+        "it isn't known whether {source} issued a certificate, so no other is requested "
+        "until an administrator has looked: {reason}"
+    )
+
+
 class ProfileNotFound(PactError):
     """No profile has this name. Values: ``name``."""
 

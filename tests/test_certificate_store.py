@@ -9,10 +9,10 @@ import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import DER, PEM
+from conftest import DER, PEM, Authority
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from cryptography.x509.oid import ExtendedKeyUsageOID
 
 from pact import utils
 from pact.certificate_store import CertificateStore
@@ -27,43 +27,6 @@ from pact.errors import (
 
 FQDN = "pc1.example.org"
 SOURCE = "ca1.example.org"
-
-
-class Authority:
-    """A CA that issues machine certificates."""
-
-    def __init__(self, pki, name="Example CA", ca=True, days_before=100, days_after=1000):
-        self.key = pki.key()
-        self.name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
-        self.certificate = self._builder(self.name, self.key, days_before, days_after).add_extension(
-            x509.BasicConstraints(ca=ca, path_length=None), critical=True
-        ).sign(self.key, hashes.SHA256())  # fmt: skip
-        self.file = pki.cert_file(self.certificate, f"{name}-{self.certificate.serial_number}.pem")
-
-    def _builder(self, subject, key, days_before, days_after):
-        now = datetime.now(UTC)
-        return (
-            x509.CertificateBuilder()
-            .subject_name(subject)
-            .issuer_name(self.name)
-            .public_key(key.public_key())
-            .serial_number(x509.random_serial_number())
-            .not_valid_before(now - timedelta(days=days_before))
-            .not_valid_after(now + timedelta(days=days_after))
-        )
-
-    def issue(self, key, names=(FQDN,), usage=ExtendedKeyUsageOID.CLIENT_AUTH, days_before=1, days_after=30):
-        builder = self._builder(x509.Name([]), key, days_before, days_after)
-        builder = builder.add_extension(x509.ExtendedKeyUsage([usage]), critical=False)
-        if names is not None:
-            names = x509.SubjectAlternativeName([x509.DNSName(name) for name in names])
-            builder = builder.add_extension(names, critical=False)
-        return builder.sign(self.key, hashes.SHA256())
-
-
-@pytest.fixture
-def ca(pki):
-    return Authority(pki)
 
 
 @pytest.fixture
@@ -496,3 +459,33 @@ def test_a_crash_while_rejecting(pki, ca, store, enroll, tmp_path):
         assert after.pending() is None
         assert [r.serial for r in after.rejected()] == [serial(certificate)]
         assert json.loads((after.rejected()[0].directory / "record.json").read_text())["reason"]
+
+
+# --- a request that waits for approval ---------------------------------------------------------
+
+
+def test_the_cas_number_is_kept(pki, ca, store):
+    key = pki.key()
+    store.begin(SOURCE, key)
+    assert not store.pending().waiting
+    waiting = store.wait("42")
+    assert store.pending() == waiting
+    assert (waiting.waiting, waiting.request_id) == (True, "42")
+    with pytest.raises(CertificateRequestPending):
+        store.begin(SOURCE, pki.key())
+
+    enrollment = store.finish(ca.issue(key).public_bytes(PEM), ca.file, FQDN)
+    assert (enrollment.waiting, enrollment.request_id) == (False, "42")
+
+
+def test_only_a_pending_request_can_wait(store):
+    with pytest.raises(NoCertificateRequest):
+        store.wait("42")
+
+
+@pytest.mark.parametrize("number", [42, None, "", "4 2", "\u0664", ["42"]])
+def test_a_damaged_number_isnt_used(pki, store, number):
+    request = store.begin(SOURCE, pki.key())
+    record = request.directory / "record.json"
+    record.write_text(json.dumps(json.loads(record.read_text()) | {"request_id": number}))
+    assert not store.pending().waiting

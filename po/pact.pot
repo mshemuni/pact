@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 14:50+0300\n"
+"POT-Creation-Date: 2026-12-21 15:03+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -824,6 +824,36 @@ msgstr ""
 #: src/pact/errors.py
 #, python-brace-format
 msgid "{path} can't be read, or holds no CA certificate"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{path} holds no key of this machine's computer account; the machine must be joined to the domain"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{source} couldn't be asked for the certificate: {reason}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{source} refused the certificate request: {reason}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the certificate request is waiting for approval at {source}, as number {request}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "it isn't known whether {source} issued a certificate, so no other is requested until an administrator has looked: {reason}"
 msgstr ""
 
 #: src/pact/errors.py
