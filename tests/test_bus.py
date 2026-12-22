@@ -641,6 +641,7 @@ def test_certificates_arrive_as_they_are(client, daemon, monkeypatch):
         CertificateInfo(
             source="CA", profiles=("cable", "wifi"), expires="2027-01-20T12:00:00+00:00", expired=True, overdue=True,
             problem=Problem("wifi", "failed: {reason}", {"reason": "no"}), request_id="42", refused=("wifi",),
+            untested=("cable",),
         ),
     ]  # fmt: skip
     monkeypatch.setattr(daemon.service, "certificates", lambda caller: infos)

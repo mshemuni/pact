@@ -553,6 +553,8 @@ def _show_certificate(app: App, info: CertificateInfo) -> None:
         app.say(N_("  Request: it isn't known what became of it. Look at the CA, then use `pact certificate clear`."))
     if info.refused:
         app.say(N_("  Still using the certificate before it: {profiles}"), profiles=", ".join(info.refused))
+    if info.untested:
+        app.say(N_("  Not logged in with yet, as they weren't in use: {profiles}"), profiles=", ".join(info.untested))
 
 
 def _warn_about_certificates(app: App) -> None:

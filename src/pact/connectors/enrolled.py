@@ -7,6 +7,7 @@ daemon's daily run renews it (``pact.daemon.service``).
 
 from collections.abc import Mapping
 
+from pact.certificate_store import Enrollment
 from pact.certificates import load_issuers
 from pact.connectors.base import Connector, EapSettings, Field, FieldKind, Problem, Scope
 from pact.connectors.certificate import Certificate
@@ -138,6 +139,11 @@ class EnrolledCertificateSSO(Certificate):
         current = self.certificate(settings).current()
         if current is None:
             raise NoCertificate
+        return self.build_with(settings, current)
+
+    def build_with(self, settings: Mapping[str, object], enrollment: Enrollment) -> EapSettings:
+        """The EAP settings with a certificate other than the current one, such as the one before it (#73)."""
+        current = enrollment
         values = self.with_defaults(settings)
         return self._eap(
             values

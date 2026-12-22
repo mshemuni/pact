@@ -92,6 +92,7 @@ class State(enum.StrEnum):
 class Status:
     state: State
     reason: str = ""
+    refused: bool = False  # the last login failed because the network refused it, not because nobody answered
 
 
 class Backend(ABC):

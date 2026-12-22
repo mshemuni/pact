@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-22 11:06+0300\n"
+"POT-Creation-Date: 2026-12-22 11:18+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -603,6 +603,11 @@ msgstr "  İstek: sonucu bilinmiyor. CA'ya bakın, ardından `pact certificate c
 #, python-brace-format
 msgid "  Still using the certificate before it: {profiles}"
 msgstr "  Hâlâ önceki sertifikayı kullanan profiller: {profiles}"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "  Not logged in with yet, as they weren't in use: {profiles}"
+msgstr "  Kullanımda olmadıkları için henüz bu sertifikayla oturum açmayan profiller: {profiles}"
 
 #: src/pact/cli/commands.py
 #, python-brace-format

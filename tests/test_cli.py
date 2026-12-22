@@ -653,6 +653,12 @@ def test_certificate_shows_the_certificates(pact, client):
     assert "Renewal: from 2026-12-21" in result.out
     assert "Last attempt: 2026-12-01" in result.out and "it worked" in result.out
     assert "Request" not in result.out
+    assert "Not logged in with yet" not in result.out
+
+
+def test_certificate_shows_profiles_that_havent_logged_in_with_it(pact, client):
+    client.enrolled = [dataclasses.replace(ENROLLED, untested=("cable",))]
+    assert "Not logged in with yet, as they weren't in use: cable" in pact("certificate").out
 
 
 def test_certificate_without_any(pact, client):

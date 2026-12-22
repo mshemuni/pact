@@ -47,7 +47,7 @@ from pathlib import Path
 from pact import ini, utils
 from pact.backends import Backend, Owner, State, Status, Target, TargetKind
 from pact.backup import backup
-from pact.connectors import Connector, FieldKind, Problem, Scope, discover
+from pact.connectors import Connector, EapSettings, FieldKind, Problem, Scope, discover
 from pact.errors import InvalidProfile, PactError, ProfileNotFound
 from pact.files import write_file
 from pact.i18n import N_
@@ -58,6 +58,9 @@ log = logging.getLogger(__name__)
 _PROFILE = "profile"
 _SETTINGS = "settings"
 _PROFILE_KEYS = ("wired", "wifi", "scope", "user", "connector")
+
+# Builds a profile's EAP settings from its connector and settings, in place of the connector's own build().
+Build = Callable[[Connector, Mapping[str, object]], EapSettings | None]
 _FILE = "file"  # the field of problems with the profile's file itself
 _IN_USE = (State.CONNECTED, State.CONNECTING)
 
@@ -191,18 +194,20 @@ class Profiles:
         """
         return self._apply(profile, write=True)
 
-    def apply(self, profile: Profile | str) -> bool:
+    def apply(self, profile: Profile | str, build: Build | None = None) -> bool:
         """Apply a profile, or the stored profile of that name, through the backend. Return whether anything changed.
 
         Copies its files (Q42), gets missing secrets back from the backend
         (Q44), checks it, builds its EAP settings, and calls
         ``Backend.apply()``, or ``Backend.remove()`` when the connector builds
-        none (no authentication). Raises ``ProfileNotFound``,
+        none (no authentication). ``build`` builds them instead of the
+        connector, for example with an older certificate (#73); then the
+        connector doesn't ``prepare`` anything. Raises ``ProfileNotFound``,
         ``InvalidProfile``, or the connector's or the backend's errors.
         """
         if isinstance(profile, str):
             profile = self.load(profile)
-        return self._apply(profile, write=False)
+        return self._apply(profile, write=False, build=build)
 
     def delete(self, name: str) -> bool:
         """Delete a stored profile, its backend profile and its copied files. Return whether it existed.
@@ -241,7 +246,7 @@ class Profiles:
 
     # --- applying ----------------------------------------------------------------------
 
-    def _apply(self, profile: Profile, write: bool) -> bool:
+    def _apply(self, profile: Profile, write: bool, build: Build | None = None) -> bool:
         connector, settings, problems = self._prepare(profile)
         if connector is None or problems:
             # Nothing is copied for a profile that is wrong as a whole, e.g. with a bad name.
@@ -276,8 +281,11 @@ class Profiles:
         changed = wrote or bool(created)
 
         try:
-            connector.prepare(settings)
-            eap = connector.build(settings, profile.scope)
+            if build is None:
+                connector.prepare(settings)
+                eap = connector.build(settings, profile.scope)
+            else:
+                eap = build(connector, settings)
             if eap is None:
                 changed |= self._backend.remove(target, owner)
             else:

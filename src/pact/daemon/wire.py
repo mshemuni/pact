@@ -212,11 +212,12 @@ class CertificateInfo:
     request_id: str = ""  # the CA's number for it, if it waits for approval; otherwise an administrator must look
     refused: tuple[str, ...] = ()  # the profiles whose network refused it, which use the one before
     previous_expires: str = ""  # when that one expires
+    untested: tuple[str, ...] = ()  # the profiles that got it while not in use, and haven't logged in with it yet
 
 
 def pack_certificate(info: CertificateInfo) -> Plain:
     plain = {name: getattr(info, name) for name in _CERTIFICATE_TEXTS}
-    plain |= {"profiles": list(info.profiles), "refused": list(info.refused)}
+    plain |= {"profiles": list(info.profiles), "refused": list(info.refused), "untested": list(info.untested)}
     return plain | ({"problem": pack_problem(info.problem)} if info.problem is not None else {})
 
 
@@ -226,6 +227,7 @@ def unpack_certificate(plain: Plain) -> CertificateInfo:
         **{name: plain[name] for name in _CERTIFICATE_TEXTS},
         profiles=tuple(plain["profiles"]),
         refused=tuple(plain["refused"]),
+        untested=tuple(plain.get("untested", ())),
         problem=unpack_problem(problem) if problem is not None else None,
     )
 

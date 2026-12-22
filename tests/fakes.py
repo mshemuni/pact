@@ -1,10 +1,11 @@
 """A dummy connector and a fake backend, shared by the tests: nothing touches the system."""
 
+import contextlib
 from pathlib import Path
 
 from pact.backends import Backend, State, Status
 from pact.connectors import Connector, EapSettings, Field, FieldKind, Scope
-from pact.errors import AuthenticationFailed, CommandFailed
+from pact.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
 
 
 class Dummy(Connector):
@@ -64,6 +65,8 @@ class FakeBackend(Backend):
         self.fail = False  # every login fails
         self.calls = []
         self.logins = []  # (target, owner) of every login that was tried
+        self.failures = {}  # (target, owner) -> the error of its last login, if it failed
+        self.refused_files = set()  # client certificates that every network refuses
 
     def apply(self, target, owner, settings, connect=True):
         self.calls.append(("apply", target, owner))
@@ -91,13 +94,23 @@ class FakeBackend(Backend):
             return False
         self.logins.append((target, owner))
         error = self.errors.get((target, owner))
+        if error is None and getattr(self.profiles[target, owner], "client_cert", None) in self.refused_files:
+            error = AuthenticationFailed(interface=target.name, reason="rejected")
         if error is None and self.fail:
             error = AuthenticationFailed(interface=target.name, reason="rejected")
         if error is not None:
             self.in_use.pop(target, None)
+            self.failures[target, owner] = error
             raise error
+        self.failures.pop((target, owner), None)
         self.in_use[target] = owner
         return True
+
+    def autoconnect(self, target, owner):
+        """A login that NetworkManager starts by itself, such as when the cable is plugged in."""
+        self.away.discard(target)
+        with contextlib.suppress(AuthenticationFailed, AuthenticationTimeout, CommandFailed):
+            self.connect(target, owner)
 
     def disconnect(self, target, owner):
         self.calls.append(("disconnect", target, owner))
@@ -116,7 +129,12 @@ class FakeBackend(Backend):
     def status(self, target, owner):
         if (target, owner) not in self.profiles:
             return Status(State.NOT_CONFIGURED)
-        return Status(State.CONNECTED if self.in_use.get(target) == owner else State.DISCONNECTED)
+        if self.in_use.get(target) == owner:
+            return Status(State.CONNECTED)
+        failure = self.failures.get((target, owner))
+        if failure is not None:
+            return Status(State.FAILED, str(failure), refused=isinstance(failure, AuthenticationFailed))
+        return Status(State.DISCONNECTED)
 
     def stored_secrets(self, target, owner):
         settings = self.profiles.get((target, owner))

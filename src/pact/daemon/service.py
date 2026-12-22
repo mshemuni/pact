@@ -341,9 +341,14 @@ class Service:
     # --- for the daemon itself ----------------------------------------------------------------------
 
     def settle(self) -> float | None:
-        """Put the right connection into use on every network, when no change is being made (#41)."""
+        """Put the right connection into use on every network, when no change is being made (#41).
+
+        Then see how the profiles that got a new certificate without a login fared since (#73).
+        """
         with self._changing:
-            return self._switcher.settle()
+            pause = self._switcher.settle()
+            self._follow_untested()
+            return pause
 
     def clean_up(self) -> None:
         """Delete clients' files that a crashed daemon left behind. Only call it before the first request."""
@@ -400,8 +405,67 @@ class Service:
             self._switcher.changed(profile)
         connector = self._enrolled_connector(profile)
         if connector is not None:
-            connector.certificate(profile.settings).accepted_by(profile.name)
+            certificate = connector.certificate(profile.settings)
+            if self._profiles.status(profile).state is State.CONNECTED:
+                certificate.accepted_by(profile.name)
+            else:  # cable out, out of range, or another owner's connection in use: it is tried later (#73)
+                certificate.given_to(profile.name)
         return changed
+
+    def _follow_untested(self) -> None:
+        """Look at the profiles that got the current certificate without a login (#73).
+
+        The first login that works ends this. A refusal, also of a login that
+        NetworkManager started by itself, puts the certificate the profile last
+        logged in with back, if it is still valid. Then it goes on as for a
+        refusal during the renewal: the next daily run tries the new one again.
+        A network that doesn't answer says nothing about the certificate.
+        """
+        for enrolled in self._enrolled():
+            certificate = enrolled.certificate
+            for name in certificate.untested():
+                if name not in enrolled.profiles:
+                    certificate.forget(name)  # deleted, or now uses another certificate
+                    continue
+                try:
+                    profile = self._profiles.load(name)
+                    status = self._profiles.status(profile)
+                except PactError as error:
+                    log.error("can't tell how profile %s does with its new certificate: %s", name, error)
+                    continue
+                if status.state is State.CONNECTED:
+                    log.info("profile %s logged in with the new certificate from %s", name, certificate.source.name)
+                    certificate.accepted_by(name)
+                elif status.state is State.FAILED and status.refused:
+                    self._put_back(profile, certificate, status.reason)
+
+    def _put_back(self, profile: Profile, certificate: MachineCertificate, reason: str) -> None:
+        """The network refused the new certificate of ``profile`` later: use the one it logged in with before."""
+        name, source = profile.name, certificate.source.name
+        refusal = AuthenticationFailed(interface=profile.target.name, reason=reason)
+        before = certificate.worked_for(name)
+        if before is None:
+            log.error(
+                "the network refused the new certificate from %s for profile %s (%s), and there is no valid "
+                "certificate it used before", source, name, reason,
+            )  # fmt: skip
+            certificate.stuck_with(name, refusal)
+            return
+        log.warning(
+            "the network refused the new certificate from %s for profile %s (%s), so it goes back to the one "
+            "it used before", source, name, reason,
+        )  # fmt: skip
+        connector = self._enrolled_connector(profile)
+        assert connector is not None
+        try:
+            self._profiles.apply(profile, lambda _connector, settings: connector.build_with(settings, before))
+        except PactError as error:
+            # The backend is back at the new certificate (Q39). It stays there: no trying the two in turn.
+            log.error("profile %s doesn't log in with the certificate it used before either: %s", name, error)
+            certificate.stuck_with(name, error)
+            return
+        certificate.refused_by(name, refusal)  # the next daily run tries the new one again
+        self._switcher.changed(profile)
 
     def _stored(self, name: str) -> tuple[Profile | None, bool]:
         """The stored profile, or ``None`` if its file doesn't say whose it is, and whether there is one at all."""
@@ -517,7 +581,10 @@ def _describe(enrolled: _Enrolled) -> CertificateInfo:
     if not certificate.is_requesting():
         pending = certificate.store.pending()
     refused = tuple(name for name in certificate.refused() if name in enrolled.profiles)
-    before = certificate.previous_validity() if refused else None
+    untested = tuple(name for name in certificate.untested() if name in enrolled.profiles)
+    # The certificate those profiles went back to: the last one they logged in with, or else the one before.
+    befores = [certificate.worked_validity(name) or certificate.previous_validity() for name in refused]
+    before = min((b for b in befores if b is not None), key=lambda validity: validity.end, default=None)
     return CertificateInfo(
         source=certificate.source.name,
         profiles=tuple(enrolled.profiles),
@@ -531,6 +598,7 @@ def _describe(enrolled: _Enrolled) -> CertificateInfo:
         request_id=pending.request_id if pending is not None and pending.waiting else "",
         refused=refused,
         previous_expires=before.end.isoformat(timespec="seconds") if before is not None else "",
+        untested=untested,
     )
 
 

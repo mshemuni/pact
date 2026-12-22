@@ -107,18 +107,31 @@ def test_a_timer_that_ends_slightly_early_is_no_answer_too(nm, logins):
 
 
 @pytest.mark.parametrize(
-    ("text", "reason"),
+    ("text", "reason", "refused"),
     [
-        (REFUSED, "the login was refused"),
-        (WRONG_SERVER, "the server's certificate was not accepted (Domain mismatch)"),
-        (REFUSED.replace("eno1", "eno2"), f"no answer within {utils.AUTH_TIMEOUT} seconds"),  # another cable's messages
+        (REFUSED, "the login was refused", True),
+        (WRONG_SERVER, "the server's certificate was not accepted (Domain mismatch)", False),  # not of this machine
+        (REFUSED.replace("eno1", "eno2"), f"no answer within {utils.AUTH_TIMEOUT} seconds", False),  # another cable's
     ],
 )
-def test_a_refusal(nm, logins, journal, text, reason):
+def test_a_refusal(nm, logins, journal, text, reason, refused):
     journal.text = text
     nm.connect(PACT)
     nm.fail()
     assert logins.failure(PACT) == reason
+    assert logins.refused(PACT) is refused
+
+
+def test_a_refusal_wakes_the_daemon_again_once_it_is_known(logins, clock, journal):
+    woken = []
+    watcher = LoginWatcher(logins, supplicant_log=lambda since: journal.text, in_background=lambda work: work(),
+                           changed=lambda: woken.append(logins.refused(PACT)))  # fmt: skip
+    nm = NetworkManager(watcher, clock)
+    journal.text = REFUSED
+    nm.connect(PACT)
+    woken.clear()
+    nm.fail()
+    assert True in woken  # after the reason was read from the journal (#73)
 
 
 def test_a_wrong_stored_secret_fails_at_once(nm, logins):

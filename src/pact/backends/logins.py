@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from pact.backends import utils
-from pact.backends.supplicant import SupplicantLog, read_supplicant_log, refusal
+from pact.backends.supplicant import SupplicantLog, read_supplicant_log, refusal, refuses_us
 
 log = logging.getLogger(__name__)
 
@@ -47,10 +47,11 @@ _REASONS = {
 
 
 class _Failure:
-    """One failed login. Its reason may be filled in a moment later."""
+    """One failed login. Its reason, and whether the network refused it, may be filled in a moment later."""
 
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, refused: bool = False) -> None:
         self.reason = reason
+        self.refused = refused
 
 
 class Logins:
@@ -60,8 +61,8 @@ class Logins:
         self._lock = threading.Lock()
         self._failures: dict[str, _Failure] = {}
 
-    def failed(self, uid: str, reason: str) -> _Failure:
-        failure = _Failure(reason)
+    def failed(self, uid: str, reason: str, refused: bool = False) -> _Failure:
+        failure = _Failure(reason, refused)
         with self._lock:
             self._failures[uid] = failure
         return failure
@@ -79,6 +80,12 @@ class Logins:
         with self._lock:
             failure = self._failures.get(uid)
             return failure.reason if failure is not None else None
+
+    def refused(self, uid: str) -> bool:
+        """Whether the last login failed because the network refused it (#73)."""
+        with self._lock:
+            failure = self._failures.get(uid)
+            return failure is not None and failure.refused
 
 
 @dataclass(frozen=True)
@@ -218,8 +225,11 @@ class LoginWatcher:
 
             def explain() -> None:  # reading the journal takes a moment, and signals must not wait
                 if reason == _NO_SECRETS:
-                    failure.reason = _explanation(refusal(self._supplicant_log(attempt.since).split("\n"), interface), seconds)
+                    refused = refusal(self._supplicant_log(attempt.since).split("\n"), interface)
+                    failure.reason, failure.refused = _explanation(refused, seconds), refuses_us(refused)
                 log.warning("802.1X on %s with profile %s failed: %s", interface, attempt.uid, failure.reason)
+                if failure.refused:
+                    self._changed()  # the daemon may put an older certificate back (#73)
 
             self._in_background(explain)
 
