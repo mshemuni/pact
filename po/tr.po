@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-22 11:59+0300\n"
+"POT-Creation-Date: 2026-12-22 12:09+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -497,6 +497,11 @@ msgid "{name}: no problems found"
 msgstr "{name}: sorun bulunmadı"
 
 #: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Warning: the network refused the last login with {name}. {what_to_do}"
+msgstr "Uyarı: ağ, {name} ile yapılan son oturum açmayı reddetti. {what_to_do}"
+
+#: src/pact/cli/commands.py
 msgid "You have no profiles to check."
 msgstr "Denetlenecek profiliniz yok."
 
@@ -905,6 +910,11 @@ msgstr "Kimlik doğrulama yok"
 #: src/pact/connectors/password.py
 msgid "Username and password"
 msgstr "Kullanıcı adı ve parola"
+
+#: src/pact/connectors/password.py
+#, python-brace-format
+msgid "If your password changed, enter the new one with `pact change {profile} --ask-password`."
+msgstr "Parolanız değiştiyse yenisini `pact change {profile} --ask-password` ile girin."
 
 #: src/pact/connectors/password.py
 msgid "Method"

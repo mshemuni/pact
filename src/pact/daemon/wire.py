@@ -45,6 +45,7 @@ class ConnectorInfo:
     scopes: frozenset[Scope]
     fields: tuple[Field, ...]
     domain: str  # the gettext domain of the label and of the fields' texts
+    after_refusal: str = ""  # English, with {profile}; see Connector.after_refusal
 
     def text(self, text: str, language: str | None = None) -> str:
         """One of the connector's texts, such as its label or a field's help, in ``language``."""
@@ -57,6 +58,7 @@ def pack_connector(connector: type[Connector]) -> Plain:
         "label": connector.label,
         "scopes": sorted(scope.value for scope in connector.scopes),
         "domain": connector.domain,
+        "after_refusal": connector.after_refusal,
         "fields": [_pack_field(field) for field in connector.fields],
     }
 
@@ -82,7 +84,7 @@ def unpack_connector(plain: Plain) -> ConnectorInfo:
         for field in plain["fields"]
     )
     scopes = frozenset(Scope(scope) for scope in plain["scopes"])
-    return ConnectorInfo(plain["name"], plain["label"], scopes, fields, plain["domain"])
+    return ConnectorInfo(plain["name"], plain["label"], scopes, fields, plain["domain"], plain["after_refusal"])
 
 
 # --- profiles --------------------------------------------------------------------------
@@ -124,7 +126,7 @@ def pack_info(info: ProfileInfo) -> Plain:
     if info.target is not None:
         plain[info.target.kind.value] = info.target.name
     if info.status is not None:
-        plain |= {"state": info.status.state.value, "reason": info.status.reason}
+        plain |= {"state": info.status.state.value, "reason": info.status.reason, "refused": info.status.refused}
     optional = {"scope": info.scope, "user": info.user, "connector": info.connector}
     return plain | {key: str(value) for key, value in optional.items() if value is not None}
 
@@ -139,7 +141,7 @@ def unpack_info(plain: Plain) -> ProfileInfo:
         scope=Scope(plain["scope"]) if "scope" in plain else None,
         user=plain.get("user"),
         connector=plain.get("connector"),
-        status=Status(State(plain["state"]), plain["reason"]) if "state" in plain else None,
+        status=Status(State(plain["state"]), plain["reason"], plain["refused"]) if "state" in plain else None,
     )
 
 

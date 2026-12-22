@@ -77,7 +77,7 @@ class FakeClient:
 
     def connectors(self):
         self._called("connectors")
-        return [ConnectorInfo(c.name, c.label, c.scopes, c.fields, c.domain) for c in self.store.connectors.values()]
+        return [ConnectorInfo(c.name, c.label, c.scopes, c.fields, c.domain, c.after_refusal) for c in self.store.connectors.values()]
 
     def profiles(self):
         self._called("profiles")
@@ -217,6 +217,49 @@ def test_status(pact, client, monkeypatch):
     monkeypatch.setattr(client.store, "status", lambda profile: Status(State.FAILED, "rejected"))
     assert pact("status", "office").out == "failed: rejected\n"
     assert pact("status").out.splitlines()[1].split() == ["office", "failed", "rejected"]
+
+
+WHAT_TO_DO = "If your password changed, enter the new one with `pact change {profile} --ask-password`."
+
+
+@pytest.fixture
+def refused(client, monkeypatch):
+    """Alice's ``office`` and the machine's ``pc`` were refused, and ``quiet`` got no answer (#81)."""
+    monkeypatch.setattr(Dummy, "after_refusal", WHAT_TO_DO)
+    store(client)
+    store(client, "pc", Target.wifi("Corp"), None, Scope.MACHINE)
+    store(client, "quiet", Target.wifi("Guest"))
+    statuses = {
+        "office": Status(State.FAILED, "rejected", refused=True),
+        "pc": Status(State.FAILED, "rejected", refused=True),
+        "quiet": Status(State.FAILED, "no answer"),
+    }
+    monkeypatch.setattr(client.store, "status", lambda profile: statuses[getattr(profile, "name", profile)])
+
+
+def test_status_says_what_to_do_after_a_refusal(pact, refused):
+    assert pact("status", "office").out == "failed: rejected\nIf your password changed, enter the new one with `pact change office --ask-password`.\n"  # fmt: skip
+    assert pact("status", "pc").out == "failed: rejected\n"  # a machine profile
+    assert pact("status", "quiet").out == "failed: no answer\n"  # nobody answered
+    lines = pact("status").out.splitlines()
+    assert lines[-1] == "office: If your password changed, enter the new one with `pact change office --ask-password`."
+    assert len(lines) == 5
+
+
+def test_check_warns_about_a_refusal(pact, refused):
+    result = pact("check")
+    assert result.code == 0  # a warning is no problem with a profile
+    warning = "Warning: the network refused the last login with office. If your password changed, enter the new one with `pact change office --ask-password`."  # fmt: skip
+    assert result.err.splitlines() == [warning]
+    assert pact("check", "office").err == warning + "\n"
+    assert pact("check", "quiet").err == ""
+
+
+def test_what_to_do_in_turkish(pact, refused, tmp_path, monkeypatch):
+    compile_po(TR_PO, root_utils.LOCALE_DIR, "tr")
+    monkeypatch.setenv("LANGUAGE", "tr")
+    monkeypatch.setenv("LANG", "tr_TR.UTF-8")
+    assert pact("status", "office").out.splitlines()[1] == "Parolanız değiştiyse yenisini `pact change office --ask-password` ile girin."  # fmt: skip
 
 
 def test_show_leaves_out_secrets(pact, client):

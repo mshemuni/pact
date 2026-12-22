@@ -441,6 +441,8 @@ The answers below were given by approving the drafted issues with the defaults p
   - **Decided (Q64):** an administrator doesn't set up profiles for users. Each user creates their own, with an administrator walking them through the steps or the UI helping. An administrator never makes a profile that uses the administrator's own certificate or files and expects a user to use it. So a user profile stays its user's to change and delete, as today. Root isn't used on the PCs: they are managed through Active Directory.
   - **Decided (Q68):** after a user's password changed and the network refuses the old one, a tray icon could open a window that asks for the new password. pact has no tray icon (Q10), so it logs that the user must log in again.
   - **Decided (Q70), option (c):** a new login doesn't bring a new password to a `user-password` profile, whose password the user typed in. So the log and the error also say to enter it with `pact change <profile> --ask-password` or in the GUI, and the GUI, once the user opens it, shows the failed profile and asks for the password. #81; the GUI part waits for the GUI.
+    - **Decided (#81, approved as drafted in the issue):** when a user profile's login is refused, the daemon's log says what to do, and `pact status` and `pact check` show the same next to it. Only a refusal counts: a network that doesn't answer gets no password hint, and neither does a machine profile. For a domain-login profile it will say to log in again, once that connector exists.
+    - Proposed (#81's implementation, Claude's choices): each connector says what to do in its own `after_refusal` text, so a domain-login connector brings its own. `GetStatus` and `ListProfiles` now tell a refusal from no answer, and `ListConnectors` carries `after_refusal`. `pact check` shows it as a warning, which doesn't change its exit status, as its certificate warnings don't. The `LoginFailed` error itself is unchanged. The text doesn't mention the GUI yet (Q72).
   - **Decided (Q69):** only the logged-in user can create a profile for themselves. An administrator, `root` included, can't create one for another named user. Machine and any-user profiles are still an administrator's (Q51). #80
   - **Decided (#80, approved as drafted in the issue):** changing a profile so that it is for another named user counts as creating, and is refused the same way. "Logged in" means what it means for one's own profiles (`own-profiles`): at the screen without a password, or remotely with one's own password. Changing and deleting a user's existing profile stay as they were. The error names the user: "only alice can create a profile for alice". Profile files put into `/etc/pact/profiles/` by hand aren't covered (Q43).
   - Proposed (#80's implementation, Claude's choices): the daemon refuses before polkit is asked, so no password prompt comes up for something no password allows, and checks again when it is the change's turn. The error is an `AccessDenied`, as `OnlyTheirOwn`. `pact check` refuses such a profile too, as it needs the same rights as saving.
@@ -650,7 +652,7 @@ If the tests fail, stop and report instead of merging.
   - [ ] #71 CI: run every test on Debian 13 and build the package (the package part needs #70)
   - [ ] #72 `pact fix dns-hostname`: correct a short `dNSHostName` in Active Directory (written, with fake tools; the test of `adcli` on a pilot machine is still needed)
   - [x] #80 Only a user can create a profile for themselves (Q69)
-  - [ ] #81 Tell the user how to give a password profile its new password (Q70)
+  - [x] #81 Tell the user how to give a password profile its new password (Q70)
   - [ ] #83 Refuse a named user's certificate profile where NetworkManager checks file access (Q65)
   - [ ] #73 Put the old certificate back when a network refuses the new one later (written, with fakes; the test with a switch that refuses the new certificate is still needed)
   - [x] #75 Renew a certificate after a share of its lifetime, 90% by default (lets #63's last test run: with a small share, a day-old certificate is due)
@@ -692,9 +694,10 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
+| Q72 | Q70 says the hint after a refused `user-password` login names `pact change <profile> --ask-password` "or the GUI". The GUI isn't written yet, so #81's text names only the command. | (a) leave the GUI out until it exists, then add it; (b) name the GUI now | (a), as #81 does |
 | Q71 | `connectors/server.py`'s `SERVER_FIELDS`, the server-check settings every EAP connector shares, is a tuple of `Field` objects. `Field` is defined in `connectors/base.py`, which imports `connectors/utils.py`, so `utils.py` can't hold it without an import loop (#86). | (a) leave it in `server.py` as an exception to 3.1; (b) move `Field` (and `Problem`) into `connectors/utils.py` too, then `SERVER_FIELDS`; (c) make it a function, `server_fields()`, so it is no constant | (a), as it is now |
 
-The next number is Q72.
+The next number is Q73.
 
 ---
 
@@ -702,6 +705,7 @@ The next number is Q72.
 
 Newest first.
 
+- **2026-12-22**: Solved #81: when the network refuses a user profile's login, the daemon's log says what to do, and `pact status` and `pact check` show it too. For a `user-password` profile: "If your password changed, enter the new one with `pact change <profile> --ask-password`." A network that doesn't answer gets no such text. The user approved the issue's proposed parts ("Start #81"). Opened Q72 (whether the text names the GUI before it exists). Recorded in 2.6.
 - **2026-12-22**: Solved #80: a profile for a named user can be created only by that user (Q69). The user approved the issue's proposed parts ("Start #80"): moving a profile to another user counts as creating, and the error names the user. The daemon refuses before polkit asks for a password, and again when it is the change's turn. Tests that had an administrator or `root` create a user's profile now have the user do it. Recorded in 2.4 and 2.6.
 - **2026-12-22**: Solved #86: every constant and enum moved into its package's `utils.py`. The user decided: a lock or a set of listeners stays in its module; a value used twice is defined once (`DBUS_PROPERTIES` in `pact/utils.py`; `IN_USE` and `LOGIN_ERRORS` in `backends/utils.py`, next to `State`, because the root `utils.py` can't import from a subpackage); every module imports the enums from `utils`, and `base.py` no longer re-exports them; tests aren't covered. Recorded in 3.1. Opened Q71 (`SERVER_FIELDS`, which can't move without an import loop).
 - **2026-12-22**: Answered Q66 and Q67 with option (a). Q66: the daemon doesn't protect itself against PyGObject versions that leak a client's files until Pardus gets one; `test_no_file_stays_open` would show it. Q67: the daemon may not write `/etc/krb5.keytab` unless adcli fails without it on the pilot machine (#72). Recorded in 1.4 and 2.4.

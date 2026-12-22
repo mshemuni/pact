@@ -207,6 +207,18 @@ def test_a_profile_from_beginning_to_end(client, backend, ca_cert, callers):
     assert {caller.uid for caller in callers} == {os.getuid()}
 
 
+def test_a_refusal_and_what_to_do_about_it_arrive(client, backend, monkeypatch):
+    """#81: the client tells a refusal from no answer, and gets the connector's text for it."""
+    monkeypatch.setattr(Dummy, "after_refusal", "Give {profile} a new password.")
+    client.save(make())
+    refused = Status(State.FAILED, "rejected", refused=True)
+    backend.status = lambda target, owner: refused
+    assert client.status("office") == refused
+    assert client.profiles()[0].status == refused
+    (dummy,) = [info for info in client.connectors() if info.name == "dummy"]
+    assert dummy.after_refusal == "Give {profile} a new password."
+
+
 def test_errors_arrive_as_they_were_raised(client, backend):
     with pytest.raises(ProfileNotFound) as caught:
         client.read("nope")

@@ -22,7 +22,7 @@ from pact.client import CertificateInfo, ConnectorInfo, ProfileInfo
 from pact.connectors import Connector, Problem
 from pact.connectors.utils import Scope
 from pact.errors import InvalidProfile, NoCertificateRequest, PactError, ProfileNotFound
-from pact.i18n import N_
+from pact.i18n import N_, translate
 from pact.profiles import Profile
 
 def build(app: App) -> click.Group:
@@ -76,6 +76,10 @@ def build(app: App) -> click.Group:
         if name is not None:
             found = app.call(app.client.status, name)
             app.echo(app.state(found) + (f": {found.reason}" if found.reason else ""))
+            info = _find(app, name) if found.refused else None
+            what_to_do = _what_to_do(app, dataclasses.replace(info, status=found)) if info is not None else None
+            if what_to_do:
+                app.echo(what_to_do)
             return
         infos = app.call(app.client.profiles)
         if not infos:
@@ -85,6 +89,10 @@ def build(app: App) -> click.Group:
             (N_("NAME"), N_("STATUS"), N_("REASON")),
             [(info.name, app.state(info.status), info.status.reason if info.status else "") for info in infos],
         )
+        for info in infos:
+            what_to_do = _what_to_do(app, info)
+            if what_to_do:
+                app.echo(f"{info.name}: {what_to_do}")
 
     @command("show", N_("Show a profile's settings, without its secrets."))
     @name
@@ -350,10 +358,10 @@ def build(app: App) -> click.Group:
     @any_name
     def check(name: str | None) -> int:
         left_out: list[str] = []
+        infos = app.call(app.client.profiles)
         if name is not None:
             names = [name]
         else:
-            infos = app.call(app.client.profiles)
             names = [info.name for info in infos if info.own or os.geteuid() == 0]
             left_out = [info.name for info in infos if info.name not in names]
         found = False
@@ -375,6 +383,10 @@ def build(app: App) -> click.Group:
                 app.problems(problems)
             else:
                 app.say(N_("{name}: no problems found"), name=each)
+            info = next((info for info in infos if info.name == each), None)
+            what_to_do = _what_to_do(app, info) if info is not None else None
+            if what_to_do:
+                app.say(N_("Warning: the network refused the last login with {name}. {what_to_do}"), err=True, name=each, what_to_do=what_to_do)  # fmt: skip
         if name is None and not names:
             app.say(N_("You have no profiles to check."))
         if left_out:
@@ -400,6 +412,21 @@ def _me() -> str:
 
 def _find(app: App, name: str) -> ProfileInfo | None:
     return next((info for info in app.call(app.client.profiles) if info.name == name), None)
+
+
+def _what_to_do(app: App, info: ProfileInfo) -> str | None:
+    """What the user can do about a user profile whose last login the network refused (#81), or ``None``.
+
+    The connector says it, such as to give a new password. A network that
+    didn't answer gets nothing: that has nothing to do with the password.
+    """
+    status = info.status
+    if status is None or status.state is not State.FAILED or not status.refused or info.scope is not Scope.USER:
+        return None
+    connector = app.connectors().get(info.connector or "")
+    if connector is None or not connector.after_refusal:
+        return None
+    return translate(connector.after_refusal, app.language, connector.domain, {"profile": info.name})
 
 
 def _connector(app: App, connector: str, profile: str | None) -> ConnectorInfo:

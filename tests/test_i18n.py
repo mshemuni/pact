@@ -13,6 +13,7 @@ import pytest
 from pact import utils
 from pact.backends import State
 from pact.connectors import Connector, Field, FieldKind, Problem, Scope
+from pact.connectors.password import UserPassword
 from pact.errors import AuthenticationFailed, AuthenticationTimeout, BackupFailed, OnlyTheirOwn
 from pact.i18n import N_, resolve_language, translate, translator
 
@@ -114,6 +115,12 @@ def test_n_marks_without_translating():
 def test_error_message_in_turkish(turkish):
     error = AuthenticationTimeout(interface="eno1", seconds=75)
     assert error.message("tr") == "eno1 üzerindeki 802.1X kimlik doğrulaması 75 saniye içinde yanıt alamadı"
+
+
+def test_what_to_do_after_a_refusal_in_turkish(turkish):
+    text = UserPassword.after_refusal
+    assert translate(text, None, values={"profile": "office"}) == "If your password changed, enter the new one with `pact change office --ask-password`."  # fmt: skip
+    assert translate(text, "tr", values={"profile": "office"}) == "Parolanız değiştiyse yenisini `pact change office --ask-password` ile girin."  # fmt: skip
 
 
 def test_a_value_used_twice_in_turkish(turkish):

@@ -24,6 +24,7 @@ class UserPassword(Connector):
     name = "user-password"
     label = N_("Username and password")
     scopes = frozenset({Scope.MACHINE, Scope.USER})
+    after_refusal = N_("If your password changed, enter the new one with `pact change {profile} --ask-password`.")
     fields = (
         Field(
             "method",
