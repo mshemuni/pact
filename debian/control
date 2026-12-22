@@ -9,6 +9,7 @@ Build-Depends:
  pybuild-plugin-pyproject,
  python3-all,
  python3-setuptools,
+ acl <!nocheck>,
  dbus-daemon <!nocheck>,
  gir1.2-glib-2.0 <!nocheck>,
  python3-click <!nocheck>,
@@ -25,6 +26,7 @@ Rules-Requires-Root: no
 Package: pact
 Architecture: all
 Depends:
+ acl,
  gir1.2-glib-2.0,
  network-manager,
  polkitd,

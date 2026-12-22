@@ -21,12 +21,14 @@ from pact.cli import commands, utils
 from pact.cli.__main__ import run
 from pact.cli.agent import Agent
 from pact.cli.utils import Checker, Fixer
-from pact.client import CertificateInfo, Client, ConnectorInfo, ProfileInfo
+from pact.client import CertificateInfo, Client, ConnectorInfo, DnsName, ProfileInfo
 from pact.connectors import Field, FieldKind, Problem, Scope
 from pact.errors import (
     AccessDenied,
     AuthenticationFailed,
     CertificateRequestWaiting,
+    DnsHostNameNotChanged,
+    OnlyTheirOwn,
     ProfileNotFound,
     ServiceUnavailable,
 )
@@ -65,6 +67,8 @@ class FakeClient:
         self.renewed = True
         self.renewals = []
         self.cleared = []
+        self.dns = DnsName("PC1$", "pc1", "pc1.example.org")
+        self.dns_fixes = 0
 
     def _called(self, what):
         self.calls.append(what)
@@ -73,7 +77,7 @@ class FakeClient:
 
     def connectors(self):
         self._called("connectors")
-        return [ConnectorInfo(c.name, c.label, c.scopes, c.fields, c.domain) for c in self.store.connectors.values()]
+        return [ConnectorInfo(c.name, c.label, c.scopes, c.fields, c.domain, c.after_refusal) for c in self.store.connectors.values()]
 
     def profiles(self):
         self._called("profiles")
@@ -124,6 +128,17 @@ class FakeClient:
     def clear_request(self, profile):
         self._called("clear_request")
         self.cleared.append(profile)
+
+    def dns_name(self):
+        self._called("dns_name")
+        return self.dns
+
+    def fix_dns_name(self):
+        self._called("fix_dns_name")
+        self.dns_fixes += 1
+        changed = not self.dns.is_right
+        self.dns = dataclasses.replace(self.dns, found=self.dns.expected)
+        return changed
 
 
 @pytest.fixture(autouse=True)
@@ -202,6 +217,49 @@ def test_status(pact, client, monkeypatch):
     monkeypatch.setattr(client.store, "status", lambda profile: Status(State.FAILED, "rejected"))
     assert pact("status", "office").out == "failed: rejected\n"
     assert pact("status").out.splitlines()[1].split() == ["office", "failed", "rejected"]
+
+
+WHAT_TO_DO = "If your password changed, enter the new one with `pact change {profile} --ask-password`."
+
+
+@pytest.fixture
+def refused(client, monkeypatch):
+    """Alice's ``office`` and the machine's ``pc`` were refused, and ``quiet`` got no answer (#81)."""
+    monkeypatch.setattr(Dummy, "after_refusal", WHAT_TO_DO)
+    store(client)
+    store(client, "pc", Target.wifi("Corp"), None, Scope.MACHINE)
+    store(client, "quiet", Target.wifi("Guest"))
+    statuses = {
+        "office": Status(State.FAILED, "rejected", refused=True),
+        "pc": Status(State.FAILED, "rejected", refused=True),
+        "quiet": Status(State.FAILED, "no answer"),
+    }
+    monkeypatch.setattr(client.store, "status", lambda profile: statuses[getattr(profile, "name", profile)])
+
+
+def test_status_says_what_to_do_after_a_refusal(pact, refused):
+    assert pact("status", "office").out == "failed: rejected\nIf your password changed, enter the new one with `pact change office --ask-password`.\n"  # fmt: skip
+    assert pact("status", "pc").out == "failed: rejected\n"  # a machine profile
+    assert pact("status", "quiet").out == "failed: no answer\n"  # nobody answered
+    lines = pact("status").out.splitlines()
+    assert lines[-1] == "office: If your password changed, enter the new one with `pact change office --ask-password`."
+    assert len(lines) == 5
+
+
+def test_check_warns_about_a_refusal(pact, refused):
+    result = pact("check")
+    assert result.code == 0  # a warning is no problem with a profile
+    warning = "Warning: the network refused the last login with office. If your password changed, enter the new one with `pact change office --ask-password`."  # fmt: skip
+    assert result.err.splitlines() == [warning]
+    assert pact("check", "office").err == warning + "\n"
+    assert pact("check", "quiet").err == ""
+
+
+def test_what_to_do_in_turkish(pact, refused, tmp_path, monkeypatch):
+    compile_po(TR_PO, root_utils.LOCALE_DIR, "tr")
+    monkeypatch.setenv("LANGUAGE", "tr")
+    monkeypatch.setenv("LANG", "tr_TR.UTF-8")
+    assert pact("status", "office").out.splitlines()[1] == "Parolanız değiştiyse yenisini `pact change office --ask-password` ile girin."  # fmt: skip
 
 
 def test_show_leaves_out_secrets(pact, client):
@@ -336,6 +394,26 @@ def test_wrong_usage(pact, client, arguments):
     result = pact(*arguments)
     assert result.code == 2 and "Error: " in result.err
     assert client.sent == []
+
+
+@pytest.mark.parametrize("command", [(*CREATE, "--user", "bob"), ("change", "mine", "--user", "bob")], ids=["create", "change"])  # fmt: skip
+def test_only_bob_can_create_a_profile_for_bob(pact, client, monkeypatch, command):
+    """The daemon refuses it (Q69), and the error says who can."""
+    store(client, "mine")
+    before = client.store.load("mine")
+
+    def refuse(profile):
+        if profile.user == "bob":
+            raise OnlyTheirOwn(user="bob")
+        return []
+
+    monkeypatch.setattr(client, "check", refuse)
+    monkeypatch.setattr(client, "save", refuse)
+    result = pact(*command, "--secrets-stdin", stdin=f"password={SECRET}\n")
+    assert result.code == 1
+    assert result.err == "Error: only bob can create a profile for bob\n"
+    assert client.store.names() == ["mine"]
+    assert client.store.load("mine") == before
 
 
 def test_create_does_not_replace_a_profile(pact, client):
@@ -639,6 +717,12 @@ def test_certificate_shows_the_certificates(pact, client):
     assert "Renewal: from 2026-12-21" in result.out
     assert "Last attempt: 2026-12-01" in result.out and "it worked" in result.out
     assert "Request" not in result.out
+    assert "Not logged in with yet" not in result.out
+
+
+def test_certificate_shows_profiles_that_havent_logged_in_with_it(pact, client):
+    client.enrolled = [dataclasses.replace(ENROLLED, untested=("cable",))]
+    assert "Not logged in with yet, as they weren't in use: cable" in pact("certificate").out
 
 
 def test_certificate_without_any(pact, client):
@@ -694,6 +778,53 @@ def test_certificate_clear(pact, client):
     assert result.code == 2 and "cable, lab" in result.err
     assert pact("certificate", "clear", "lab").code == 0
     assert client.cleared == ["cable", "lab"]
+
+
+# --- pact fix dns-hostname (#72) ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("typed", "fixed"), [(["yes"], True), (["y"], True), (["no"], False), ([""], False)])
+def test_fix_dns_hostname_asks_first(pact, client, typed, fixed):
+    result = pact("fix", "dns-hostname", typed=typed)
+    assert "The DNS name of PC1$ in Active Directory is pc1, but must be pc1.example.org." in result.out
+    assert "Change it in Active Directory to pc1.example.org?" in result.err
+    assert (result.code == 0) is fixed
+    assert client.dns_fixes == int(fixed)
+    assert ("now has pc1.example.org" in result.out) is fixed
+
+
+def test_fix_dns_hostname_without_a_terminal_needs_yes(pact, client):
+    assert pact("fix", "dns-hostname").code == 2
+    assert client.dns_fixes == 0
+    result = pact("fix", "dns-hostname", "--yes")
+    assert result.code == 0 and "pact certificate renew" in result.out
+    assert client.dns_fixes == 1
+
+
+def test_fix_dns_hostname_with_a_missing_name(pact, client):
+    client.dns = dataclasses.replace(client.dns, found="")
+    assert "is -, but must be pc1.example.org" in pact("fix", "dns-hostname", "--yes").out
+
+
+def test_fix_dns_hostname_changes_nothing_that_is_right(pact, client):
+    client.dns = dataclasses.replace(client.dns, found="PC1.example.org")
+    result = pact("fix", "dns-hostname")
+    assert result.code == 0 and "already has PC1.example.org" in result.out
+    assert client.dns_fixes == 0
+
+
+def test_fix_dns_hostname_that_fails(pact, client):
+    def failing():
+        raise DnsHostNameNotChanged(account="PC1$", expected="pc1.example.org", reason="Insufficient access")
+
+    client.fix_dns_name = failing
+    result = pact("fix", "dns-hostname", "--yes")
+    assert result.code == 1 and "couldn't be changed to pc1.example.org: Insufficient access" in result.err
+
+
+def test_fix_refuses_what_it_does_not_know(pact):
+    assert pact("fix", "nonsense").code == 2
+    assert "dns-hostname" in pact("fix", "--help").out
 
 
 def test_certificate_refuses_what_it_does_not_know(pact):

@@ -15,9 +15,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from pact import errors
-from pact.backends import State, Status, Target, TargetKind
-from pact.connectors import Connector, Field, FieldKind, Problem, Scope
+from pact.backends import Status, Target
+from pact.backends.utils import State, TargetKind
+from pact.connectors import Connector, Field, Problem
+from pact.connectors.utils import FieldKind, Scope
+from pact.daemon import utils
 from pact.daemon.utils import ERROR_PREFIX, Checker
+from pact.enrollment.dns_name import DnsName
 from pact.errors import InvalidProfile, PactError
 from pact.i18n import N_, translate
 from pact.profiles import Profile
@@ -41,6 +45,7 @@ class ConnectorInfo:
     scopes: frozenset[Scope]
     fields: tuple[Field, ...]
     domain: str  # the gettext domain of the label and of the fields' texts
+    after_refusal: str = ""  # English, with {profile}; see Connector.after_refusal
 
     def text(self, text: str, language: str | None = None) -> str:
         """One of the connector's texts, such as its label or a field's help, in ``language``."""
@@ -53,6 +58,7 @@ def pack_connector(connector: type[Connector]) -> Plain:
         "label": connector.label,
         "scopes": sorted(scope.value for scope in connector.scopes),
         "domain": connector.domain,
+        "after_refusal": connector.after_refusal,
         "fields": [_pack_field(field) for field in connector.fields],
     }
 
@@ -65,6 +71,7 @@ def _pack_field(field: Field) -> Plain:
         "help": field.help,
         "required": field.required,
         "secret": field.secret,
+        "private": field.private,
         "choices": list(field.choices),
     }
     if field.default is not None:
@@ -78,13 +85,10 @@ def unpack_connector(plain: Plain) -> ConnectorInfo:
         for field in plain["fields"]
     )
     scopes = frozenset(Scope(scope) for scope in plain["scopes"])
-    return ConnectorInfo(plain["name"], plain["label"], scopes, fields, plain["domain"])
+    return ConnectorInfo(plain["name"], plain["label"], scopes, fields, plain["domain"], plain["after_refusal"])
 
 
 # --- profiles --------------------------------------------------------------------------
-
-_PROFILE_KEYS = {"name", "wired", "wifi", "scope", "user", "connector", "settings"}
-
 
 @dataclass(frozen=True)
 class ProfileInfo:
@@ -123,7 +127,7 @@ def pack_info(info: ProfileInfo) -> Plain:
     if info.target is not None:
         plain[info.target.kind.value] = info.target.name
     if info.status is not None:
-        plain |= {"state": info.status.state.value, "reason": info.status.reason}
+        plain |= {"state": info.status.state.value, "reason": info.status.reason, "refused": info.status.refused}
     optional = {"scope": info.scope, "user": info.user, "connector": info.connector}
     return plain | {key: str(value) for key, value in optional.items() if value is not None}
 
@@ -138,7 +142,7 @@ def unpack_info(plain: Plain) -> ProfileInfo:
         scope=Scope(plain["scope"]) if "scope" in plain else None,
         user=plain.get("user"),
         connector=plain.get("connector"),
-        status=Status(State(plain["state"]), plain["reason"]) if "state" in plain else None,
+        status=Status(State(plain["state"]), plain["reason"], plain["refused"]) if "state" in plain else None,
     )
 
 
@@ -153,13 +157,13 @@ def unpack_profile(plain: Plain) -> Profile:
     Raises ``InvalidProfile`` for what a user can get wrong, such as a network
     name that is too long, and ``BadRequest`` for what only a program can.
     """
-    unknown = sorted(set(plain) - _PROFILE_KEYS)
+    unknown = sorted(set(plain) - utils.WIRE_PROFILE_KEYS)
     if unknown:
         raise BadRequest(f"unknown keys: {', '.join(unknown)}")
     settings = plain.get("settings", {})
     if not isinstance(settings, dict):
         raise BadRequest("settings must be a dictionary")
-    texts = {key: plain.get(key) for key in _PROFILE_KEYS - {"settings"}}
+    texts = {key: plain.get(key) for key in utils.WIRE_PROFILE_KEYS - {"settings"}}
     for key, value in texts.items():
         if value is not None and not isinstance(value, str):
             raise BadRequest(f"{key} must be text")
@@ -211,27 +215,32 @@ class CertificateInfo:
     request_id: str = ""  # the CA's number for it, if it waits for approval; otherwise an administrator must look
     refused: tuple[str, ...] = ()  # the profiles whose network refused it, which use the one before
     previous_expires: str = ""  # when that one expires
+    untested: tuple[str, ...] = ()  # the profiles that got it while not in use, and haven't logged in with it yet
 
 
 def pack_certificate(info: CertificateInfo) -> Plain:
-    plain = {name: getattr(info, name) for name in _CERTIFICATE_TEXTS}
-    plain |= {"profiles": list(info.profiles), "refused": list(info.refused)}
+    plain = {name: getattr(info, name) for name in utils.CERTIFICATE_TEXTS}
+    plain |= {"profiles": list(info.profiles), "refused": list(info.refused), "untested": list(info.untested)}
     return plain | ({"problem": pack_problem(info.problem)} if info.problem is not None else {})
 
 
 def unpack_certificate(plain: Plain) -> CertificateInfo:
     problem = plain.get("problem")
     return CertificateInfo(
-        **{name: plain[name] for name in _CERTIFICATE_TEXTS},
+        **{name: plain[name] for name in utils.CERTIFICATE_TEXTS},
         profiles=tuple(plain["profiles"]),
         refused=tuple(plain["refused"]),
+        untested=tuple(plain.get("untested", ())),
         problem=unpack_problem(problem) if problem is not None else None,
     )
 
 
-_CERTIFICATE_TEXTS = (
-    "source", "expires", "renewal", "expired", "overdue", "attempted", "requested", "request_id", "previous_expires",
-)  # fmt: skip
+def pack_dns_name(name: DnsName) -> Plain:
+    return {"account": name.account, "found": name.found, "expected": name.expected}
+
+
+def unpack_dns_name(plain: Plain) -> DnsName:
+    return DnsName(plain["account"], plain["found"], plain["expected"])
 
 
 # --- problems and errors ------------------------------------------------------------------

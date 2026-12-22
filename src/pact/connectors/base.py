@@ -4,7 +4,6 @@ A connector knows one way to authenticate and turns its settings into
 ``EapSettings``. It never touches NetworkManager: a backend applies the result.
 """
 
-import enum
 import importlib.metadata
 import logging
 from abc import ABC, abstractmethod
@@ -14,27 +13,10 @@ from pathlib import Path
 from typing import ClassVar
 
 from pact import utils
-from pact.connectors.utils import ENTRY_POINT_GROUP, Checker
+from pact.connectors.utils import ENTRY_POINT_GROUP, INNER_METHODS, Checker, EapMethod, FieldKind, InnerMethod, Scope
 from pact.i18n import N_, translate
 
 log = logging.getLogger(__name__)
-
-
-class Scope(enum.StrEnum):
-    """Who authenticates (todo.md 1.2)."""
-
-    MACHINE = "machine"
-    USER = "user"
-
-
-class FieldKind(enum.StrEnum):
-    """What kind of value a setting takes. Front ends pick their input widget from it."""
-
-    TEXT = "text"
-    NUMBER = "number"
-    BOOLEAN = "boolean"  # yes/no
-    CHOICE = "choice"
-    FILE = "file"  # path to an existing file
 
 
 @dataclass(frozen=True)
@@ -44,6 +26,11 @@ class Field:
     ``label`` and ``help`` are English source texts, marked with ``N_()``.
     Each client translates them into its user's language, in the connector's
     gettext domain (Q41). A ``secret`` field's value is never logged or shown back.
+
+    A ``private`` file field holds a private key, or may, such as a PKCS#12
+    file. Its copy stays readable only by root (Q59), so NetworkManager
+    versions that check a user's access refuse it in a named user's
+    connection (CVE-2025-9615, #83).
     """
 
     name: str
@@ -52,6 +39,7 @@ class Field:
     help: str = ""
     required: bool = True
     secret: bool = False
+    private: bool = False
     default: object = None
     choices: tuple[str, ...] = ()
 
@@ -59,6 +47,8 @@ class Field:
         object.__setattr__(self, "kind", FieldKind(self.kind))
         if (self.kind is FieldKind.CHOICE) != bool(self.choices):
             raise ValueError(f"field {self.name!r}: choices are given if and only if the kind is 'choice'")
+        if self.private and self.kind is not FieldKind.FILE:
+            raise ValueError(f"field {self.name!r}: only a file can be private")
 
 
 @dataclass(frozen=True)
@@ -79,26 +69,6 @@ class Problem:
     def message(self, language: str | None = None) -> str:
         """The message in ``language`` (``"en"``, ``"tr"``, …); English when ``None``."""
         return translate(self.template, language, self.domain, self.values)
-
-
-class EapMethod(enum.StrEnum):
-    TLS = "tls"
-    PEAP = "peap"
-    TTLS = "ttls"
-
-
-class InnerMethod(enum.StrEnum):
-    """The inner method of PEAP or TTLS."""
-
-    MSCHAPV2 = "mschapv2"
-    PAP = "pap"
-
-
-# Which inner methods each tunnelled method allows (todo.md 1.2: PEAP-MSCHAPv2, EAP-TTLS/PAP).
-_INNER_METHODS = {
-    EapMethod.PEAP: {InnerMethod.MSCHAPV2},
-    EapMethod.TTLS: {InnerMethod.PAP, InnerMethod.MSCHAPV2},
-}
 
 
 @dataclass(frozen=True)
@@ -142,8 +112,8 @@ class EapSettings:
             if self.inner_method is not None or self.password is not None:
                 raise ValueError("TLS takes no inner method and no password")
         else:
-            if self.inner_method not in _INNER_METHODS[self.method]:
-                allowed = ", ".join(sorted(_INNER_METHODS[self.method]))
+            if self.inner_method not in INNER_METHODS[self.method]:
+                allowed = ", ".join(sorted(INNER_METHODS[self.method]))
                 raise ValueError(f"{self.method.upper()} needs one of these inner methods: {allowed}")
             if not self.password:
                 raise ValueError(f"{self.method.upper()} needs a password")
@@ -174,6 +144,9 @@ class Connector(ABC):
     label: ClassVar[str]  # shown in the front ends; English, marked with N_()
     scopes: ClassVar[frozenset[Scope]]
     fields: ClassVar[tuple[Field, ...]] = ()
+    # What a user can do when the network refuses their profile, such as give a new password (#81). English,
+    # marked with N_(), with {profile} for the profile's name. Empty when there is nothing to tell.
+    after_refusal: ClassVar[str] = ""
     domain: ClassVar[str] = utils.TEXT_DOMAIN  # gettext domain of the texts above
 
     def __init__(self) -> None:

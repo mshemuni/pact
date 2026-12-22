@@ -11,48 +11,19 @@ import pwd
 
 import click
 
-from pact.backends import State, Target
+from pact.backends import Target
+from pact.backends import utils as backends_utils
+from pact.backends.utils import State
 from pact.cli import utils
 from pact.cli.app import App
 from pact.cli.settings import Command, SettingsCommand, ask, describe, given, secrets, shown
 from pact.cli.utils import Checker
 from pact.client import CertificateInfo, ConnectorInfo, ProfileInfo
-from pact.connectors import Connector, Problem, Scope
-from pact.errors import (
-    AuthenticationFailed,
-    AuthenticationTimeout,
-    CertificateOutcomeUnknown,
-    CertificateRejected,
-    CertificateRequestPending,
-    CertificateRequestRefused,
-    CertificateRequestWaiting,
-    CertificateUnreadable,
-    CommandFailed,
-    DnsHostNameWrong,
-    EnrollmentFailed,
-    InvalidProfile,
-    MachineAccountMissing,
-    NoCertificateRequest,
-    PactError,
-    ProfileNotFound,
-)
-from pact.i18n import N_
+from pact.connectors import Connector, Problem
+from pact.connectors.utils import Scope
+from pact.errors import InvalidProfile, NoCertificateRequest, PactError, ProfileNotFound
+from pact.i18n import N_, translate
 from pact.profiles import Profile
-
-# A new profile stays stored after these.
-_LOGIN_FAILED = (AuthenticationFailed, AuthenticationTimeout, CommandFailed)
-_NO_CERTIFICATE = (
-    CertificateOutcomeUnknown,
-    CertificateRejected,
-    CertificateRequestPending,
-    CertificateRequestRefused,
-    CertificateRequestWaiting,
-    CertificateUnreadable,
-    DnsHostNameWrong,
-    EnrollmentFailed,
-    MachineAccountMissing,
-)
-
 
 def build(app: App) -> click.Group:
     """The command ``pact`` with its subcommands."""
@@ -105,6 +76,10 @@ def build(app: App) -> click.Group:
         if name is not None:
             found = app.call(app.client.status, name)
             app.echo(app.state(found) + (f": {found.reason}" if found.reason else ""))
+            info = _find(app, name) if found.refused else None
+            what_to_do = _what_to_do(app, dataclasses.replace(info, status=found)) if info is not None else None
+            if what_to_do:
+                app.echo(what_to_do)
             return
         infos = app.call(app.client.profiles)
         if not infos:
@@ -114,6 +89,10 @@ def build(app: App) -> click.Group:
             (N_("NAME"), N_("STATUS"), N_("REASON")),
             [(info.name, app.state(info.status), info.status.reason if info.status else "") for info in infos],
         )
+        for info in infos:
+            what_to_do = _what_to_do(app, info)
+            if what_to_do:
+                app.echo(f"{info.name}: {what_to_do}")
 
     @command("show", N_("Show a profile's settings, without its secrets."))
     @name
@@ -196,10 +175,10 @@ def build(app: App) -> click.Group:
         profile = _complete(app, info, profile)
         try:
             app.change(app.client.save, profile)
-        except (*_LOGIN_FAILED, *_NO_CERTIFICATE) as error:
+        except (*backends_utils.LOGIN_ERRORS, *utils.NO_CERTIFICATE_ERRORS) as error:
             app.error(error)
             if _find(app, name) is not None:
-                if isinstance(error, _NO_CERTIFICATE):
+                if isinstance(error, utils.NO_CERTIFICATE_ERRORS):
                     app.say(N_("The profile is stored, and pact asks for its certificate again every day. `pact certificate` shows how that goes."), err=True)  # fmt: skip
                 else:
                     app.say(N_("The profile is stored. Correct it with `pact change`, or remove it with `pact delete`."), err=True)
@@ -333,6 +312,43 @@ def build(app: App) -> click.Group:
         app.ask_daemon(app.client.clear_request, name)
         app.say(N_("The request is over. pact requests another certificate in its daily run, or now with `pact certificate renew`."))
 
+    # --- fixing known problems (todo.md 1.5) ---------------------------------------------------------
+
+    @pact.group(
+        "fix",
+        help=_(N_("Correct a known problem outside pact, after asking. Each needs an administrator.")),
+        options_metavar=metavar,
+        subcommand_metavar=_(N_("COMMAND [ARGUMENTS]...")),
+    )
+    def fix() -> None:
+        pass
+
+    @fix.command(
+        "dns-hostname", cls=Command, app=app, options_metavar=metavar,
+        help=_(N_("Give this machine its full DNS name in Active Directory, where it has only its short name or none. The certificate's name is taken from there.")),
+    )  # fmt: skip
+    @click.option("--yes", is_flag=True, help=_(N_("Correct it without asking.")))
+    def dns_hostname(yes: bool) -> int:
+        found = app.ask_daemon(app.client.dns_name)
+        if found.is_right:
+            app.say(N_("Active Directory already has {name} as the DNS name of {account}. Nothing was changed."), name=found.found, account=found.account)  # fmt: skip
+            return utils.SUCCESS
+        app.say(
+            N_("The DNS name of {account} in Active Directory is {found}, but must be {expected}."),
+            account=found.account, found=found.found or "-", expected=found.expected,
+        )  # fmt: skip
+        if not yes:
+            if not app.terminal:
+                raise click.UsageError(_(N_("nobody can be asked here; use --yes to correct it")))
+            if not _yes(app, app.text(N_("Change it in Active Directory to {expected}?"), expected=found.expected)):
+                app.say(N_("Nothing was changed."), err=True)
+                return utils.FAILURE
+        if app.ask_daemon(app.client.fix_dns_name):
+            app.say(N_("Active Directory now has {expected} as the DNS name of {account}. Request the certificate with `pact certificate renew`."), expected=found.expected, account=found.account)  # fmt: skip
+        else:
+            app.say(N_("Active Directory already has {name} as the DNS name of {account}. Nothing was changed."), name=found.expected, account=found.account)  # fmt: skip
+        return utils.SUCCESS
+
     # --- checking --------------------------------------------------------------------------------
 
     @command(
@@ -342,10 +358,10 @@ def build(app: App) -> click.Group:
     @any_name
     def check(name: str | None) -> int:
         left_out: list[str] = []
+        infos = app.call(app.client.profiles)
         if name is not None:
             names = [name]
         else:
-            infos = app.call(app.client.profiles)
             names = [info.name for info in infos if info.own or os.geteuid() == 0]
             left_out = [info.name for info in infos if info.name not in names]
         found = False
@@ -367,6 +383,10 @@ def build(app: App) -> click.Group:
                 app.problems(problems)
             else:
                 app.say(N_("{name}: no problems found"), name=each)
+            info = next((info for info in infos if info.name == each), None)
+            what_to_do = _what_to_do(app, info) if info is not None else None
+            if what_to_do:
+                app.say(N_("Warning: the network refused the last login with {name}. {what_to_do}"), err=True, name=each, what_to_do=what_to_do)  # fmt: skip
         if name is None and not names:
             app.say(N_("You have no profiles to check."))
         if left_out:
@@ -392,6 +412,21 @@ def _me() -> str:
 
 def _find(app: App, name: str) -> ProfileInfo | None:
     return next((info for info in app.call(app.client.profiles) if info.name == name), None)
+
+
+def _what_to_do(app: App, info: ProfileInfo) -> str | None:
+    """What the user can do about a user profile whose last login the network refused (#81), or ``None``.
+
+    The connector says it, such as to give a new password. A network that
+    didn't answer gets nothing: that has nothing to do with the password.
+    """
+    status = info.status
+    if status is None or status.state is not State.FAILED or not status.refused or info.scope is not Scope.USER:
+        return None
+    connector = app.connectors().get(info.connector or "")
+    if connector is None or not connector.after_refusal:
+        return None
+    return translate(connector.after_refusal, app.language, connector.domain, {"profile": info.name})
 
 
 def _connector(app: App, connector: str, profile: str | None) -> ConnectorInfo:
@@ -462,9 +497,14 @@ def _complete(app: App, info: ConnectorInfo, profile: Profile) -> Profile:
 
 
 def _confirm(app: App, info: ProfileInfo) -> bool:
+    """Ask whether to delete a profile."""
+    question = app.text(N_("Delete profile {name}, {network}, for {owner}?"), name=info.name, network=app.network(info), owner=app.owner(info))  # fmt: skip
+    return _yes(app, question)
+
+
+def _yes(app: App, question: str) -> bool:
     """Ask yes or no, in the user's language or in English. The default is no."""
     yes, no = app.text(N_("yes")), app.text(N_("no"))
-    question = app.text(N_("Delete profile {name}, {network}, for {owner}?"), name=info.name, network=app.network(info), owner=app.owner(info))  # fmt: skip
     while True:
         answer = click.prompt(
             utils.Fixer.to_printable(f"{question} [{yes}/{no}]"), default="", show_default=False, err=True
@@ -511,6 +551,8 @@ def _show_certificate(app: App, info: CertificateInfo) -> None:
         app.say(N_("  Request: it isn't known what became of it. Look at the CA, then use `pact certificate clear`."))
     if info.refused:
         app.say(N_("  Still using the certificate before it: {profiles}"), profiles=", ".join(info.refused))
+    if info.untested:
+        app.say(N_("  Not logged in with yet, as they weren't in use: {profiles}"), profiles=", ".join(info.untested))
 
 
 def _warn_about_certificates(app: App) -> None:

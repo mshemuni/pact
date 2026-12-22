@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 15:13+0300\n"
+"POT-Creation-Date: 2026-12-22 13:10+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -17,23 +17,23 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "not configured"
 msgstr "yapılandırılmamış"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "disconnected"
 msgstr "bağlı değil"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "connecting"
 msgstr "bağlanıyor"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "connected"
 msgstr "bağlı"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "failed"
 msgstr "başarısız"
 
@@ -120,7 +120,7 @@ msgstr "Çalışıyor; oturum açma bir iki dakika sürebilir…"
 msgid "Stopped waiting. pact's service may still finish the change."
 msgstr "Bekleme bırakıldı. pact servisi değişikliği yine de tamamlayabilir."
 
-#: src/pact/cli/app.py src/pact/cli/__main__.py
+#: src/pact/cli/app.py src/pact/cli/__main__.py src/pact/cli/utils.py
 #, python-brace-format
 msgid "Error: {message}"
 msgstr "Hata: {message}"
@@ -438,6 +438,46 @@ msgid "The request is over. pact requests another certificate in its daily run, 
 msgstr "İstek sonlandırıldı. pact yeni sertifikayı günlük çalışmasında ister; hemen istemek için `pact certificate renew` kullanın."
 
 #: src/pact/cli/commands.py
+msgid "Correct a known problem outside pact, after asking. Each needs an administrator."
+msgstr "pact dışındaki bilinen bir sorunu, sorduktan sonra düzeltir. Her biri yönetici gerektirir."
+
+#: src/pact/cli/commands.py
+msgid "Give this machine its full DNS name in Active Directory, where it has only its short name or none. The certificate's name is taken from there."
+msgstr "Active Directory'de yalnızca kısa adı olan ya da hiç adı olmayan bu makineye tam DNS adını verir. Sertifikadaki ad oradan alınır."
+
+#: src/pact/cli/commands.py
+msgid "Correct it without asking."
+msgstr "Sormadan düzeltir."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Active Directory already has {name} as the DNS name of {account}. Nothing was changed."
+msgstr "Active Directory'de {account} hesabının DNS adı zaten {name}. Hiçbir şey değiştirilmedi."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "The DNS name of {account} in Active Directory is {found}, but must be {expected}."
+msgstr "{account} hesabının Active Directory'deki DNS adı {found}, ancak {expected} olmalı."
+
+#: src/pact/cli/commands.py
+msgid "nobody can be asked here; use --yes to correct it"
+msgstr "burada kimseye sorulamaz; düzeltmek için --yes kullanın"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Change it in Active Directory to {expected}?"
+msgstr "Active Directory'de {expected} olarak değiştirilsin mi?"
+
+#: src/pact/cli/commands.py
+msgid "Nothing was changed."
+msgstr "Hiçbir şey değiştirilmedi."
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Active Directory now has {expected} as the DNS name of {account}. Request the certificate with `pact certificate renew`."
+msgstr "Active Directory'de {account} hesabının DNS adı artık {expected}. Sertifikayı `pact certificate renew` ile isteyin."
+
+#: src/pact/cli/commands.py
 msgid "Look for problems, and change nothing. Without a name, it checks the profiles you may change without an administrator's password."
 msgstr "Sorunları arar, hiçbir şeyi değiştirmez. Ad verilmezse, yönetici parolası olmadan değiştirebileceğiniz profilleri denetler."
 
@@ -455,6 +495,11 @@ msgstr "{name}: sorunlu"
 #, python-brace-format
 msgid "{name}: no problems found"
 msgstr "{name}: sorun bulunmadı"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Warning: the network refused the last login with {name}. {what_to_do}"
+msgstr "Uyarı: ağ, {name} ile yapılan son oturum açmayı reddetti. {what_to_do}"
 
 #: src/pact/cli/commands.py
 msgid "You have no profiles to check."
@@ -495,6 +540,11 @@ msgstr "--machine, --user ve --any-user seçeneklerinden yalnızca birini verin"
 msgid "not a valid user name"
 msgstr "geçerli bir kullanıcı adı değil"
 
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Delete profile {name}, {network}, for {owner}?"
+msgstr "{name} profili silinsin mi? Ağ: {network}, kimin için: {owner}"
+
 #: src/pact/cli/commands.py src/pact/cli/settings.py
 msgid "yes"
 msgstr "evet"
@@ -502,11 +552,6 @@ msgstr "evet"
 #: src/pact/cli/commands.py src/pact/cli/settings.py
 msgid "no"
 msgstr "hayır"
-
-#: src/pact/cli/commands.py
-#, python-brace-format
-msgid "Delete profile {name}, {network}, for {owner}?"
-msgstr "{name} profili silinsin mi? Ağ: {network}, kimin için: {owner}"
 
 #: src/pact/cli/commands.py
 #, python-brace-format
@@ -566,6 +611,11 @@ msgstr "  Hâlâ önceki sertifikayı kullanan profiller: {profiles}"
 
 #: src/pact/cli/commands.py
 #, python-brace-format
+msgid "  Not logged in with yet, as they weren't in use: {profiles}"
+msgstr "  Kullanımda olmadıkları için henüz bu sertifikayla oturum açmayan profiller: {profiles}"
+
+#: src/pact/cli/commands.py
+#, python-brace-format
 msgid "Warning: the certificate for {profiles} expired on {time} and wasn't renewed; see `pact certificate`."
 msgstr "Uyarı: {profiles} için kullanılan sertifikanın süresi {time} tarihinde doldu ve sertifika yenilenmedi; `pact certificate` çıktısına bakın."
 
@@ -580,57 +630,6 @@ msgid "Warning: the new certificate didn't work for {profiles}, so the old one i
 msgstr "Uyarı: yeni sertifika şu profillerde çalışmadı: {profiles}. Orada hâlâ eskisi kullanılıyor; eskisinin süresi {time} tarihinde doluyor."
 
 #: src/pact/cli/__main__.py
-msgid "Usage:"
-msgstr "Kullanım:"
-
-#: src/pact/cli/__main__.py src/pact/cli/settings.py
-msgid "Options"
-msgstr "Seçenekler"
-
-#: src/pact/cli/__main__.py
-msgid "Commands"
-msgstr "Komutlar"
-
-#: src/pact/cli/__main__.py
-msgid "Show this message and exit."
-msgstr "Bu iletiyi gösterir ve çıkar."
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "Try '{command} {option}' for help."
-msgstr "Yardım için '{command} {option}' komutunu deneyin."
-
-#: src/pact/cli/__main__.py
-msgid "Missing command."
-msgstr "Komut eksik."
-
-#: src/pact/cli/__main__.py
-msgid "Missing argument"
-msgstr "Eksik argüman:"
-
-#: src/pact/cli/__main__.py
-msgid "No such command {name!r}."
-msgstr "{name!r} diye bir komut yok."
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "No such option: {name}"
-msgstr "Böyle bir seçenek yok: {name}"
-
-#: src/pact/cli/__main__.py
-msgid "Option {name!r} does not take a value."
-msgstr "{name!r} seçeneği değer almaz."
-
-#: src/pact/cli/__main__.py
-msgid "Option {name!r} requires an argument."
-msgstr "{name!r} seçeneği bir değer ister."
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "Error: {e.message}"
-msgstr "Hata: {e.message}"
-
-#: src/pact/cli/__main__.py
 msgid "--language must be auto, en or tr"
 msgstr "--language auto, en veya tr olmalı"
 
@@ -638,30 +637,28 @@ msgstr "--language auto, en veya tr olmalı"
 msgid "Aborted."
 msgstr "İptal edildi."
 
+#: src/pact/cli/__main__.py src/pact/cli/utils.py
+#, python-brace-format
+msgid "Try '{command} {option}' for help."
+msgstr "Yardım için '{command} {option}' komutunu deneyin."
+
+#: src/pact/cli/__main__.py src/pact/cli/utils.py
+#, python-brace-format
+msgid "No such option: {name}"
+msgstr "Böyle bir seçenek yok: {name}"
+
 #: src/pact/cli/__main__.py
 #, python-brace-format
 msgid "Did you mean {options}?"
 msgstr "Şunu mu demek istediniz: {options}?"
 
 #: src/pact/cli/settings.py
-msgid "TEXT"
-msgstr "METİN"
-
-#: src/pact/cli/settings.py
-msgid "NUMBER"
-msgstr "SAYI"
-
-#: src/pact/cli/settings.py
-msgid "YES|NO"
-msgstr "EVET|HAYIR"
-
-#: src/pact/cli/settings.py
-msgid "FILE"
-msgstr "DOSYA"
-
-#: src/pact/cli/settings.py
 msgid "too many arguments"
 msgstr "çok fazla argüman"
+
+#: src/pact/cli/settings.py src/pact/cli/utils.py
+msgid "Options"
+msgstr "Seçenekler"
 
 #: src/pact/cli/settings.py
 #, python-brace-format
@@ -717,6 +714,59 @@ msgstr "standart girdinin {line}. satırı AYAR=DEĞER biçiminde olmalı; her b
 #: src/pact/cli/settings.py src/pact/connectors/base.py
 msgid "can't hold control characters, or start or end with a space"
 msgstr "denetim karakteri içeremez, boşlukla başlayamaz veya bitemez"
+
+#: src/pact/cli/utils.py
+msgid "Usage:"
+msgstr "Kullanım:"
+
+#: src/pact/cli/utils.py
+msgid "Commands"
+msgstr "Komutlar"
+
+#: src/pact/cli/utils.py
+msgid "Show this message and exit."
+msgstr "Bu iletiyi gösterir ve çıkar."
+
+#: src/pact/cli/utils.py
+msgid "Missing command."
+msgstr "Komut eksik."
+
+#: src/pact/cli/utils.py
+msgid "Missing argument"
+msgstr "Eksik argüman:"
+
+#: src/pact/cli/utils.py
+msgid "No such command {name!r}."
+msgstr "{name!r} diye bir komut yok."
+
+#: src/pact/cli/utils.py
+msgid "Option {name!r} does not take a value."
+msgstr "{name!r} seçeneği değer almaz."
+
+#: src/pact/cli/utils.py
+msgid "Option {name!r} requires an argument."
+msgstr "{name!r} seçeneği bir değer ister."
+
+#: src/pact/cli/utils.py
+#, python-brace-format
+msgid "Error: {e.message}"
+msgstr "Hata: {e.message}"
+
+#: src/pact/cli/utils.py
+msgid "TEXT"
+msgstr "METİN"
+
+#: src/pact/cli/utils.py
+msgid "NUMBER"
+msgstr "SAYI"
+
+#: src/pact/cli/utils.py
+msgid "YES|NO"
+msgstr "EVET|HAYIR"
+
+#: src/pact/cli/utils.py
+msgid "FILE"
+msgstr "DOSYA"
 
 #: src/pact/connectors/base.py
 msgid "must be text"
@@ -819,12 +869,17 @@ msgid "The size of the RSA key, in bits."
 msgstr "RSA anahtarının bit cinsinden boyutu."
 
 #: src/pact/connectors/enrolled.py
-msgid "Renew before expiry"
-msgstr "Süre dolmadan yenileme"
+msgid "Renew after"
+msgstr "Yenileme eşiği"
 
 #: src/pact/connectors/enrolled.py
-msgid "How many days before it expires the certificate is renewed. A short-lived one is renewed when a third of its time is left."
-msgstr "Sertifikanın, süresi dolmadan kaç gün önce yenileneceği. Kısa ömürlü bir sertifika, süresinin üçte biri kaldığında yenilenir."
+msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
+msgstr "Sertifikanın ömrünün yüzde kaçı geçtikten sonra yenileneceği. 0'dan büyük ve 100'den küçük olmalı; ondalıklı sayılar kullanılabilir."
+
+#: src/pact/connectors/enrolled.py
+#, python-brace-format
+msgid "is no longer a setting: use {name} instead"
+msgstr "artık bir ayar değil: yerine {name} kullanın"
 
 #: src/pact/connectors/enrolled.py
 #, python-brace-format
@@ -841,9 +896,8 @@ msgid "must be {min} to {max}, and a multiple of 8"
 msgstr "{min} ile {max} arasında ve 8'in katı olmalı"
 
 #: src/pact/connectors/enrolled.py
-#, python-brace-format
-msgid "must be a whole number from 1 to {max}"
-msgstr "1 ile {max} arasında bir tam sayı olmalı"
+msgid "must be more than 0 and less than 100"
+msgstr "0'dan büyük ve 100'den küçük olmalı"
 
 #: src/pact/connectors/enrolled.py
 msgid "not a certificate: use PEM or DER"
@@ -856,6 +910,11 @@ msgstr "Kimlik doğrulama yok"
 #: src/pact/connectors/password.py
 msgid "Username and password"
 msgstr "Kullanıcı adı ve parola"
+
+#: src/pact/connectors/password.py
+#, python-brace-format
+msgid "If your password changed, enter the new one with `pact change {profile} --ask-password`."
+msgstr "Parolanız değiştiyse yenisini `pact change {profile} --ask-password` ile girin."
 
 #: src/pact/connectors/password.py
 msgid "Method"
@@ -973,6 +1032,11 @@ msgid "you are not allowed to do this"
 msgstr "bunu yapma izniniz yok"
 
 #: src/pact/errors.py
+#, python-brace-format
+msgid "only {user} can create a profile for {user}"
+msgstr "{user} için profili yalnızca {user} oluşturabilir"
+
+#: src/pact/errors.py
 msgid "too many requests are waiting; try again when they are done"
 msgstr "çok fazla istek bekliyor; bunlar bitince yeniden deneyin"
 
@@ -1031,8 +1095,37 @@ msgstr "{path} içinde bu makinenin bilgisayar hesabına ait bir anahtar yok; ma
 
 #: src/pact/errors.py
 #, python-brace-format
-msgid "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}"
-msgstr "sertifika istenmedi: {account} hesabının Active Directory'deki DNS adı {found}, ancak {expected} olmalı"
+msgid "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}. An administrator can correct it with `pact fix dns-hostname`"
+msgstr "sertifika istenmedi: {account} hesabının Active Directory'deki DNS adı {found}, ancak {expected} olmalı. Bir yönetici bunu `pact fix dns-hostname` ile düzeltebilir"
+
+#: src/pact/errors.py
+msgid "no profile with a certificate that pact requests itself names a domain controller to ask"
+msgstr "pact'in kendi istediği bir sertifikayı kullanan hiçbir profil sorulacak bir etki alanı denetleyicisi belirtmiyor"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{controller} has no computer account named {account}"
+msgstr "{controller} üzerinde {account} adlı bir bilgisayar hesabı yok"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the computer account {account} doesn't have this machine's name, {name}, so pact doesn't change its DNS name"
+msgstr "{account} bilgisayar hesabı bu makinenin adını ({name}) taşımıyor, bu yüzden pact DNS adını değiştirmez"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory is {found}, not this machine's short name, so pact doesn't change it: a domain administrator must set it to {expected}"
+msgstr "{account} hesabının Active Directory'deki DNS adı {found}; bu, makinenin kısa adı değil, bu yüzden pact onu değiştirmez: bir etki alanı yöneticisi onu {expected} yapmalı"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory couldn't be changed to {expected}: {reason}"
+msgstr "{account} hesabının Active Directory'deki DNS adı {expected} olarak değiştirilemedi: {reason}"
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory is still {found} after the change, not {expected}. Try again later: the domain controllers may not have caught up yet"
+msgstr "değişiklikten sonra {account} hesabının Active Directory'deki DNS adı hâlâ {found}, {expected} değil. Daha sonra yeniden deneyin: etki alanı denetleyicileri henüz eşitlenmemiş olabilir"
 
 #: src/pact/errors.py
 #, python-brace-format
@@ -1085,6 +1178,10 @@ msgstr "bu bağlayıcı tarafından desteklenmiyor"
 #: src/pact/profiles.py
 msgid "only a user profile has a user"
 msgstr "yalnızca bir kullanıcı profilinin kullanıcısı olur"
+
+#: src/pact/profiles.py
+msgid "NetworkManager here doesn't let a user's connection use a private key only root can read; use a username and password profile instead"
+msgstr "Buradaki NetworkManager, bir kullanıcının bağlantısının yalnızca root'un okuyabildiği bir özel anahtarı kullanmasına izin vermiyor; bunun yerine kullanıcı adı ve parola profili kullanın"
 
 #: src/pact/profiles.py
 #, python-brace-format

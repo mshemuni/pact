@@ -11,13 +11,12 @@ import json
 import logging
 import os
 import subprocess
-import sys
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from pact.enrollment import utils
-from pact.enrollment.base import Answer, Connection, EnrollmentSource, Outcome
+from pact.enrollment.base import Answer, Connection, EnrollmentSource
 from pact.enrollment.kerberos import (
     Account,
     Runner,
@@ -28,26 +27,10 @@ from pact.enrollment.kerberos import (
     run_tool,
     ticket,
 )
-from pact.enrollment.utils import Checker, Fixer
+from pact.enrollment.utils import Checker, Fixer, Outcome
 from pact.errors import EnrollmentFailed
 
 log = logging.getLogger(__name__)
-
-# What the CA made of the request (MS-WCCE 3.2.1.4.2.1). A refusal is this code or a Windows error code.
-_DENIED = 2
-_ISSUED = 3
-_UNDER_SUBMISSION = 5
-
-# Windows error codes (HRESULT) have the highest bit set.
-_FAILURE = 0x80000000
-# The errors that a call can end with before the CA starts on a request: no access, a wrong CA name, and those
-# of the certificate services themselves (0x8009xxxx), such as a template that the CA doesn't have.
-_NOT_ACCEPTED = {0x80070005, 0x80070057}
-_CERTIFICATE_SERVICES = 0x8009
-
-# The name of an RPC fault that the CA's RPC service gives instead of passing the call on to the CA.
-_RPC_ACCESS_DENIED = "rpc_s_access_denied"
-
 
 @dataclass(frozen=True)
 class AdcsSettings:
@@ -81,9 +64,6 @@ class Exchange:
     reason: str = ""  # what went wrong, if there is no answer
 
 
-# -I: only what is installed, not PYTHON* variables or the current directory.
-_COMMAND = [sys.executable, "-I", "-m", "pact.enrollment.icpr"]
-
 # Gives a task and the ticket cache to the process that talks to the CA.
 Talker = Callable[[Mapping[str, str], str], Exchange]
 
@@ -92,7 +72,7 @@ def talk_to_ca(task: Mapping[str, str], cache: str) -> Exchange:
     """Run ``pact.enrollment.icpr``, for at most ``utils.CA_TIMEOUT`` seconds."""
     try:
         process = subprocess.Popen(
-            _COMMAND,
+            utils.ICPR_COMMAND,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             encoding="utf-8", errors="replace", env=dict(os.environ) | {"LC_ALL": "C.UTF-8", "KRB5CCNAME": cache},
         )  # fmt: skip
@@ -182,12 +162,12 @@ class AdcsConnection(Connection):
         if not exchange.sent:
             raise EnrollmentFailed(source=self._source.name, reason=exchange.reason)
         if exchange.answer is None:
-            if _RPC_ACCESS_DENIED in exchange.reason:
+            if utils.RPC_ACCESS_DENIED in exchange.reason:
                 return Answer(Outcome.REFUSED, reason=exchange.reason)
             return Answer(Outcome.UNCLEAR, reason=exchange.reason)
         answer = _understand(exchange.answer)
         status = _number(exchange.answer, "status")
-        if answer.outcome is Outcome.UNCLEAR and (status in _NOT_ACCEPTED or status >> 16 == _CERTIFICATE_SERVICES):
+        if answer.outcome is Outcome.UNCLEAR and (status in utils.NOT_ACCEPTED_ERRORS or status >> 16 == utils.CERTIFICATE_SERVICES):
             return Answer(Outcome.REFUSED, reason=answer.reason)
         return answer
 
@@ -215,15 +195,15 @@ def _understand(answer: Mapping[str, object]) -> Answer:
     number = _number(answer, "request_id")
     request_id = str(number) if number else ""
     if status == 0:
-        if disposition == _ISSUED:
+        if disposition == utils.CA_ISSUED:
             try:
                 certificate = base64.b64decode(str(answer.get("certificate", "")), validate=True)
             except ValueError:
                 certificate = b""
             return Answer(Outcome.ISSUED, certificate, request_id)
-        if disposition == _UNDER_SUBMISSION:
+        if disposition == utils.CA_UNDER_SUBMISSION:
             return Answer(Outcome.WAITING, request_id=request_id, reason="the CA gave the request no number")
-        if disposition == _DENIED or disposition & _FAILURE:
+        if disposition == utils.CA_DENIED or disposition & utils.HRESULT_FAILURE:
             return Answer(Outcome.REFUSED, request_id=request_id, reason=_reason(answer, disposition))
     return Answer(Outcome.UNCLEAR, request_id=request_id, reason=_reason(answer, status or disposition))
 
@@ -236,4 +216,4 @@ def _number(answer: Mapping[str, object], name: str) -> int:
 def _reason(answer: Mapping[str, object], code: int) -> str:
     """The CA's own words, what Windows calls the code, and the code itself, for looking it up."""
     texts = [Fixer.to_line(str(answer.get(name, ""))) for name in ("message", "explanation")]
-    return " / ".join([text for text in texts if text] + [f"0x{code:08X}" if code & _FAILURE else f"code {code}"])
+    return " / ".join([text for text in texts if text] + [f"0x{code:08X}" if code & utils.HRESULT_FAILURE else f"code {code}"])

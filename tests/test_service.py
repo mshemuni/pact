@@ -3,6 +3,7 @@
 import logging
 import os
 import pwd
+import shutil
 import stat
 import threading
 import tomllib
@@ -10,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from fakes import Dummy, FakeBackend, MachineOnly
+from fakes import Dummy, FakeBackend, MachineOnly, extra_acl
 
 from pact import utils
 from pact.backends import Owner, State, Status, Target
@@ -23,7 +24,7 @@ from pact.daemon.journal import JournalFormatter
 from pact.daemon.screen import Screen, Session
 from pact.daemon.service import OpenFile, Service
 from pact.daemon.switching import Switcher
-from pact.errors import AccessDenied, AuthenticationFailed, CommandFailed, InvalidProfile, ProfileNotFound
+from pact.errors import AccessDenied, AuthenticationFailed, CommandFailed, InvalidProfile, OnlyTheirOwn, ProfileNotFound
 from pact.profiles import Profile, Profiles
 
 PASSWORD = "s3cret-pass"
@@ -219,13 +220,83 @@ def test_any_other_profile_needs_an_administrator(service, profiles, backend, po
     assert Right.OWN not in polkit.asked
 
 
-@each_other
-def test_a_new_profile_for_someone_else_needs_an_administrator(service, polkit, whose):
+@pytest.mark.parametrize("whose", [OTHERS["machine"], OTHERS["any user"]], ids=["machine", "any user"])
+def test_a_new_machine_or_any_user_profile_needs_an_administrator(service, polkit, whose):
     for action in ("check", "save"):
         with pytest.raises(AccessDenied):
             do(service, action, ALICE, make(**whose))
     assert polkit.asked == [Right.ALL, Right.ALL]
     assert service.profiles(ALICE) == []
+    polkit.allowed = {Right.ALL}
+    for caller in (ALICE, ROOT):
+        assert service.save(caller, make(name=f"by-{caller.uid}", target=Target.wired(f"eno{caller.uid}"), **whose), {}) is True
+
+
+# --- only a user creates a profile for themselves (Q69, #80) --------------------------------------------------------
+
+
+@pytest.mark.parametrize("caller", [ROOT, ALICE], ids=["root", "an administrator"])
+@pytest.mark.parametrize("user", ["bob", "nobody-knows-me"])
+def test_nobody_creates_a_profile_for_someone_else(service, polkit, caller, user, caplog):
+    """Not with an administrator's password either, and polkit isn't even asked for one."""
+    polkit.allowed = {Right.OWN, Right.ALL}
+    for action in ("check", "save"):
+        with pytest.raises(OnlyTheirOwn) as caught:
+            do(service, action, caller, make(user=user))
+        assert caught.value.message() == f"only {user} can create a profile for {user}"
+    assert polkit.asked == []
+    assert service.profiles(caller) == []
+    assert f"only {user} can create a profile for {user}" in caplog.text
+
+
+def test_moving_a_profile_to_someone_else_is_creating(service, profiles, backend, polkit):
+    profiles.save(make())
+    before = profiles.load("office")
+    polkit.allowed = {Right.OWN, Right.ALL}
+    for caller in (ROOT, ALICE, BOB):
+        with pytest.raises(OnlyTheirOwn):
+            service.save(caller, make(user="bob" if caller is not BOB else "root"), {})
+    assert profiles.load("office") == before
+    assert list(backend.profiles) == [(WIRED, before.owner)]
+    assert polkit.asked == []
+
+
+@each_other
+def test_moving_someone_elses_profile_to_yourself(service, profiles, backend, polkit, whose):
+    """That is creating one for yourself, and it needs the right to change theirs."""
+    profiles.save(make(**whose))
+    with pytest.raises(AccessDenied) as caught:
+        service.save(ALICE, make(), {})
+    assert type(caught.value) is AccessDenied
+    polkit.allowed = {Right.ALL}
+    assert service.save(ALICE, make(), {}) is True
+    assert profiles.load("office").user == "alice"
+
+
+@pytest.mark.parametrize("name", ["alice", "alice@corp.example"])
+def test_an_administrator_still_changes_and_deletes_a_users_profile(service, profiles, backend, polkit, name):
+    profiles.save(make(user=name))
+    polkit.allowed = {Right.ALL}
+    assert service.save(ROOT, make(user=name, identity="new@example.org"), {}) is True
+    assert profiles.load("office").settings["identity"] == "new@example.org"
+    assert service.save(ROOT, make(scope=Scope.MACHINE, user=None), {}) is True  # or makes it the machine's
+    assert service.save(ROOT, make(scope=Scope.MACHINE, user=None, identity="x"), {}) is True
+    assert service.delete(ROOT, "office") is True
+
+
+def test_the_profile_is_looked_at_again_when_it_is_the_changes_turn(service, profiles, polkit):
+    """While root types a password to change Alice's profile, it is given to Bob."""
+    profiles.save(make())
+
+    def meanwhile():
+        polkit.meanwhile = lambda: None
+        profiles.save(make(user="bob"))
+
+    polkit.meanwhile = meanwhile
+    polkit.allowed = {Right.ALL}
+    with pytest.raises(OnlyTheirOwn):
+        service.save(ROOT, make(identity="new@example.org"), {})
+    assert profiles.load("office").user == "bob"
 
 
 def test_a_new_profile_of_your_own(service, profiles, backend, polkit):
@@ -254,23 +325,12 @@ def test_replacing_someone_elses_profile_by_name(service, profiles, backend, pol
     assert list(backend.profiles) == [(WIRED, before.owner)]
 
 
-def test_an_administrator_may_give_a_profile_to_someone_else(service, profiles, backend, polkit):
-    profiles.save(make())
-    polkit.allowed = {Right.ALL}
-    service.save(ALICE, make(user="bob"), {})
-    assert profiles.load("office").user == "bob"
-    assert list(backend.profiles) == [(WIRED, Owner.for_user("bob"))]  # and Alice's connection is gone
-
-
 def test_claiming_another_users_name(service, polkit):
     """What the message says about the user never makes a profile the caller's own."""
-    with pytest.raises(AccessDenied):
-        service.save(BOB, make(user="alice"), {})
-    with pytest.raises(AccessDenied):
-        service.save(BOB, make(user="alice@corp.example"), {})
-    with pytest.raises(AccessDenied):
-        service.save(BOB, make(user="nobody-knows-me"), {})
-    assert polkit.asked == [Right.ALL] * 3
+    for user in ("alice", "alice@corp.example", "nobody-knows-me"):
+        with pytest.raises(OnlyTheirOwn):
+            service.save(BOB, make(user=user), {})
+    assert polkit.asked == []
 
 
 def test_two_names_of_one_account_are_the_same_person(service, profiles, backend, polkit):
@@ -290,8 +350,9 @@ def test_a_stored_full_name_is_still_the_same_person(service, profiles, polkit):
 
 
 def test_an_account_the_system_doesnt_know_keeps_its_name(service, profiles, polkit):
+    profiles.save(make(user="carol@corp.example"))
     polkit.allowed = {Right.ALL}
-    service.save(ALICE, make(user="carol@corp.example"), {})
+    service.save(ROOT, make(user="carol@corp.example", identity="new@example.org"), {})
     assert profiles.load("office").user == "carol@corp.example"
 
 
@@ -439,15 +500,17 @@ def test_someone_who_already_has_several_keeps_them(service, profiles, screen):
     assert service.save(ALICE, make(name="wifi", target=WIFI), {}) is True
 
 
-@pytest.mark.parametrize("target, second, limit", [(WIRED, Target.wired("eno2"), CABLE_LIMIT_OF), (WIFI, Target.wifi("Guest"), WIFI_LIMIT_OF)], ids=["cable", "Wi-Fi"])  # fmt: skip
+@pytest.mark.parametrize("target, second", [(WIRED, Target.wired("eno2")), (WIFI, Target.wifi("Guest"))], ids=["cable", "Wi-Fi"])  # fmt: skip
 @pytest.mark.parametrize("name", ["alice", "alice@corp.example"])
-def test_an_administrator_cant_give_a_user_a_second_one(service, profiles, backend, polkit, target, second, limit, name):
+def test_an_administrator_cant_give_a_user_a_second_one(service, profiles, backend, polkit, target, second, name):
+    """Nor a first one (Q69)."""
     service.save(ALICE, make(target=target), {})
     before = dict(backend.profiles)
     polkit.allowed = {Right.ALL}
     for caller in (ROOT, BOB):
-        more = make(name="second", target=second, user=name)
-        assert refused(service, caller, more) == [limit.format("alice", "office")]
+        for action in ("check", "save"):
+            with pytest.raises(OnlyTheirOwn):
+                do(service, action, caller, make(name="second", target=second, user=name))
     assert profiles.names() == ["office"]
     assert backend.profiles == before
 
@@ -460,23 +523,24 @@ def test_root_is_a_user_like_any_other(service, profiles, first, second, message
 
 @each_other
 def test_giving_a_user_a_second_one_by_changing_a_profile(service, profiles, polkit, whose):
-    """Also when Alice does it herself, with an administrator's password."""
+    """Only Alice may move a profile to herself, with an administrator's password, and not as a second one."""
     profiles.save(make())
     profiles.save(make(name="shared", target=Target.wired("eno2"), **whose))
     polkit.allowed = {Right.ALL}
     given = make(name="shared", target=Target.wired("eno2"))
-    assert refused(service, ROOT, given) == [CABLE_LIMIT_OF.format("alice", "office")]
+    with pytest.raises(OnlyTheirOwn):
+        service.save(ROOT, given, {})
     assert refused(service, ALICE, given) == [CABLE_LIMIT]
     assert profiles.load("shared").user == whose["user"]
-    assert service.save(ROOT, make(name="shared", target=WIFI), {}) is True  # her first one for Wi-Fi
+    assert service.save(ALICE, make(name="shared", target=WIFI), {}) is True  # her first one for Wi-Fi
 
 
 def test_giving_away_one_of_your_own(service, profiles, polkit):
-    """That Alice already had the profile doesn't make room for it among Bob's."""
+    """Only Bob can create a profile for Bob, also from one of Alice's (Q69)."""
     profiles.save(make())
-    profiles.save(make(name="bobs", target=Target.wired("eno2"), user="bob"))
     polkit.allowed = {Right.ALL}
-    assert refused(service, ALICE, make(user="bob")) == [CABLE_LIMIT_OF.format("bob", "bobs")]
+    with pytest.raises(OnlyTheirOwn):
+        service.save(ALICE, make(user="bob"), {})
     assert profiles.load("office").user == "alice"
 
 
@@ -496,16 +560,18 @@ def test_an_administrator_can_change_each_of_several(service, profiles, polkit):
         assert service.save(ROOT, make(name=name, target=Target.wired(f"{name}2")), {}) is True
         assert service.apply(ROOT, name) is False
     third = make(name="third", target=Target.wired("eno3"))
-    assert refused(service, ROOT, third) == [CABLE_LIMIT_OF.format("alice", "office")]
+    polkit.allowed = {Right.OWN}
+    assert refused(service, ALICE, third) == [CABLE_LIMIT]
 
 
 def test_accounts_the_system_doesnt_know_are_compared_by_name(service, profiles, polkit):
+    """Changing a profile for one keeps it theirs; giving it to another is creating one for them."""
+    profiles.save(make(user="carol@corp.example"))
     polkit.allowed = {Right.ALL}
-    service.save(ROOT, make(user="carol@corp.example"), {})
-    second = Target.wired("eno2")
-    message = CABLE_LIMIT_OF.format("carol@corp.example", "office")
-    assert refused(service, ROOT, make(name="second", target=second, user="carol@corp.example")) == [message]
-    assert service.save(ROOT, make(name="second", target=second, user="dave@corp.example"), {}) is True
+    assert service.save(ROOT, make(user="carol@corp.example", target=Target.wired("eno2")), {}) is True
+    with pytest.raises(OnlyTheirOwn):
+        service.save(ROOT, make(user="dave@corp.example"), {})
+    assert profiles.load("office").user == "carol@corp.example"
 
 
 def test_two_requests_at_once_cant_both_get_through(service, profiles, polkit):
@@ -538,7 +604,9 @@ def test_an_open_file_is_copied_and_its_copy_used(service, profiles, backend, op
     assert stored.parent == Path(utils.FILES_DIR) / "office"
     assert stored.suffix == ".pem"
     assert stored.read_bytes() == b"a certificate"
-    assert stat.S_IMODE(stored.stat().st_mode) == 0o600
+    assert stat.S_IMODE(stored.stat().st_mode) & 0o707 == 0o600  # the group bits are the ACL's mask now
+    if shutil.which("setfacl"):
+        assert extra_acl(stored) == ["user:1000:r--", "mask::r--"]  # Alice may read her CA certificate (#90)
     assert backend.profiles[WIRED, Owner.for_user("alice")].ca_cert == stored
     assert list(Path(utils.RUNTIME_DIR).iterdir()) == []
 
@@ -694,7 +762,7 @@ def test_every_change_names_the_account_that_asked_for_it(service, profiles, cap
 
 def test_a_refusal_is_logged_too(service, caplog):
     with pytest.raises(AccessDenied):
-        service.save(BOB, make(), {})
+        service.save(BOB, make(scope=Scope.MACHINE, user=None), {})
     assert "refused bob (user ID 1001): tr.org.pardus.pact.all-profiles" in caplog.text
 
 
@@ -734,7 +802,8 @@ def test_a_password_prompt_holds_nobody_else_up(service, profiles, polkit):
             assert answered.wait(10)
 
     polkit.meanwhile = meanwhile
-    waiting = threading.Thread(target=lambda: pytest.raises(AccessDenied, service.save, BOB, make(), {}))
+    machine = make(name="machine", scope=Scope.MACHINE, user=None)
+    waiting = threading.Thread(target=lambda: pytest.raises(AccessDenied, service.save, BOB, machine, {}))
     waiting.start()
     assert asked.wait(10)
     assert service.save(ALICE, make(), {}) is True

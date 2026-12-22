@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 15:13+0300\n"
+"POT-Creation-Date: 2026-12-22 13:10+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,23 +17,23 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "not configured"
 msgstr ""
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "disconnected"
 msgstr ""
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "connecting"
 msgstr ""
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "connected"
 msgstr ""
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "failed"
 msgstr ""
 
@@ -120,7 +120,7 @@ msgstr ""
 msgid "Stopped waiting. pact's service may still finish the change."
 msgstr ""
 
-#: src/pact/cli/app.py src/pact/cli/__main__.py
+#: src/pact/cli/app.py src/pact/cli/__main__.py src/pact/cli/utils.py
 #, python-brace-format
 msgid "Error: {message}"
 msgstr ""
@@ -438,6 +438,46 @@ msgid "The request is over. pact requests another certificate in its daily run, 
 msgstr ""
 
 #: src/pact/cli/commands.py
+msgid "Correct a known problem outside pact, after asking. Each needs an administrator."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Give this machine its full DNS name in Active Directory, where it has only its short name or none. The certificate's name is taken from there."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Correct it without asking."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Active Directory already has {name} as the DNS name of {account}. Nothing was changed."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "The DNS name of {account} in Active Directory is {found}, but must be {expected}."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "nobody can be asked here; use --yes to correct it"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Change it in Active Directory to {expected}?"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Nothing was changed."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Active Directory now has {expected} as the DNS name of {account}. Request the certificate with `pact certificate renew`."
+msgstr ""
+
+#: src/pact/cli/commands.py
 msgid "Look for problems, and change nothing. Without a name, it checks the profiles you may change without an administrator's password."
 msgstr ""
 
@@ -454,6 +494,11 @@ msgstr ""
 #: src/pact/cli/commands.py
 #, python-brace-format
 msgid "{name}: no problems found"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Warning: the network refused the last login with {name}. {what_to_do}"
 msgstr ""
 
 #: src/pact/cli/commands.py
@@ -495,17 +540,17 @@ msgstr ""
 msgid "not a valid user name"
 msgstr ""
 
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Delete profile {name}, {network}, for {owner}?"
+msgstr ""
+
 #: src/pact/cli/commands.py src/pact/cli/settings.py
 msgid "yes"
 msgstr ""
 
 #: src/pact/cli/commands.py src/pact/cli/settings.py
 msgid "no"
-msgstr ""
-
-#: src/pact/cli/commands.py
-#, python-brace-format
-msgid "Delete profile {name}, {network}, for {owner}?"
 msgstr ""
 
 #: src/pact/cli/commands.py
@@ -566,6 +611,11 @@ msgstr ""
 
 #: src/pact/cli/commands.py
 #, python-brace-format
+msgid "  Not logged in with yet, as they weren't in use: {profiles}"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
 msgid "Warning: the certificate for {profiles} expired on {time} and wasn't renewed; see `pact certificate`."
 msgstr ""
 
@@ -580,62 +630,21 @@ msgid "Warning: the new certificate didn't work for {profiles}, so the old one i
 msgstr ""
 
 #: src/pact/cli/__main__.py
-msgid "Usage:"
-msgstr ""
-
-#: src/pact/cli/__main__.py src/pact/cli/settings.py
-msgid "Options"
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Commands"
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Show this message and exit."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "Try '{command} {option}' for help."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Missing command."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Missing argument"
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "No such command {name!r}."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "No such option: {name}"
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Option {name!r} does not take a value."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Option {name!r} requires an argument."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "Error: {e.message}"
-msgstr ""
-
-#: src/pact/cli/__main__.py
 msgid "--language must be auto, en or tr"
 msgstr ""
 
 #: src/pact/cli/__main__.py
 msgid "Aborted."
+msgstr ""
+
+#: src/pact/cli/__main__.py src/pact/cli/utils.py
+#, python-brace-format
+msgid "Try '{command} {option}' for help."
+msgstr ""
+
+#: src/pact/cli/__main__.py src/pact/cli/utils.py
+#, python-brace-format
+msgid "No such option: {name}"
 msgstr ""
 
 #: src/pact/cli/__main__.py
@@ -644,23 +653,11 @@ msgid "Did you mean {options}?"
 msgstr ""
 
 #: src/pact/cli/settings.py
-msgid "TEXT"
-msgstr ""
-
-#: src/pact/cli/settings.py
-msgid "NUMBER"
-msgstr ""
-
-#: src/pact/cli/settings.py
-msgid "YES|NO"
-msgstr ""
-
-#: src/pact/cli/settings.py
-msgid "FILE"
-msgstr ""
-
-#: src/pact/cli/settings.py
 msgid "too many arguments"
+msgstr ""
+
+#: src/pact/cli/settings.py src/pact/cli/utils.py
+msgid "Options"
 msgstr ""
 
 #: src/pact/cli/settings.py
@@ -716,6 +713,59 @@ msgstr ""
 
 #: src/pact/cli/settings.py src/pact/connectors/base.py
 msgid "can't hold control characters, or start or end with a space"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Usage:"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Commands"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Show this message and exit."
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Missing command."
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Missing argument"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "No such command {name!r}."
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Option {name!r} does not take a value."
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Option {name!r} requires an argument."
+msgstr ""
+
+#: src/pact/cli/utils.py
+#, python-brace-format
+msgid "Error: {e.message}"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "TEXT"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "NUMBER"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "YES|NO"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "FILE"
 msgstr ""
 
 #: src/pact/connectors/base.py
@@ -819,11 +869,16 @@ msgid "The size of the RSA key, in bits."
 msgstr ""
 
 #: src/pact/connectors/enrolled.py
-msgid "Renew before expiry"
+msgid "Renew after"
 msgstr ""
 
 #: src/pact/connectors/enrolled.py
-msgid "How many days before it expires the certificate is renewed. A short-lived one is renewed when a third of its time is left."
+msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
+msgstr ""
+
+#: src/pact/connectors/enrolled.py
+#, python-brace-format
+msgid "is no longer a setting: use {name} instead"
 msgstr ""
 
 #: src/pact/connectors/enrolled.py
@@ -841,8 +896,7 @@ msgid "must be {min} to {max}, and a multiple of 8"
 msgstr ""
 
 #: src/pact/connectors/enrolled.py
-#, python-brace-format
-msgid "must be a whole number from 1 to {max}"
+msgid "must be more than 0 and less than 100"
 msgstr ""
 
 #: src/pact/connectors/enrolled.py
@@ -855,6 +909,11 @@ msgstr ""
 
 #: src/pact/connectors/password.py
 msgid "Username and password"
+msgstr ""
+
+#: src/pact/connectors/password.py
+#, python-brace-format
+msgid "If your password changed, enter the new one with `pact change {profile} --ask-password`."
 msgstr ""
 
 #: src/pact/connectors/password.py
@@ -973,6 +1032,11 @@ msgid "you are not allowed to do this"
 msgstr ""
 
 #: src/pact/errors.py
+#, python-brace-format
+msgid "only {user} can create a profile for {user}"
+msgstr ""
+
+#: src/pact/errors.py
 msgid "too many requests are waiting; try again when they are done"
 msgstr ""
 
@@ -1031,7 +1095,36 @@ msgstr ""
 
 #: src/pact/errors.py
 #, python-brace-format
-msgid "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}"
+msgid "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}. An administrator can correct it with `pact fix dns-hostname`"
+msgstr ""
+
+#: src/pact/errors.py
+msgid "no profile with a certificate that pact requests itself names a domain controller to ask"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{controller} has no computer account named {account}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the computer account {account} doesn't have this machine's name, {name}, so pact doesn't change its DNS name"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory is {found}, not this machine's short name, so pact doesn't change it: a domain administrator must set it to {expected}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory couldn't be changed to {expected}: {reason}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory is still {found} after the change, not {expected}. Try again later: the domain controllers may not have caught up yet"
 msgstr ""
 
 #: src/pact/errors.py
@@ -1084,6 +1177,10 @@ msgstr ""
 
 #: src/pact/profiles.py
 msgid "only a user profile has a user"
+msgstr ""
+
+#: src/pact/profiles.py
+msgid "NetworkManager here doesn't let a user's connection use a private key only root can read; use a username and password profile instead"
 msgstr ""
 
 #: src/pact/profiles.py

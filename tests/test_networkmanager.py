@@ -1057,7 +1057,7 @@ def test_a_refusal_ends_a_users_login_at_once(fake, wifi_too, logins, caplog, ta
     alice = wifi_too.profile_uuid(target, ALICE)
     assert fake.commands("connection", "down") == [["connection", "down", "uuid", alice]]
     assert device not in fake.active
-    assert wifi_too.status(target, ALICE) == Status(State.FAILED, reason)
+    assert wifi_too.status(target, ALICE) == Status(State.FAILED, reason, refused=log == REFUSED)
     assert f"802.1X on {device} with profile" in caplog.text
     assert wifi_too.connect(target, ALICE) is True
 
@@ -1318,3 +1318,16 @@ def test_the_supplicant_log_is_followed_until_the_login_is_over(monkeypatch):
 )  # fmt: skip
 def test_terse_lines_are_split_on_unescaped_colons(line, fields):
     assert nm_module._split(line) == fields
+
+
+def test_only_a_refusal_of_this_machine_counts_for_its_certificate():
+    from pact.backends.supplicant import refuses_us
+
+    assert refuses_us("the login was refused") is True
+    assert refuses_us("the server's certificate was not accepted (Domain mismatch)") is False
+    assert refuses_us(None) is False and refuses_us("") is False
+
+
+def test_the_backend_asks_the_helper(fake):
+    backend = NetworkManager(run=fake, machine_id=MACHINE_ID, private_files=lambda: True)
+    assert backend.checks_private_files() is True

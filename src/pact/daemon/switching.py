@@ -20,18 +20,19 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pact import utils as root_utils
-from pact.backends import Backend, Owner, State, Target
-from pact.connectors import Scope
+from pact.backends import Backend, Owner, Target
+from pact.backends import utils as backends_utils
+from pact.backends.utils import State
+from pact.connectors.utils import Scope
 from pact.daemon import utils
 from pact.daemon.access import account_name, user_id
 from pact.daemon.screen import Person, Screen
 from pact.errors import AuthenticationFailed, PactError, ProfileNotFound
 from pact.files import write_file
+from pact.i18n import translate
 from pact.profiles import Profile, Profiles
 
 log = logging.getLogger(__name__)
-
-_IN_USE = (State.CONNECTED, State.CONNECTING)
 
 Announce = Callable[[str, PactError, bool], None]
 
@@ -174,7 +175,10 @@ class Switcher:
 
         ``person`` is who it was tried for, by default whoever is at the screen.
         """
-        if profile.scope is Scope.MACHINE or self._state(profile) in _IN_USE:  # e.g. with its previous settings (Q39)
+        if profile.scope is Scope.MACHINE:
+            return False
+        self._say_what_to_do(profile, error)
+        if self._state(profile) in backends_utils.IN_USE:  # e.g. with its previous settings (Q39)
             return False
         person = person or self._screen.person()
         if person is not None:
@@ -182,12 +186,23 @@ class Switcher:
             self._failures.add(attempt, refused=isinstance(error, AuthenticationFailed))
         return self._go_back(profile.target)
 
+    def _say_what_to_do(self, profile: Profile, error: PactError) -> None:
+        """Log what the user can do about a refusal, such as give a new password (Q68, Q70, #81).
+
+        Only a refusal counts: a network that didn't answer has nothing to do with the password.
+        """
+        connector = self._profiles.connectors.get(profile.connector)
+        if not isinstance(error, AuthenticationFailed) or connector is None or not connector.after_refusal:
+            return
+        what_to_do = translate(connector.after_refusal, values={"profile": profile.name})  # in English, as logs are
+        log.warning("%s: the network refused profile %s. %s", profile.target, profile.name, what_to_do)
+
     # --- one network --------------------------------------------------------------------------------
 
     def _settle(self, target: Target, person: Person | None) -> Profile | None:
         """Go back to the machine's connection if it should be in use. Return the person's profile if that should be."""
         connections = self._connections(target)
-        in_use = next((p for p, state in connections.values() if state in _IN_USE), None)
+        in_use = next((p for p, state in connections.values() if state in backends_utils.IN_USE), None)
         here = in_use is not None or self._backend.can_connect(target)
         if not here:
             # Another cable or access point may answer where this one didn't. A refusal stays one.

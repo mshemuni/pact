@@ -33,6 +33,7 @@ from pact.errors import (
     InternalError,
     InvalidProfile,
     NoCertificateRequest,
+    NoDomainController,
     ProfileNotFound,
     ServiceUnavailable,
     TooManyRequests,
@@ -204,6 +205,18 @@ def test_a_profile_from_beginning_to_end(client, backend, ca_cert, callers):
     assert client.delete("office") is True
     assert backend.profiles == {}
     assert {caller.uid for caller in callers} == {os.getuid()}
+
+
+def test_a_refusal_and_what_to_do_about_it_arrive(client, backend, monkeypatch):
+    """#81: the client tells a refusal from no answer, and gets the connector's text for it."""
+    monkeypatch.setattr(Dummy, "after_refusal", "Give {profile} a new password.")
+    client.save(make())
+    refused = Status(State.FAILED, "rejected", refused=True)
+    backend.status = lambda target, owner: refused
+    assert client.status("office") == refused
+    assert client.profiles()[0].status == refused
+    (dummy,) = [info for info in client.connectors() if info.name == "dummy"]
+    assert dummy.after_refusal == "Give {profile} a new password."
 
 
 def test_errors_arrive_as_they_were_raised(client, backend):
@@ -640,6 +653,7 @@ def test_certificates_arrive_as_they_are(client, daemon, monkeypatch):
         CertificateInfo(
             source="CA", profiles=("cable", "wifi"), expires="2027-01-20T12:00:00+00:00", expired=True, overdue=True,
             problem=Problem("wifi", "failed: {reason}", {"reason": "no"}), request_id="42", refused=("wifi",),
+            untested=("cable",),
         ),
     ]  # fmt: skip
     monkeypatch.setattr(daemon.service, "certificates", lambda caller: infos)
@@ -655,3 +669,23 @@ def test_renewing_and_clearing_need_an_administrator(client, allowed):
     assert client.renew(only_due=True) is False
     with pytest.raises(NoCertificateRequest):
         client.clear_request("office")
+
+
+# --- the machine's DNS name in Active Directory (#72) -----------------------------------------------
+
+
+def test_the_dns_name_arrives_as_it_is(client, daemon, allowed, monkeypatch):
+    from pact.enrollment.dns_name import DnsName
+
+    with pytest.raises(AccessDenied):
+        client.dns_name()
+    with pytest.raises(AccessDenied):
+        client.fix_dns_name()
+    allowed.add(Right.ALL)
+    with pytest.raises(NoDomainController):
+        client.dns_name()
+    name = DnsName("PC1$", "", "pc1.example.org")
+    monkeypatch.setattr(daemon.service, "dns_name", lambda caller: name)
+    monkeypatch.setattr(daemon.service, "fix_dns_name", lambda caller: True)
+    assert client.dns_name() == name
+    assert client.fix_dns_name() is True

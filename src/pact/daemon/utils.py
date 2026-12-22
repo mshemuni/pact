@@ -1,5 +1,8 @@
 """Utilities of the daemon package. See CONTRIBUTING.md for the convention."""
 
+import enum
+import logging
+
 from pact.utils import Checker as _Checker
 from pact.utils import Fixer as _Fixer
 
@@ -16,6 +19,14 @@ INVALID_ARGS = "org.freedesktop.DBus.Error.InvalidArgs"
 # The polkit actions, in system/tr.org.pardus.pact.policy.
 OWN_PROFILES = "tr.org.pardus.pact.own-profiles"
 ALL_PROFILES = "tr.org.pardus.pact.all-profiles"
+
+
+class Right(enum.Enum):
+    """What a request needs. The value is polkit's action."""
+
+    OWN = OWN_PROFILES
+    ALL = ALL_PROFILES
+
 
 # Seconds to wait for a password to be typed into polkit's prompt.
 PROMPT_TIMEOUT = 300
@@ -41,6 +52,90 @@ STOP_TIMEOUT = 5
 # Seconds a client waits for an answer. The daemon may first wait for a password and for
 # other changes, and one change can take minutes: a refused login, then the old settings again.
 CALL_TIMEOUT = 900
+
+# Services the daemon asks on the system bus: name, object path and interface.
+DBUS = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
+POLKIT = ("org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority", "org.freedesktop.PolicyKit1.Authority")
+
+# logind, the systemd login service: its name, its manager's object path and interface, and its sessions' interface.
+LOGIND = "org.freedesktop.login1"
+LOGIND_MANAGER = ("/org/freedesktop/login1", "org.freedesktop.login1.Manager")
+LOGIND_SESSION = "org.freedesktop.login1.Session"
+
+# The PC's own screen and keyboard. Other seats have their own, but not their own network.
+SEAT = "seat0"
+# Sessions of people. Others are the login screen, screen lockers and background services.
+PERSON_CLASSES = {"user", "user-early", "user-light", "user-early-light"}
+
+# The journal's priorities, from syslog.
+JOURNAL_PRIORITIES = {logging.CRITICAL: 2, logging.ERROR: 3, logging.WARNING: 4, logging.INFO: 6, logging.DEBUG: 7}
+
+# The keys of a profile as it travels (pact/daemon/wire.py).
+WIRE_PROFILE_KEYS = {"name", "wired", "wifi", "scope", "user", "connector", "settings"}
+
+# The texts of a machine certificate's information as it travels (pact/daemon/wire.py).
+CERTIFICATE_TEXTS = (
+    "source", "expires", "renewal", "expired", "overdue", "attempted", "requested", "request_id", "previous_expires",
+)  # fmt: skip
+
+# The daemon's D-Bus interface. A profile is a dictionary: name, wired or wifi, scope, user, connector and settings.
+# Files are passed open, by setting, each with its name: an a{s(sh)}.
+BUS_XML = f"""
+<node>
+  <interface name="{INTERFACE}">
+    <method name="ListConnectors"><arg name="connectors" type="aa{{sv}}" direction="out"/></method>
+    <method name="ListProfiles"><arg name="profiles" type="aa{{sv}}" direction="out"/></method>
+    <method name="GetStatus">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="state" type="s" direction="out"/>
+      <arg name="reason" type="s" direction="out"/>
+      <arg name="refused" type="b" direction="out"/>
+    </method>
+    <method name="ReadProfile">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="profile" type="a{{sv}}" direction="out"/>
+    </method>
+    <method name="CheckProfile">
+      <arg name="profile" type="a{{sv}}" direction="in"/>
+      <arg name="files" type="a{{s(sh)}}" direction="in"/>
+      <arg name="problems" type="aa{{sv}}" direction="out"/>
+    </method>
+    <method name="SaveProfile">
+      <arg name="profile" type="a{{sv}}" direction="in"/>
+      <arg name="files" type="a{{s(sh)}}" direction="in"/>
+      <arg name="changed" type="b" direction="out"/>
+    </method>
+    <method name="ApplyProfile">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="changed" type="b" direction="out"/>
+    </method>
+    <method name="DeleteProfile">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="deleted" type="b" direction="out"/>
+    </method>
+    <method name="Connect">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="connected" type="b" direction="out"/>
+    </method>
+    <method name="ListCertificates"><arg name="certificates" type="aa{{sv}}" direction="out"/></method>
+    <method name="RenewCertificates">
+      <arg name="only_due" type="b" direction="in"/>
+      <arg name="renewed" type="b" direction="out"/>
+    </method>
+    <method name="ClearCertificateRequest">
+      <arg name="profile" type="s" direction="in"/>
+    </method>
+    <method name="GetDnsName"><arg name="name" type="a{{sv}}" direction="out"/></method>
+    <method name="FixDnsName"><arg name="changed" type="b" direction="out"/></method>
+    <signal name="LoginFailed">
+      <arg name="profile" type="s"/>
+      <arg name="machine_connected" type="b"/>
+      <arg name="text" type="s"/>
+      <arg name="error" type="a{{sv}}"/>
+    </signal>
+  </interface>
+</node>
+"""
 
 
 class Fixer(_Fixer):

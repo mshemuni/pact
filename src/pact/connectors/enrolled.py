@@ -7,13 +7,15 @@ daemon's daily run renews it (``pact.daemon.service``).
 
 from collections.abc import Mapping
 
+from pact.certificate_store import Enrollment
 from pact.certificates import load_issuers
-from pact.connectors.base import Connector, EapSettings, Field, FieldKind, Problem, Scope
+from pact.connectors.base import Connector, EapSettings, Field, Problem
 from pact.connectors.certificate import Certificate
 from pact.connectors.server import SERVER_FIELDS, server_problems
+from pact.connectors.utils import FieldKind, Scope
 from pact.enrollment import AdcsSettings, AdcsSource, EnrollmentSource
 from pact.enrollment.machine import MachineCertificate
-from pact.enrollment.utils import KEY_SIZE, KEY_SIZE_MAX, KEY_SIZE_MIN, RENEW_DAYS, RENEW_DAYS_MAX, Checker
+from pact.enrollment.utils import KEY_SIZE, KEY_SIZE_MAX, KEY_SIZE_MIN, RENEW_AT, Checker
 from pact.errors import IssuerUnreadable, NoCertificate
 from pact.i18n import N_
 
@@ -75,15 +77,15 @@ class EnrolledCertificateSSO(Certificate):
             default=KEY_SIZE,
         ),
         Field(
-            "renew_days",
+            "renew_at",
             FieldKind.NUMBER,
-            N_("Renew before expiry"),
+            N_("Renew after"),
             help=N_(
-                "How many days before it expires the certificate is renewed. A short-lived one is renewed "
-                "when a third of its time is left."
+                "The share of the certificate's lifetime, in percent, after which it is renewed. "
+                "More than 0 and less than 100; decimals are allowed."
             ),
             required=False,
-            default=RENEW_DAYS,
+            default=RENEW_AT,
         ),
         *SERVER_FIELDS,
     )
@@ -91,6 +93,9 @@ class EnrolledCertificateSSO(Certificate):
     def validate(self, settings: Mapping[str, object]) -> list[Problem]:
         # Not Certificate's own checks: there are no certificate files to look at yet.
         problems = Connector.validate(self, settings) + server_problems(settings)
+        if "renew_days" in settings:  # replaced by renew_at (#75)
+            problems = [p for p in problems if p.field != "renew_days"]
+            problems.append(self.problem("renew_days", N_("is no longer a setting: use {name} instead"), name="renew_at"))
         taken = {p.field for p in problems}
         values = self.with_defaults(settings)
         for name in ("ca_host", "controller"):
@@ -105,8 +110,8 @@ class EnrolledCertificateSSO(Certificate):
                     "key_size", N_("must be {min} to {max}, and a multiple of 8"), min=KEY_SIZE_MIN, max=KEY_SIZE_MAX
                 )
             )
-        if "renew_days" not in taken and not Checker.is_renew_days(values["renew_days"]):
-            problems.append(self.problem("renew_days", N_("must be a whole number from 1 to {max}"), max=RENEW_DAYS_MAX))
+        if "renew_at" not in taken and not Checker.is_renew_at(values["renew_at"]):
+            problems.append(self.problem("renew_at", N_("must be more than 0 and less than 100")))
         if "issuer" not in taken:
             try:
                 load_issuers(values["issuer"])  # type: ignore[arg-type]
@@ -124,8 +129,9 @@ class EnrolledCertificateSSO(Certificate):
         """The certificate that a profile with these settings uses. Needs settings that ``validate`` accepted."""
         return MachineCertificate(self.source(settings), str(self.with_defaults(settings)["template"]))
 
-    def renew_days(self, settings: Mapping[str, object]) -> int:
-        return self.with_defaults(settings)["renew_days"]  # type: ignore[return-value]
+    def renew_at(self, settings: Mapping[str, object]) -> float:
+        """The share of the certificate's lifetime, in percent, after which this profile has it renewed."""
+        return self.with_defaults(settings)["renew_at"]  # type: ignore[return-value]
 
     def prepare(self, settings: Mapping[str, object]) -> None:
         self.certificate(settings).get()
@@ -134,6 +140,11 @@ class EnrolledCertificateSSO(Certificate):
         current = self.certificate(settings).current()
         if current is None:
             raise NoCertificate
+        return self.build_with(settings, current)
+
+    def build_with(self, settings: Mapping[str, object], enrollment: Enrollment) -> EapSettings:
+        """The EAP settings with a certificate other than the current one, such as the one before it (#73)."""
+        current = enrollment
         values = self.with_defaults(settings)
         return self._eap(
             values

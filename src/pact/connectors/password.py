@@ -7,8 +7,9 @@ domain identity formats.
 from collections.abc import Mapping
 
 from pact.connectors import utils
-from pact.connectors.base import Connector, EapSettings, Field, FieldKind, Problem, Scope
+from pact.connectors.base import Connector, EapSettings, Field, Problem
 from pact.connectors.server import SERVER_FIELDS, server_problems
+from pact.connectors.utils import FieldKind, Scope
 from pact.i18n import N_
 
 
@@ -23,6 +24,7 @@ class UserPassword(Connector):
     name = "user-password"
     label = N_("Username and password")
     scopes = frozenset({Scope.MACHINE, Scope.USER})
+    after_refusal = N_("If your password changed, enter the new one with `pact change {profile} --ask-password`.")
     fields = (
         Field(
             "method",

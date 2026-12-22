@@ -1,10 +1,15 @@
 """A dummy connector and a fake backend, shared by the tests: nothing touches the system."""
 
+import contextlib
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 from pact.backends import Backend, State, Status
 from pact.connectors import Connector, EapSettings, Field, FieldKind, Scope
-from pact.errors import AuthenticationFailed, CommandFailed
+from pact.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
 
 
 class Dummy(Connector):
@@ -44,6 +49,27 @@ class Dummy(Connector):
         )
 
 
+def acl(path):
+    """The ACL of a file, as ``getfacl`` gives it, with user IDs: ``["user::rw-", "user:61000:r--", ...]``."""
+    result = subprocess.run(["getfacl", "--omit-header", "--numeric", "--", str(path)], capture_output=True, text=True, check=True)  # fmt: skip
+    return [line for line in result.stdout.splitlines() if line]
+
+
+def extra_acl(path):
+    """The entries beyond root's own, the group's and others': who else may read or pass."""
+    return [line for line in acl(path) if line.startswith(("user:", "mask:")) and not line.startswith("user::")]
+
+
+needs_setfacl = pytest.mark.skipif(shutil.which("setfacl") is None, reason="needs setfacl, from the package acl")
+
+
+class Keyed(Dummy):
+    """Dummy with a private key file (#83). The key isn't used: only that it is private counts."""
+
+    name = "keyed"
+    fields = (*Dummy.fields, Field("key", FieldKind.FILE, "Private key", required=False, private=True))
+
+
 class MachineOnly(Dummy):
     name = "machine-only"
     scopes = frozenset({Scope.MACHINE})
@@ -64,6 +90,9 @@ class FakeBackend(Backend):
         self.fail = False  # every login fails
         self.calls = []
         self.logins = []  # (target, owner) of every login that was tried
+        self.failures = {}  # (target, owner) -> the error of its last login, if it failed
+        self.refused_files = set()  # client certificates that every network refuses
+        self.checked_files = None  # what checks_private_files() says (#83)
 
     def apply(self, target, owner, settings, connect=True):
         self.calls.append(("apply", target, owner))
@@ -84,6 +113,10 @@ class FakeBackend(Backend):
                 raise
         return True
 
+    def checks_private_files(self):
+        self.calls.append(("checks_private_files",))
+        return self.checked_files
+
     def connect(self, target, owner):
         self.calls.append(("connect", target, owner))
         assert (target, owner) in self.profiles
@@ -91,13 +124,23 @@ class FakeBackend(Backend):
             return False
         self.logins.append((target, owner))
         error = self.errors.get((target, owner))
+        if error is None and getattr(self.profiles[target, owner], "client_cert", None) in self.refused_files:
+            error = AuthenticationFailed(interface=target.name, reason="rejected")
         if error is None and self.fail:
             error = AuthenticationFailed(interface=target.name, reason="rejected")
         if error is not None:
             self.in_use.pop(target, None)
+            self.failures[target, owner] = error
             raise error
+        self.failures.pop((target, owner), None)
         self.in_use[target] = owner
         return True
+
+    def autoconnect(self, target, owner):
+        """A login that NetworkManager starts by itself, such as when the cable is plugged in."""
+        self.away.discard(target)
+        with contextlib.suppress(AuthenticationFailed, AuthenticationTimeout, CommandFailed):
+            self.connect(target, owner)
 
     def disconnect(self, target, owner):
         self.calls.append(("disconnect", target, owner))
@@ -116,7 +159,12 @@ class FakeBackend(Backend):
     def status(self, target, owner):
         if (target, owner) not in self.profiles:
             return Status(State.NOT_CONFIGURED)
-        return Status(State.CONNECTED if self.in_use.get(target) == owner else State.DISCONNECTED)
+        if self.in_use.get(target) == owner:
+            return Status(State.CONNECTED)
+        failure = self.failures.get((target, owner))
+        if failure is not None:
+            return Status(State.FAILED, str(failure), refused=isinstance(failure, AuthenticationFailed))
+        return Status(State.DISCONNECTED)
 
     def stored_secrets(self, target, owner):
         settings = self.profiles.get((target, owner))

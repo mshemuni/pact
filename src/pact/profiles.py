@@ -40,26 +40,28 @@ import dataclasses
 import hashlib
 import io
 import logging
+import os
+import pwd
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from pact import ini, utils
-from pact.backends import Backend, Owner, State, Status, Target, TargetKind
+from pact.backends import Backend, Owner, Status, Target
+from pact.backends import utils as backends_utils
+from pact.backends.utils import State, TargetKind
 from pact.backup import backup
-from pact.connectors import Connector, FieldKind, Problem, Scope, discover
-from pact.errors import InvalidProfile, PactError, ProfileNotFound
-from pact.files import write_file
+from pact.connectors import Connector, EapSettings, Problem, discover
+from pact.connectors.utils import FieldKind, Scope
+from pact.errors import CommandFailed, InvalidProfile, PactError, ProfileNotFound
+from pact.files import share, write_file
 from pact.i18n import N_
 from pact.utils import Checker, Fixer
 
 log = logging.getLogger(__name__)
 
-_PROFILE = "profile"
-_SETTINGS = "settings"
-_PROFILE_KEYS = ("wired", "wifi", "scope", "user", "connector")
-_FILE = "file"  # the field of problems with the profile's file itself
-_IN_USE = (State.CONNECTED, State.CONNECTING)
+# Builds a profile's EAP settings from its connector and settings, in place of the connector's own build().
+Build = Callable[[Connector, Mapping[str, object]], EapSettings | None]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -173,7 +175,7 @@ class Profiles:
         """
         connector, settings, problems = self._prepare(profile)
         if connector is not None:
-            problems = one_per_field([*problems, *connector.validate(settings)])
+            problems = one_per_field([*problems, *connector.validate(settings), *self._unreadable(profile, connector, settings)])  # fmt: skip
         return problems
 
     def save(self, profile: Profile) -> bool:
@@ -191,18 +193,20 @@ class Profiles:
         """
         return self._apply(profile, write=True)
 
-    def apply(self, profile: Profile | str) -> bool:
+    def apply(self, profile: Profile | str, build: Build | None = None) -> bool:
         """Apply a profile, or the stored profile of that name, through the backend. Return whether anything changed.
 
         Copies its files (Q42), gets missing secrets back from the backend
         (Q44), checks it, builds its EAP settings, and calls
         ``Backend.apply()``, or ``Backend.remove()`` when the connector builds
-        none (no authentication). Raises ``ProfileNotFound``,
+        none (no authentication). ``build`` builds them instead of the
+        connector, for example with an older certificate (#73); then the
+        connector doesn't ``prepare`` anything. Raises ``ProfileNotFound``,
         ``InvalidProfile``, or the connector's or the backend's errors.
         """
         if isinstance(profile, str):
             profile = self.load(profile)
-        return self._apply(profile, write=False)
+        return self._apply(profile, write=False, build=build)
 
     def delete(self, name: str) -> bool:
         """Delete a stored profile, its backend profile and its copied files. Return whether it existed.
@@ -235,13 +239,13 @@ class Profiles:
     def active(self, target: Target) -> Profile | None:
         """The stored profile in use on ``target`` (connected or connecting), if any."""
         for profile in self.all():
-            if profile.target == target and self._backend.status(target, profile.owner).state in _IN_USE:
+            if profile.target == target and self._backend.status(target, profile.owner).state in backends_utils.IN_USE:
                 return profile
         return None
 
     # --- applying ----------------------------------------------------------------------
 
-    def _apply(self, profile: Profile, write: bool) -> bool:
+    def _apply(self, profile: Profile, write: bool, build: Build | None = None) -> bool:
         connector, settings, problems = self._prepare(profile)
         if connector is None or problems:
             # Nothing is copied for a profile that is wrong as a whole, e.g. with a bad name.
@@ -250,13 +254,14 @@ class Profiles:
             raise InvalidProfile(problems, name=profile.name)
 
         settings, created, used, problems = self._copy_files(profile.name, connector, settings)
-        problems = one_per_field([*problems, *connector.validate(settings)])
+        problems = one_per_field([*problems, *connector.validate(settings), *self._unreadable(profile, connector, settings)])  # fmt: skip
         if problems:
             _delete(created)
             raise InvalidProfile(problems, name=profile.name)
 
         target, owner = profile.target, profile.owner
         existed = self._backend.status(target, owner).state is not State.NOT_CONFIGURED
+        self._share(profile, connector, settings)  # before the backend uses the copies
         path = self._path(profile.name)
         assert path is not None
         moved_from, old_text, wrote = None, None, False
@@ -276,8 +281,11 @@ class Profiles:
         changed = wrote or bool(created)
 
         try:
-            connector.prepare(settings)
-            eap = connector.build(settings, profile.scope)
+            if build is None:
+                connector.prepare(settings)
+                eap = connector.build(settings, profile.scope)
+            else:
+                eap = build(connector, settings)
             if eap is None:
                 changed |= self._backend.remove(target, owner)
             else:
@@ -293,6 +301,7 @@ class Profiles:
                         write_file(path, old_text.encode())
                     log.info("put the previous file of profile %s back", profile.name)
                 _delete(created)
+                self._share_stored(profile.name)  # and so is who may read the copies
             else:
                 self._prune(profile.name, used)
             raise
@@ -350,6 +359,27 @@ class Profiles:
             settings |= {name: stored[name] for name in missing if stored.get(name)}
         return connector, settings, problems
 
+    def _unreadable(self, profile: Profile, connector: Connector, settings: Mapping[str, object]) -> list[Problem]:
+        """A problem for each private key of a named user's profile, where the backend needs the user to read it (#83).
+
+        Copies of private keys stay readable only by root (Q59). Machine and
+        any-user profiles aren't limited to a user, so they aren't checked.
+        When the backend can't tell, the profile is let through, so an
+        unclear answer never blocks a profile that would work.
+        """
+        if profile.scope is not Scope.USER or profile.user is None:
+            return []
+        fields = [f.name for f in connector.fields if f.private and not Connector.is_missing(settings.get(f.name))]
+        if not fields:
+            return []
+        checked = self._backend.checks_private_files()
+        if checked is None:
+            log.warning("profile %s: it isn't known whether NetworkManager lets %s's connection use a private key only root can read", profile.name, profile.user)  # fmt: skip
+        if not checked:
+            return []
+        message = N_("NetworkManager here doesn't let a user's connection use a private key only root can read; use a username and password profile instead")  # fmt: skip
+        return [Problem(name, message) for name in fields]
+
     def _conflict(self, profile: Profile, owner: Owner) -> Problem | None:
         """A problem if another stored profile already covers the same target and owner (Q46)."""
         for name in self.names():
@@ -400,6 +430,42 @@ class Profiles:
             result[f.name] = str(copy)
         return result, created, used, problems
 
+    def _share(self, profile: Profile, connector: Connector, settings: Mapping[str, object]) -> None:
+        """Let a named user read the public certificates among their profile's copies, and nobody else (#90).
+
+        Its private keys stay readable only by root (Q59), and so does every
+        copy of a machine or any-user profile. Copies of a profile that is
+        now someone else's become theirs.
+        """
+        uid = self._reader(profile)
+        public = set()
+        if uid is not None:
+            for f in connector.fields:
+                value = settings.get(f.name)
+                if f.kind is FieldKind.FILE and not f.private and not Connector.is_missing(value):
+                    public.add(Path(value))  # type: ignore[arg-type]
+        _share_copies(profile.name, uid, public)
+
+    def _share_stored(self, name: str) -> None:
+        """``_share`` for the stored profile, such as when its previous file was put back."""
+        profile, _ = self._parse(name)
+        cls = self.connectors.get(profile.connector) if profile is not None else None
+        if profile is None or cls is None:
+            _share_copies(name, None, set())  # nobody can be told
+        else:
+            self._share(profile, cls(), profile.settings)
+
+    @staticmethod
+    def _reader(profile: Profile) -> int | None:
+        """The user ID of the account that may read the profile's public certificates, or ``None``."""
+        if profile.scope is not Scope.USER or profile.user is None:
+            return None
+        try:
+            return pwd.getpwnam(profile.user).pw_uid
+        except (KeyError, ValueError):
+            log.warning("profile %s: the system doesn't know user %s, so its copies stay readable only by root until the next apply", profile.name, profile.user)  # fmt: skip
+            return None
+
     def _prune(self, name: str, keep: set[Path]) -> None:
         """Delete the profile's copies that aren't in ``keep``, after a backup."""
         directory = Path(utils.FILES_DIR) / name
@@ -436,25 +502,25 @@ class Profiles:
         except FileNotFoundError:
             raise ProfileNotFound(name=name) from None
         except ini.UnsafeFile:
-            return None, [Problem(_FILE, N_("must be a regular file that only root can change"))]
+            return None, [Problem(utils.PROFILE_FILE_FIELD, N_("must be a regular file that only root can change"))]
         except (OSError, UnicodeDecodeError) as error:
-            return None, [Problem(_FILE, N_("can't be read: {reason}"), {"reason": ini.reason(error)})]
+            return None, [Problem(utils.PROFILE_FILE_FIELD, N_("can't be read: {reason}"), {"reason": ini.reason(error)})]
 
         parser = ini.new_parser()
         try:
             parser.read_string(text, source=str(path))
         except configparser.Error as error:
-            return None, [Problem(_FILE, N_("can't be read: {reason}"), {"reason": ini.reason(error)})]
+            return None, [Problem(utils.PROFILE_FILE_FIELD, N_("can't be read: {reason}"), {"reason": ini.reason(error)})]
 
         problems = [
-            Problem(_FILE, N_("unknown section [{section}]"), {"section": section})
+            Problem(utils.PROFILE_FILE_FIELD, N_("unknown section [{section}]"), {"section": section})
             for section in parser.sections()
-            if section not in (_PROFILE, _SETTINGS)
+            if section not in (utils.PROFILE_SECTION, utils.SETTINGS_SECTION)
         ]
-        if not parser.has_section(_PROFILE):
-            return None, [*problems, Problem(_FILE, N_("the [profile] section is missing"))]
-        header = parser[_PROFILE]
-        problems += [Problem(key, N_("unknown setting")) for key in header if key not in _PROFILE_KEYS]
+        if not parser.has_section(utils.PROFILE_SECTION):
+            return None, [*problems, Problem(utils.PROFILE_FILE_FIELD, N_("the [profile] section is missing"))]
+        header = parser[utils.PROFILE_SECTION]
+        problems += [Problem(key, N_("unknown setting")) for key in header if key not in utils.PROFILE_KEYS]
 
         target = None
         kinds = [kind for kind in TargetKind if header.get(kind.value, "").strip()]
@@ -489,7 +555,7 @@ class Profiles:
         fields = {f.name: f for f in cls.fields} if cls else {}
 
         settings: dict[str, object] = {}
-        for key, value in (parser[_SETTINGS] if parser.has_section(_SETTINGS) else {}).items():
+        for key, value in (parser[utils.SETTINGS_SECTION] if parser.has_section(utils.SETTINGS_SECTION) else {}).items():
             f = fields.get(key)
             if f is not None and f.secret:
                 if value.strip():
@@ -510,9 +576,9 @@ class Profiles:
         if profile.user is not None:
             header["user"] = profile.user
         header["connector"] = profile.connector
-        parser[_PROFILE] = header
+        parser[utils.PROFILE_SECTION] = header
         secret = {f.name for f in connector.fields if f.secret}
-        parser[_SETTINGS] = {
+        parser[utils.SETTINGS_SECTION] = {
             key: _text(value) for key, value in profile.settings.items() if key not in secret and value is not None
         }
         output = io.StringIO()
@@ -530,6 +596,27 @@ def _read_text(path: Path) -> str | None:
         return None
     except (ini.UnsafeFile, OSError, UnicodeDecodeError):
         return ""  # different from any profile, so it is replaced (after a backup)
+
+
+def _share_copies(name: str, uid: int | None, public: set[Path]) -> None:
+    """Let ``uid`` read the copies of profile ``name`` that are in ``public``, and nobody but root the others.
+
+    A failure is only logged: where NetworkManager doesn't read the files as
+    the user, nothing needs it.
+    """
+    directory = Path(utils.FILES_DIR) / name
+    if not directory.is_dir():
+        return
+    try:
+        os.chmod(utils.FILES_DIR, utils.SHARED_DIR_MODE)  # others may pass, but not list the profiles
+        for path in sorted(directory.iterdir()):
+            share(path, uid if path in public else None)
+        share(directory, uid if public else None)
+    except (OSError, CommandFailed) as error:
+        log.error("profile %s: could not set who may read its copies: %s", name, error)
+        return
+    if public:
+        log.debug("profile %s: user ID %s may read %s", name, uid, ", ".join(sorted(path.name for path in public)))
 
 
 def _delete(paths: Iterable[Path]) -> None:

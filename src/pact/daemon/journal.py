@@ -2,8 +2,7 @@
 
 import logging
 
-# The journal's priorities, from syslog.
-_PRIORITIES = {logging.CRITICAL: 2, logging.ERROR: 3, logging.WARNING: 4, logging.INFO: 6, logging.DEBUG: 7}
+from pact.daemon import utils
 
 
 class JournalFormatter(logging.Formatter):
@@ -18,4 +17,4 @@ class JournalFormatter(logging.Formatter):
         lines = [f"{record.name}: {message}"]
         if record.exc_info:
             lines += self.formatException(record.exc_info).splitlines()
-        return "\n".join(f"<{_PRIORITIES.get(record.levelno, 6)}>{line}" for line in lines)
+        return "\n".join(f"<{utils.JOURNAL_PRIORITIES.get(record.levelno, 6)}>{line}" for line in lines)

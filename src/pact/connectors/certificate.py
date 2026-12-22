@@ -5,18 +5,12 @@
 
 from collections.abc import Mapping
 
-from pact.certificates import Part, check_client_certificate
-from pact.connectors.base import Connector, EapSettings, Field, FieldKind, Problem, Scope
+from pact.certificates import check_client_certificate
+from pact.connectors import utils
+from pact.connectors.base import Connector, EapSettings, Field, Problem
 from pact.connectors.server import SERVER_FIELDS, server_problems
+from pact.connectors.utils import FieldKind, Scope
 from pact.i18n import N_
-
-# Which setting a finding about each part is reported on.
-_FIELD_OF = {
-    Part.CERTIFICATE: "client_cert",
-    Part.KEY: "private_key",
-    Part.PASSWORD: "private_key_password",
-}
-
 
 class Certificate(Connector):
     """A client certificate and its private key, for machine and user auth.
@@ -48,6 +42,7 @@ class Certificate(Connector):
                 "A PEM or DER certificate, or a PKCS#12 file (.p12, .pfx) that holds the certificate "
                 "and its key."
             ),
+            private=True,  # a PKCS#12 file holds the key too
         ),
         Field(
             "private_key",
@@ -55,6 +50,7 @@ class Certificate(Connector):
             N_("Private key"),
             help=N_("The certificate's private key, in PEM or DER. Leave it empty when the certificate file holds the key."),
             required=False,
+            private=True,
         ),
         Field(
             "private_key_password",
@@ -76,7 +72,7 @@ class Certificate(Connector):
         values = self.with_defaults(settings)
         findings = check_client_certificate(values["client_cert"], values["private_key"], values["private_key_password"])
         for finding in findings:
-            name = _FIELD_OF[finding.part]
+            name = utils.FIELD_OF_PART[finding.part]
             if name not in taken:  # at most one problem per field (Q37)
                 problems.append(Problem(name, finding.template, finding.values))
                 taken.add(name)

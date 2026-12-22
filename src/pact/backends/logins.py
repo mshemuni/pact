@@ -17,40 +17,18 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from pact import utils as root_utils
 from pact.backends import utils
-from pact.backends.supplicant import SupplicantLog, read_supplicant_log, refusal
+from pact.backends.supplicant import SupplicantLog, read_supplicant_log, refusal, refuses_us
 
 log = logging.getLogger(__name__)
 
-_NM = "org.freedesktop.NetworkManager"
-_DEVICE = f"{_NM}.Device"
-_ACTIVE = f"{_NM}.Connection.Active"
-_OBJECT_MANAGER = "org.freedesktop.DBus.ObjectManager"
-_PROPERTIES = "org.freedesktop.DBus.Properties"
-_NM_ROOT = "/org/freedesktop"  # where NetworkManager's object manager is
-
-# NMDeviceState: from here to "activated", 802.1X is done and only the address is missing.
-_IP_CONFIG = 70
-_ACTIVATED = 100
-_FAILED = 120
-# Where a device stays until something happens: unmanaged, unavailable, disconnected, activated or failed.
-_AT_REST = {10, 20, 30, _ACTIVATED, _FAILED}
-
-# NMDeviceStateReason values that mean 802.1X failed.
-_NO_SECRETS = 7  # refused, no answer, or a stored secret is wrong
-_REASONS = {
-    8: "802.1X supplicant disconnected",
-    9: "802.1X supplicant configuration failed",
-    10: "802.1X supplicant failed",
-    11: "802.1X supplicant took too long to authenticate",
-}
-
-
 class _Failure:
-    """One failed login. Its reason may be filled in a moment later."""
+    """One failed login. Its reason, and whether the network refused it, may be filled in a moment later."""
 
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, refused: bool = False) -> None:
         self.reason = reason
+        self.refused = refused
 
 
 class Logins:
@@ -60,8 +38,8 @@ class Logins:
         self._lock = threading.Lock()
         self._failures: dict[str, _Failure] = {}
 
-    def failed(self, uid: str, reason: str) -> _Failure:
-        failure = _Failure(reason)
+    def failed(self, uid: str, reason: str, refused: bool = False) -> _Failure:
+        failure = _Failure(reason, refused)
         with self._lock:
             self._failures[uid] = failure
         return failure
@@ -79,6 +57,12 @@ class Logins:
         with self._lock:
             failure = self._failures.get(uid)
             return failure.reason if failure is not None else None
+
+    def refused(self, uid: str) -> bool:
+        """Whether the last login failed because the network refused it (#73)."""
+        with self._lock:
+            failure = self._failures.get(uid)
+            return failure is not None and failure.refused
 
 
 @dataclass(frozen=True)
@@ -127,12 +111,12 @@ class LoginWatcher:
             def receive(_connection, _sender, object_path, _interface, _signal, parameters, *_data):  # type: ignore[no-untyped-def]
                 handler(object_path, *parameters.unpack())
 
-            connection.signal_subscribe(_NM, interface, signal, path, None, Gio.DBusSignalFlags.NONE, receive)
+            connection.signal_subscribe(utils.NM, interface, signal, path, None, Gio.DBusSignalFlags.NONE, receive)
 
-        subscribe(_OBJECT_MANAGER, "InterfacesAdded", _NM_ROOT, lambda _path, *args: self.added(*args))
-        subscribe(_OBJECT_MANAGER, "InterfacesRemoved", _NM_ROOT, lambda _path, *args: self.removed(*args))
-        subscribe(_PROPERTIES, "PropertiesChanged", None, self.properties_changed)
-        subscribe(_DEVICE, "StateChanged", None, self.state_changed)
+        subscribe(utils.DBUS_OBJECT_MANAGER, "InterfacesAdded", utils.NM_ROOT, lambda _path, *args: self.added(*args))
+        subscribe(utils.DBUS_OBJECT_MANAGER, "InterfacesRemoved", utils.NM_ROOT, lambda _path, *args: self.removed(*args))
+        subscribe(root_utils.DBUS_PROPERTIES, "PropertiesChanged", None, self.properties_changed)
+        subscribe(utils.NM_DEVICE, "StateChanged", None, self.state_changed)
 
         def received(source, result):  # type: ignore[no-untyped-def]
             try:
@@ -145,12 +129,12 @@ class LoginWatcher:
         def appeared(*_args):  # type: ignore[no-untyped-def]
             self.reset()
             connection.call(
-                _NM, _NM_ROOT, _OBJECT_MANAGER, "GetManagedObjects", None, None,
+                utils.NM, utils.NM_ROOT, utils.DBUS_OBJECT_MANAGER, "GetManagedObjects", None, None,
                 Gio.DBusCallFlags.NONE, -1, None, received,
             )  # fmt: skip
 
         Gio.bus_watch_name_on_connection(
-            connection, _NM, Gio.BusNameWatcherFlags.NONE, appeared, lambda *_args: self.reset()
+            connection, utils.NM, Gio.BusNameWatcherFlags.NONE, appeared, lambda *_args: self.reset()
         )
 
     # --- what the signals say ------------------------------------------------------
@@ -166,34 +150,34 @@ class LoginWatcher:
         for path, interfaces in objects.items():
             self.added(path, interfaces)
         for path, interfaces in objects.items():
-            active = interfaces.get(_DEVICE, {}).get("ActiveConnection")
+            active = interfaces.get(utils.NM_DEVICE, {}).get("ActiveConnection")
             if active is not None:
                 # Its start wasn't seen. It can't be older than the timeout.
                 self._connecting(path, str(active), age=utils.AUTH_TIMEOUT)
         self._changed()
 
     def added(self, path: str, interfaces: dict[str, dict[str, object]]) -> None:
-        if _DEVICE in interfaces:
-            self._interfaces[path] = str(interfaces[_DEVICE].get("Interface", ""))
-        if _ACTIVE in interfaces:
-            self._uuids[path] = str(interfaces[_ACTIVE].get("Uuid", ""))
+        if utils.NM_DEVICE in interfaces:
+            self._interfaces[path] = str(interfaces[utils.NM_DEVICE].get("Interface", ""))
+        if utils.NM_ACTIVE in interfaces:
+            self._uuids[path] = str(interfaces[utils.NM_ACTIVE].get("Uuid", ""))
 
     def removed(self, path: str, interfaces: list[str]) -> None:
-        if _DEVICE in interfaces:
+        if utils.NM_DEVICE in interfaces:
             self._interfaces.pop(path, None)
             self._attempts.pop(path, None)
-        if _ACTIVE in interfaces:
+        if utils.NM_ACTIVE in interfaces:
             self._uuids.pop(path, None)
 
     def properties_changed(self, path: str, interface: str, changed: dict[str, object], _invalidated: object = None) -> None:
-        if interface == _DEVICE:
+        if interface == utils.NM_DEVICE:
             if "Interface" in changed:
                 self._interfaces[path] = str(changed["Interface"])
             if "ActiveConnection" in changed:
                 self._connecting(path, str(changed["ActiveConnection"]))
-        elif interface == f"{_DEVICE}.Wireless" and "LastScan" in changed:
+        elif interface == f"{utils.NM_DEVICE}.Wireless" and "LastScan" in changed:
             self._changed()  # a network may have come into range
-        elif interface == _ACTIVE and changed.get("Uuid"):
+        elif interface == utils.NM_ACTIVE and changed.get("Uuid"):
             self._uuids[path] = str(changed["Uuid"])
 
     def _connecting(self, device: str, active: str, age: float = 0) -> None:
@@ -204,22 +188,25 @@ class LoginWatcher:
             self._attempts.pop(device, None)
 
     def state_changed(self, device: str, new: int, _old: int, reason: int) -> None:
-        if new in _AT_REST:
+        if new in utils.DEVICE_AT_REST:
             self._changed()
         attempt = self._attempts.get(device)
         if attempt is None:
             return
-        if _IP_CONFIG <= new <= _ACTIVATED:
+        if utils.DEVICE_IP_CONFIG <= new <= utils.DEVICE_ACTIVATED:
             self._logins.worked(attempt.uid)
-        elif new == _FAILED and (reason == _NO_SECRETS or reason in _REASONS):
+        elif new == utils.DEVICE_FAILED and (reason == utils.REASON_NO_SECRETS or reason in utils.REASON_TEXTS):
             interface = self._interfaces.get(device, "")
-            failure = self._logins.failed(attempt.uid, _REASONS.get(reason, ""))
+            failure = self._logins.failed(attempt.uid, utils.REASON_TEXTS.get(reason, ""))
             seconds = time.monotonic() - attempt.started
 
             def explain() -> None:  # reading the journal takes a moment, and signals must not wait
-                if reason == _NO_SECRETS:
-                    failure.reason = _explanation(refusal(self._supplicant_log(attempt.since).split("\n"), interface), seconds)
+                if reason == utils.REASON_NO_SECRETS:
+                    refused = refusal(self._supplicant_log(attempt.since).split("\n"), interface)
+                    failure.reason, failure.refused = _explanation(refused, seconds), refuses_us(refused)
                 log.warning("802.1X on %s with profile %s failed: %s", interface, attempt.uid, failure.reason)
+                if failure.refused:
+                    self._changed()  # the daemon may put an older certificate back (#73)
 
             self._in_background(explain)
 

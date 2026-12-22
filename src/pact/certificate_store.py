@@ -59,18 +59,6 @@ from pact.files import sync_directory, write_file
 
 log = logging.getLogger(__name__)
 
-_PREFIX = "cert-"
-_CURRENT = "current"
-_PREVIOUS = "previous"
-_PENDING = "pending"
-_REJECTED = "rejected"
-_LOCK = "lock"
-
-_KEY = "key.pem"
-_CERTIFICATE = "certificate.pem"
-_RECORD = "record.json"
-
-
 @dataclass(frozen=True)
 class Enrollment:
     """One request and, once the CA has answered, its certificate."""
@@ -85,11 +73,11 @@ class Enrollment:
 
     @property
     def certificate(self) -> Path:
-        return self.directory / _CERTIFICATE
+        return self.directory / utils.STORE_CERTIFICATE
 
     @property
     def private_key(self) -> Path:
-        return self.directory / _KEY
+        return self.directory / utils.STORE_KEY
 
     @property
     def received(self) -> bool:
@@ -112,11 +100,11 @@ class CertificateStore:
 
     def current(self) -> Enrollment | None:
         """The certificate in use. Its directory is the real one, so it stays valid after a switch."""
-        return self._linked(_CURRENT)
+        return self._linked(utils.STORE_CURRENT)
 
     def previous(self) -> Enrollment | None:
         """The certificate that was in use before the current one."""
-        return self._linked(_PREVIOUS)
+        return self._linked(utils.STORE_PREVIOUS)
 
     def pending(self) -> Enrollment | None:
         """The request whose result isn't known yet."""
@@ -125,9 +113,16 @@ class CertificateStore:
         with self._locked():
             return self._pending()
 
+    def enrollment(self, name: str) -> Enrollment | None:
+        """The certificate in the directory ``name``, such as one a profile used before, if it is still there."""
+        directory = self.directory / name
+        if not _is_name(name) or not (directory / utils.STORE_CERTIFICATE).is_file():
+            return None
+        return _read_enrollment(directory)
+
     def rejected(self) -> list[Enrollment]:
         """The certificates that failed a check, oldest first."""
-        directories = (self.directory / _REJECTED).glob(f"{_PREFIX}*")
+        directories = (self.directory / utils.STORE_REJECTED).glob(f"{utils.STORE_PREFIX}*")
         return [_read_enrollment(directory) for directory in sorted(directories)]
 
     # --- a request, step by step ---------------------------------------------------------------
@@ -145,16 +140,16 @@ class CertificateStore:
                 raise CertificateRequestPending(source=waiting.source, requested=waiting.requested)
             self._remove_unsent()
             now = datetime.now(UTC)
-            directory = Path(tempfile.mkdtemp(prefix=f"{_PREFIX}{now:%Y%m%dT%H%M%SZ}-", dir=self.directory))
+            directory = Path(tempfile.mkdtemp(prefix=f"{utils.STORE_PREFIX}{now:%Y%m%dT%H%M%SZ}-", dir=self.directory))
             write_file(
-                directory / _KEY,
+                directory / utils.STORE_KEY,
                 key.private_bytes(
                     serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
                 ),
             )
             _write_record(directory, {"source": source, "requested": now.isoformat(timespec="seconds")})
             sync_directory(directory)
-            write_file(self.directory / _PENDING, f"{directory.name}\n".encode())
+            write_file(self.directory / utils.STORE_PENDING, f"{directory.name}\n".encode())
             # The marker must outlast a power cut: the request is sent next.
             sync_directory(self.directory)
             log.info("requesting a certificate from %s (%s)", source, directory.name)
@@ -245,7 +240,7 @@ class CertificateStore:
         """One change at a time. The kernel releases the lock when the process ends, however it ends."""
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.chmod(self.directory, 0o700)
-        fd = os.open(self.directory / _LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+        fd = os.open(self.directory / utils.STORE_LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
             yield
@@ -262,30 +257,30 @@ class CertificateStore:
 
     def _pending(self) -> Enrollment | None:
         """The pending request. A marker left by a crash after the result was settled is removed."""
-        marker = self.directory / _PENDING
+        marker = self.directory / utils.STORE_PENDING
         try:
             name = marker.read_text(errors="replace").strip()
         except FileNotFoundError:
             return None
         if not _is_name(name):
             # Damaged, so nobody knows what became of the request: it stays pending.
-            return Enrollment(self.directory / f"{_PREFIX}unknown", "?", "?")
+            return Enrollment(self.directory / f"{utils.STORE_PREFIX}unknown", "?", "?")
         in_use = self.current()
-        if (in_use is not None and in_use.directory.name == name) or (self.directory / _REJECTED / name).is_dir():
+        if (in_use is not None and in_use.directory.name == name) or (self.directory / utils.STORE_REJECTED / name).is_dir():
             self._clear_marker()
             return None
         return _read_enrollment(self.directory / name)
 
     def _clear_marker(self) -> None:
-        (self.directory / _PENDING).unlink(missing_ok=True)
+        (self.directory / utils.STORE_PENDING).unlink(missing_ok=True)
         sync_directory(self.directory)
 
     def _switch(self, name: str) -> None:
         """Point ``current`` at ``name``, and ``previous`` at what it was. Each changes in one rename."""
         old = self.current()
         if old is not None:
-            self._link(_PREVIOUS, old.directory.name)
-        self._link(_CURRENT, name)
+            self._link(utils.STORE_PREVIOUS, old.directory.name)
+        self._link(utils.STORE_CURRENT, name)
         sync_directory(self.directory)
 
     def _link(self, link: str, name: str) -> None:
@@ -297,7 +292,7 @@ class CertificateStore:
     def _reject(self, request: Enrollment, reason: str) -> None:
         """Put the request's certificate aside for good, then end the request."""
         _write_record(request.directory, _record(request) | {"reason": reason})
-        rejected = self.directory / _REJECTED
+        rejected = self.directory / utils.STORE_REJECTED
         rejected.mkdir(mode=0o700, exist_ok=True)
         os.rename(request.directory, rejected / request.directory.name)
         sync_directory(rejected)
@@ -310,14 +305,14 @@ class CertificateStore:
 
     def _remove_unsent(self) -> None:
         """Delete the keys of requests that brought no certificate. Call it only when none is pending."""
-        for directory in self.directory.glob(f"{_PREFIX}*"):
-            if not (directory / _CERTIFICATE).exists():
+        for directory in self.directory.glob(f"{utils.STORE_PREFIX}*"):
+            if not (directory / utils.STORE_CERTIFICATE).exists():
                 shutil.rmtree(directory)
 
 
 def _is_name(name: str) -> bool:
     """Whether it names a request's directory in the store, and nothing outside it."""
-    return name.startswith(_PREFIX) and "/" not in name and "\0" not in name
+    return name.startswith(utils.STORE_PREFIX) and "/" not in name and "\0" not in name
 
 
 def _read(path: Path) -> bytes:
@@ -335,7 +330,7 @@ def _record(enrollment: Enrollment) -> dict[str, str]:
 
 
 def _write_record(directory: Path, record: Mapping[str, str]) -> None:
-    write_file(directory / _RECORD, json.dumps(record, ensure_ascii=False, indent=2).encode())
+    write_file(directory / utils.STORE_RECORD, json.dumps(record, ensure_ascii=False, indent=2).encode())
 
 
 def _request_id(value: object) -> str:
@@ -346,7 +341,7 @@ def _request_id(value: object) -> str:
 def _read_enrollment(directory: Path) -> Enrollment:
     """The enrollment in a directory. A record that is missing or damaged must not stop the certificate's use."""
     try:
-        record = json.loads(_read(directory / _RECORD))
+        record = json.loads(_read(directory / utils.STORE_RECORD))
     except ValueError:
         record = None
     if not isinstance(record, dict):

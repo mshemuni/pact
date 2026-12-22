@@ -7,6 +7,8 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 
+from pact.backends import utils
+
 log = logging.getLogger(__name__)
 
 # Both take a time in seconds since the epoch, and give the messages since then.
@@ -31,6 +33,32 @@ def run_command(command: list[str], stdin: str | None = None) -> Result:
         command, input=stdin, capture_output=True, encoding="utf-8", env=_environment(), check=False
     )
     return Result(process.returncode, process.stdout, process.stderr)
+
+
+def checks_private_files() -> bool | None:
+    """Whether NetworkManager reads a named user's certificates and keys as that user (CVE-2025-9615, #83).
+
+    It asks NetworkManager's helper whether it knows the command for that,
+    without arguments, so no file is read. A backported fix keeps the old
+    version number, so the version can't tell. ``None`` when this can't tell
+    either. The helper on disk is the one the next start of NetworkManager
+    uses, so an update that the running NetworkManager doesn't have yet
+    counts too: its profiles would stop working at the next restart.
+    """
+    helper = next((path for path in utils.NM_DAEMON_HELPERS if path.is_file()), None)
+    if helper is None:
+        return None
+    try:
+        result = run_command([str(helper)], utils.HELPER_READ_AS_USER + "\0")
+    except OSError as error:
+        log.warning("can't run %s: %s", helper, error)
+        return None
+    if result.returncode == utils.HELPER_MISSING_ARGUMENTS:
+        return True
+    if result.returncode == utils.HELPER_UNKNOWN_COMMAND:
+        return False
+    log.warning("%s gave exit status %d, so it isn't known whether NetworkManager checks a user's files", helper, result.returncode)  # fmt: skip
+    return None
 
 
 def read_supplicant_log(since: float) -> str:
@@ -62,6 +90,14 @@ def follow_supplicant_log(since: float) -> Iterator[Iterable[str]]:
         process.wait()
 
 
+def refuses_us(reason: str | None) -> bool:
+    """Whether what ``refusal`` said means that the network refused this machine's login (#73).
+
+    Not when this machine didn't accept the server: that says nothing about its own certificate.
+    """
+    return bool(reason) and not str(reason).startswith(utils.SERVER_NOT_ACCEPTED)
+
+
 def refusal(messages: Iterable[str], device: str) -> str | None:
     """Why 802.1X was refused on ``device``, or ``None`` if it wasn't, e.g. when nobody answered.
 
@@ -77,7 +113,7 @@ def refusal(messages: Iterable[str], device: str) -> str | None:
         if event.startswith("CTRL-EVENT-EAP-STARTED"):
             started = True
         elif event.startswith("CTRL-EVENT-EAP-TLS-CERT-ERROR"):
-            reason = f"the server's certificate was not accepted ({_cert_error(event)})"
+            reason = f"{utils.SERVER_NOT_ACCEPTED} ({_cert_error(event)})"
         elif event.startswith("CTRL-EVENT-EAP-FAILURE") and started:
             return reason  # without a start, wpa_supplicant only gave up waiting
     return None

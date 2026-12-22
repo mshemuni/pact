@@ -3,10 +3,13 @@
 See CONTRIBUTING.md for the convention.
 """
 
+import enum
 import math
 import os
 import unicodedata
 from pathlib import Path
+
+from cryptography.exceptions import UnsupportedAlgorithm
 
 # Where pact backs up a system file before changing it (todo.md 1.10, Q40).
 BACKUP_DIR = Path("/var/backups/pact")
@@ -20,6 +23,16 @@ FILES_DIR = Path("/var/lib/pact/files")
 # refused private key never reaches the disk.
 RUNTIME_DIR = Path("/run/pact")
 PROFILE_NAME_MAX = 64
+# A named user reads the public certificates of their own profile's copies, such as its CA certificate,
+# because NetworkManager versions with the fix for CVE-2025-9615 read them as that user (#90). Each
+# such copy, and the profile's directory of copies, gets an ACL entry for the user with `setfacl`, from
+# the package `acl`; the directories above can be passed by anyone, but not listed. Private keys stay
+# readable only by root (Q59).
+SETFACL = "setfacl"
+SHARED_DIR_MODE = 0o711
+ACL_FILE = "u::rw-,g::---,o::---,u:{uid}:r--,m::r--"
+ACL_DIRECTORY = "u::rwx,g::---,o::---,u:{uid}:--x,m::--x"
+ACL_XATTR = "system.posix_acl_access"
 # Certificates that pact requested itself, and their keys (pact/certificate_store.py).
 CERTIFICATES_DIR = Path("/var/lib/pact/certificates")
 
@@ -39,6 +52,48 @@ LANGUAGES = ("en", "tr")
 DEFAULT_LANGUAGE = "en"
 LOCALE_DIR = Path("/usr/share/locale")
 LOCALE_VARIABLES = ("LC_ALL", "LC_MESSAGES", "LANG")
+
+# D-Bus's interface for reading an object's properties.
+DBUS_PROPERTIES = "org.freedesktop.DBus.Properties"
+
+# A profile's INI file (pact/profiles.py): its sections, the keys of its [profile] section, and the
+# field that problems with the file itself are reported on.
+PROFILE_SECTION = "profile"
+SETTINGS_SECTION = "settings"
+PROFILE_KEYS = ("wired", "wifi", "scope", "user", "connector")
+PROFILE_FILE_FIELD = "file"
+
+# SETTINGS_FILE's sections and keys (pact/settings.py).
+CONNECTIONS_SECTION = "connections"
+CABLE_PREFIX_KEY = "cable_prefix"
+KNOWN_SETTINGS = {CONNECTIONS_SECTION: {CABLE_PREFIX_KEY}}
+
+# The names in a certificate store (pact/certificate_store.py): a request's directory starts with
+# STORE_PREFIX and holds STORE_KEY, STORE_CERTIFICATE and STORE_RECORD.
+STORE_PREFIX = "cert-"
+STORE_CURRENT = "current"
+STORE_PREVIOUS = "previous"
+STORE_PENDING = "pending"
+STORE_REJECTED = "rejected"
+STORE_LOCK = "lock"
+STORE_KEY = "key.pem"
+STORE_CERTIFICATE = "certificate.pem"
+STORE_RECORD = "record.json"
+
+# A PKCS#12 file is a DER SEQUENCE whose content starts with the PKCS#7 "data" type
+# (OID 1.2.840.113549.1.7.1). Used only to tell "wrong password" from "not PKCS#12".
+PKCS7_DATA_OID = bytes.fromhex("06092a864886f70d010701")
+
+# Errors cryptography raises for data it can't read.
+UNREADABLE_ERRORS = (ValueError, UnsupportedAlgorithm)
+
+
+class Part(enum.StrEnum):
+    """What a finding about a client certificate is about (pact/certificates.py)."""
+
+    CERTIFICATE = "certificate"  # the certificate file, or the whole PKCS#12 file
+    KEY = "key"  # the separate private key file
+    PASSWORD = "password"  # the password of the key or of the PKCS#12 file
 
 
 class Fixer:

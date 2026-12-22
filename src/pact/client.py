@@ -16,10 +16,13 @@ import os
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from pact.backends import State, Status
-from pact.connectors import Connector, FieldKind, Problem
+from pact.backends import Status
+from pact.backends.utils import State
+from pact.connectors import Connector, Problem
+from pact.connectors.utils import FieldKind
 from pact.daemon import utils, wire
 from pact.daemon.wire import CertificateInfo, ConnectorInfo, ProfileInfo
+from pact.enrollment.dns_name import DnsName
 from pact.errors import PactError, PyGObjectMissing, ServiceUnavailable
 from pact.profiles import Profile
 
@@ -28,7 +31,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-__all__ = ["CertificateInfo", "Client", "ConnectorInfo", "ProfileInfo"]
+__all__ = ["CertificateInfo", "Client", "ConnectorInfo", "DnsName", "ProfileInfo"]
 
 
 # GLib closes a connection that nobody holds, and a handler would then hear nothing, without any error.
@@ -60,8 +63,8 @@ class Client:
         return [wire.unpack_info(profile) for profile in profiles]
 
     def status(self, name: str) -> Status:
-        state, reason = self._call("GetStatus", "(s)", name)
-        return Status(State(state), reason)
+        state, reason, refused = self._call("GetStatus", "(s)", name)
+        return Status(State(state), reason, refused)
 
     def certificates(self) -> list[CertificateInfo]:
         """The certificates that pact requests itself, and how renewing them goes."""
@@ -107,6 +110,15 @@ class Client:
     def clear_request(self, profile: str) -> None:
         """End the certificate request that a profile waits for, after looking at the CA."""
         self._call("ClearCertificateRequest", "(s)", profile)
+
+    def dns_name(self) -> DnsName:
+        """The machine's DNS name in Active Directory, and the one it must be."""
+        (name,) = self._call("GetDnsName")
+        return wire.unpack_dns_name(name)
+
+    def fix_dns_name(self) -> bool:
+        """Give the machine its full name in Active Directory. Return whether it was changed: ``False`` if it was right."""
+        return self._call("FixDnsName")[0]
 
     # --- listening ----------------------------------------------------------------------------------
 

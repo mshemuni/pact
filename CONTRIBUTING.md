@@ -8,10 +8,12 @@ Names in the examples (`TIMEOUT`, `number`, `is_ip`, `eap_method`, `string`, `na
 
 - Code is organized in **packages**, and a package may have **subpackages**.
 - Every package and subpackage has a **`utils.py`**, which holds:
-  - static values, as module-level **UPPERCASE** constants (for example `TIMEOUT = 30`);
+  - static values, as module-level **UPPERCASE** constants (for example `TIMEOUT = 30`), and enums;
   - two classes, **`Fixer`** and **`Checker`**, that contain **only `@staticmethod`s**.
 
 The root `Fixer` and `Checker` in `src/pact/utils.py` start empty. Methods are added when a feature needs them.
+
+**Every constant and every enum goes in the package's `utils.py`, never in the module that uses it**, private `_NAME` ones included. The module imports it from there. A value that two packages need is defined once, in the `utils.py` that both can import (see rule 1 below). Values that change while pact runs, such as a lock, aren't constants and stay in their module. This doesn't apply to tests.
 
 ### `Fixer`
 

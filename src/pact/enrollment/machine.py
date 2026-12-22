@@ -3,7 +3,9 @@
 Profiles that ask the same CA for the same kind of certificate share one. It
 has its own store, ``utils.CERTIFICATES_DIR/<id>/``, so that asking another CA
 never touches the certificate in use. Next to it, ``renewal.json`` notes how the
-last attempt went, and which profiles went back to the certificate used before.
+last attempt went, which profiles went back to the certificate used before,
+which got the current one without a login yet, and the certificate each
+profile last logged in with (#73).
 
 ``get()`` is for a profile that is being applied, and ``renew()`` for the daily
 run. Two rules keep the CA from issuing certificates that nobody uses:
@@ -14,6 +16,7 @@ run. Two rules keep the CA from issuing certificates that nobody uses:
   until an administrator renews it: tomorrow's would fail them too.
 """
 
+import dataclasses
 import hashlib
 import json
 import logging
@@ -33,8 +36,6 @@ from pact.errors import CertificateRejected, CertificateRequestPending, PactErro
 from pact.files import write_file
 
 log = logging.getLogger(__name__)
-
-_RENEWAL = "renewal.json"
 
 # One request at a time. It is never held while a profile is applied, so it can't lock up with that.
 _ENROLLING = threading.Lock()
@@ -59,6 +60,8 @@ class _Renewal:
 
     attempt: Attempt | None = None
     refused: tuple[str, ...] = field(default=())  # the profiles that went back to the certificate used before
+    untested: tuple[str, ...] = field(default=())  # the profiles that got the current one, but haven't logged in with it
+    worked: dict[str, str] = field(default_factory=dict)  # by profile: the directory of the last certificate it logged in with
 
 
 @dataclass(frozen=True)
@@ -68,9 +71,9 @@ class Validity:
     start: datetime
     end: datetime
 
-    def renewal(self, days: int) -> datetime:
-        """When to renew it: ``days`` before the end, or for a short-lived one when a third of its time is left."""
-        return self.end - min(timedelta(days=days), (self.end - self.start) / utils.RENEW_SHARE)
+    def renewal(self, share: float) -> datetime:
+        """When to renew it: once ``share`` percent of its lifetime has passed."""
+        return self.start + (self.end - self.start) * share / 100
 
 
 class MachineCertificate:
@@ -99,17 +102,17 @@ class MachineCertificate:
         validity = self.validity()
         return validity is not None and self._now() <= validity.end
 
-    def is_due(self, days: int) -> bool:
-        """Whether it is time to renew the certificate. Without one, it is."""
+    def is_due(self, share: float) -> bool:
+        """Whether ``share`` percent of the certificate's lifetime has passed. Without one, it is time to renew."""
         validity = self.validity()
-        return validity is None or self._now() >= validity.renewal(days)
+        return validity is None or self._now() >= validity.renewal(share)
 
-    def is_overdue(self, days: int) -> bool:
+    def is_overdue(self, share: float) -> bool:
         """Whether the daily run should have renewed it by now."""
         validity = self.validity()
         if validity is None:
             return False  # it was never there, which the last attempt explains
-        start = validity.renewal(days)
+        start = validity.renewal(share)
         return self._now() > min(start + timedelta(days=utils.OVERDUE_DAYS), validity.end)
 
     def attempt(self) -> Attempt | None:
@@ -118,6 +121,33 @@ class MachineCertificate:
     def refused(self) -> tuple[str, ...]:
         """The profiles whose network refused the current certificate, so that they still use the one before it."""
         return self._read().refused
+
+    def untested(self) -> tuple[str, ...]:
+        """The profiles that got the current certificate while they weren't in use, and haven't logged in with it yet."""
+        return self._read().untested
+
+    def worked_for(self, profile: str) -> Enrollment | None:
+        """The last certificate ``profile`` logged in with, if it is still there and valid; the current one isn't.
+
+        Without a note, as for a profile from before #73, it is the one before the current one.
+        """
+        name = self._read().worked.get(profile)
+        if name is None:
+            previous = self.store.previous()
+            name = previous.directory.name if previous is not None else None
+        current = self.store.current()
+        if name is None or (current is not None and current.directory.name == name):
+            return None
+        enrollment = self.store.enrollment(name)
+        validity = _validity(enrollment)
+        if validity is None or not validity.start <= self._now() <= validity.end:
+            return None
+        return enrollment
+
+    def worked_validity(self, profile: str) -> Validity | None:
+        """When the last certificate ``profile`` logged in with is valid, if it is still there."""
+        name = self._read().worked.get(profile)
+        return _validity(self.store.enrollment(name)) if name is not None else None
 
     @staticmethod
     def is_requesting() -> bool:
@@ -132,18 +162,18 @@ class MachineCertificate:
             current = self.store.current()
             return current if current is not None and self.is_usable() else self._enroll()
 
-    def renew(self, days: int | None = None) -> bool:
+    def renew(self, share: float | None = None) -> bool:
         """Get a new certificate, or go on with the request that is pending. Return whether there is a new one.
 
-        With ``days``, as the daily run does, only if it is due or its request
+        With ``share`` (``renew_at``), as the daily run does, only if it is due or its request
         was waiting. Whatever is raised, the current certificate stays.
         """
         with _ENROLLING:
-            if days is not None:
+            if share is not None:
                 pending = self.store.pending()
                 goes_on = pending is not None and (pending.waiting or pending.received)
                 if not goes_on:
-                    if not self.is_due(days):
+                    if not self.is_due(share):
                         return False
                     attempt = self.attempt()
                     if pending is None and attempt is not None and attempt.code == CertificateRejected.code:
@@ -172,48 +202,117 @@ class MachineCertificate:
     def refused_by(self, profile: str, error: PactError) -> None:
         """The new certificate didn't work for ``profile``, which went back to the one before."""
         with _NOTING:
-            self._note(error, profile, refused=tuple(sorted({*self.refused(), profile})))
+            renewal = self._read()
+            self._note(
+                error, profile, refused=tuple(sorted({*renewal.refused, profile})),
+                untested=tuple(name for name in renewal.untested if name != profile),
+            )  # fmt: skip
 
     def failed_for(self, profile: str, error: PactError) -> None:
         """``profile`` couldn't be applied, for a reason that may have nothing to do with the certificate."""
         self._note(error, profile)
 
-    def accepted_by(self, profile: str) -> None:
-        """``profile`` uses the current certificate."""
+    def stuck_with(self, profile: str, error: PactError) -> None:
+        """The network refused the new certificate of ``profile`` later, and it couldn't go back to an older one."""
         with _NOTING:
-            refused = self.refused()
-            if profile in refused:
-                self._note(refused=tuple(name for name in refused if name != profile))
+            self._note(error, profile, untested=tuple(name for name in self.untested() if name != profile))
 
-    def _note(self, error: PactError | None = None, profile: str = "", refused: tuple[str, ...] | None = None) -> None:
+    def accepted_by(self, profile: str) -> None:
+        """``profile`` logged in with the current certificate."""
+        with _NOTING:
+            renewal, current = self._read(), self.store.current()
+            worked = dict(renewal.worked)
+            if current is not None:
+                worked[profile] = current.directory.name
+            if profile in renewal.refused or profile in renewal.untested or worked != renewal.worked:
+                # After a refusal, this attempt is the last one, and it worked.
+                attempt = Attempt(self._now().isoformat(timespec="seconds")) if profile in renewal.refused else renewal.attempt
+                self._keep(
+                    renewal, attempt=attempt, refused=tuple(name for name in renewal.refused if name != profile),
+                    untested=tuple(name for name in renewal.untested if name != profile), worked=worked,
+                )  # fmt: skip
+
+    def given_to(self, profile: str) -> None:
+        """``profile`` has the current certificate now, but wasn't in use, so it hasn't logged in with it yet."""
+        with _NOTING:
+            renewal, current = self._read(), self.store.current()
+            if current is not None and renewal.worked.get(profile) == current.directory.name:
+                return  # it has logged in with it before
+            if profile not in renewal.untested:
+                self._keep(renewal, untested=tuple(sorted({*renewal.untested, profile})))
+
+    def forget(self, profile: str) -> None:
+        """``profile`` doesn't use this certificate any more."""
+        with _NOTING:
+            renewal = self._read()
+            if profile in renewal.refused or profile in renewal.untested or profile in renewal.worked:
+                self._keep(
+                    renewal, refused=tuple(name for name in renewal.refused if name != profile),
+                    untested=tuple(name for name in renewal.untested if name != profile),
+                    worked={name: value for name, value in renewal.worked.items() if name != profile},
+                )  # fmt: skip
+
+    def _keep(self, renewal: _Renewal, **changes: object) -> None:
+        """Change what is noted about the profiles, and keep the last attempt as it was."""
+        self._write(dataclasses.replace(renewal, **changes))  # type: ignore[arg-type]
+
+    def _note(
+        self,
+        error: PactError | None = None,
+        profile: str = "",
+        refused: tuple[str, ...] | None = None,
+        untested: tuple[str, ...] | None = None,
+    ) -> None:
         """Note how the attempt went. Failing to is logged: it must not stop the certificate's use."""
-        attempt: dict[str, object] = {"time": self._now().isoformat(timespec="seconds")}
+        problem = None
         if error is not None:
             values = {key: v if isinstance(v, (bool, int, float)) else str(v) for key, v in error.values.items()}
-            attempt |= {
-                "code": error.code, "profile": profile,
-                "template": error.template, "values": values, "domain": error.domain,
-            }  # fmt: skip
+            problem = Problem(profile, error.template, values, error.domain)
+        attempt = Attempt(self._now().isoformat(timespec="seconds"), error.code if error is not None else "", problem)
         with _NOTING:
-            record = {"attempt": attempt, "refused": list(self.refused() if refused is None else refused)}
+            renewal = self._read()
+            changes: dict[str, object] = {"attempt": attempt}
+            changes |= {"refused": refused} if refused is not None else {}
+            changes |= {"untested": untested} if untested is not None else {}
+            self._write(dataclasses.replace(renewal, **changes))  # type: ignore[arg-type]
+
+    def _write(self, renewal: _Renewal) -> None:
+        attempt: dict[str, object] | None = None
+        if renewal.attempt is not None:
+            attempt = {"time": renewal.attempt.time}
+            problem = renewal.attempt.problem
+            if renewal.attempt.code and problem is not None:
+                attempt |= {
+                    "code": renewal.attempt.code, "profile": problem.field,
+                    "template": problem.template, "values": dict(problem.values), "domain": problem.domain,
+                }  # fmt: skip
+        with _NOTING:
+            record = {
+                "attempt": attempt, "refused": list(renewal.refused), "untested": list(renewal.untested),
+                "worked": dict(renewal.worked),
+            }  # fmt: skip
             try:
                 self.store.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-                write_file(self.store.directory / _RENEWAL, json.dumps(record, ensure_ascii=False, indent=2).encode())
+                write_file(self.store.directory / utils.RENEWAL_FILE, json.dumps(record, ensure_ascii=False, indent=2).encode())
             except OSError as problem:
                 log.error("can't note how renewing the certificate from %s went: %s", self.source.name, problem)
 
     def _read(self) -> _Renewal:
         """What was noted. A file that is missing or damaged counts as empty."""
         try:
-            record = json.loads((self.store.directory / _RENEWAL).read_bytes())
-            noted = record["attempt"]
-            problem = None
-            if noted.get("code"):
-                problem = Problem(
-                    str(noted["profile"]), str(noted["template"]), dict(noted["values"]), str(noted["domain"])
-                )
-            attempt = Attempt(str(noted["time"]), str(noted.get("code", "")), problem)
-            return _Renewal(attempt, tuple(str(name) for name in record["refused"]))
+            record = json.loads((self.store.directory / utils.RENEWAL_FILE).read_bytes())
+            noted, attempt = record["attempt"], None
+            if noted is not None:
+                problem = None
+                if noted.get("code"):
+                    problem = Problem(
+                        str(noted["profile"]), str(noted["template"]), dict(noted["values"]), str(noted["domain"])
+                    )
+                attempt = Attempt(str(noted["time"]), str(noted.get("code", "")), problem)
+            # Noted by versions before #73 without "untested" and "worked".
+            untested = tuple(str(name) for name in record.get("untested", []))
+            worked = {str(name): str(value) for name, value in dict(record.get("worked", {})).items()}
+            return _Renewal(attempt, tuple(str(name) for name in record["refused"]), untested, worked)
         except FileNotFoundError:
             return _Renewal()
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:

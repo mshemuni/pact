@@ -17,70 +17,12 @@ from typing import Any
 from gi.repository import Gio, GLib
 
 from pact.daemon import utils, wire
-from pact.daemon.access import Caller, Right
+from pact.daemon.access import Caller
 from pact.daemon.service import OpenFile, Service
+from pact.daemon.utils import Right
 from pact.errors import InternalError, PactError, TooManyRequests
 
 log = logging.getLogger(__name__)
-
-_DBUS = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
-_POLKIT = ("org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority", "org.freedesktop.PolicyKit1.Authority")
-
-# A profile is a dictionary: name, wired or wifi, scope, user, connector and settings.
-# Files are passed open, by setting, each with its name: an a{s(sh)}.
-XML = f"""
-<node>
-  <interface name="{utils.INTERFACE}">
-    <method name="ListConnectors"><arg name="connectors" type="aa{{sv}}" direction="out"/></method>
-    <method name="ListProfiles"><arg name="profiles" type="aa{{sv}}" direction="out"/></method>
-    <method name="GetStatus">
-      <arg name="name" type="s" direction="in"/>
-      <arg name="state" type="s" direction="out"/>
-      <arg name="reason" type="s" direction="out"/>
-    </method>
-    <method name="ReadProfile">
-      <arg name="name" type="s" direction="in"/>
-      <arg name="profile" type="a{{sv}}" direction="out"/>
-    </method>
-    <method name="CheckProfile">
-      <arg name="profile" type="a{{sv}}" direction="in"/>
-      <arg name="files" type="a{{s(sh)}}" direction="in"/>
-      <arg name="problems" type="aa{{sv}}" direction="out"/>
-    </method>
-    <method name="SaveProfile">
-      <arg name="profile" type="a{{sv}}" direction="in"/>
-      <arg name="files" type="a{{s(sh)}}" direction="in"/>
-      <arg name="changed" type="b" direction="out"/>
-    </method>
-    <method name="ApplyProfile">
-      <arg name="name" type="s" direction="in"/>
-      <arg name="changed" type="b" direction="out"/>
-    </method>
-    <method name="DeleteProfile">
-      <arg name="name" type="s" direction="in"/>
-      <arg name="deleted" type="b" direction="out"/>
-    </method>
-    <method name="Connect">
-      <arg name="name" type="s" direction="in"/>
-      <arg name="connected" type="b" direction="out"/>
-    </method>
-    <method name="ListCertificates"><arg name="certificates" type="aa{{sv}}" direction="out"/></method>
-    <method name="RenewCertificates">
-      <arg name="only_due" type="b" direction="in"/>
-      <arg name="renewed" type="b" direction="out"/>
-    </method>
-    <method name="ClearCertificateRequest">
-      <arg name="profile" type="s" direction="in"/>
-    </method>
-    <signal name="LoginFailed">
-      <arg name="profile" type="s"/>
-      <arg name="machine_connected" type="b"/>
-      <arg name="text" type="s"/>
-      <arg name="error" type="a{{sv}}"/>
-    </signal>
-  </interface>
-</node>
-"""
 
 
 class Polkit:
@@ -117,7 +59,7 @@ class Polkit:
     def _call(self, method: str, arguments: GLib.Variant, answer: str | None, timeout: int) -> GLib.Variant:
         answer_type = GLib.VariantType(answer) if answer else None
         return self._connection.call_sync(
-            *_POLKIT, method, arguments, answer_type, Gio.DBusCallFlags.NONE, timeout, None
+            *utils.POLKIT, method, arguments, answer_type, Gio.DBusCallFlags.NONE, timeout, None
         )
 
 
@@ -141,11 +83,13 @@ class Server:
             "ListCertificates": self._list_certificates,
             "RenewCertificates": self._renew_certificates,
             "ClearCertificateRequest": self._clear_certificate_request,
+            "GetDnsName": self._get_dns_name,
+            "FixDnsName": self._fix_dns_name,
         }
 
     def start(self, service: Service) -> None:
         self._service = service
-        interface = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0]
+        interface = Gio.DBusNodeInfo.new_for_xml(utils.BUS_XML).interfaces[0]
         self._connection.register_object(utils.OBJECT_PATH, interface, self._called, None, None)
 
     def announce(self, profile: str, error: PactError, machine_connected: bool) -> None:
@@ -176,7 +120,7 @@ class Server:
             self._start(Caller(uid, sender, interactive), method, parameters, invocation)
 
         self._connection.call(
-            *_DBUS, "GetConnectionUnixUser", GLib.Variant("(s)", (sender,)), GLib.VariantType("(u)"),
+            *utils.DBUS, "GetConnectionUnixUser", GLib.Variant("(s)", (sender,)), GLib.VariantType("(u)"),
             Gio.DBusCallFlags.NONE, -1, None, known,
         )  # fmt: skip
 
@@ -247,7 +191,7 @@ class Server:
 
     def _get_status(self, caller: Caller, name: str) -> GLib.Variant:
         status = self._service.status(caller, name)
-        return GLib.Variant("(ss)", (status.state.value, status.reason))
+        return GLib.Variant("(ssb)", (status.state.value, status.reason, status.refused))
 
     def _read_profile(self, caller: Caller, name: str) -> GLib.Variant:
         return GLib.Variant("(a{sv})", (wire.variants(wire.pack_profile(self._service.read(caller, name))),))
@@ -276,6 +220,16 @@ class Server:
     def _clear_certificate_request(self, caller: Caller, profile: str) -> GLib.Variant:
         self._service.clear_request(caller, profile)
         return GLib.Variant("()", ())
+
+    def _get_dns_name(self, caller: Caller) -> GLib.Variant:
+        return _dictionary(wire.pack_dns_name(self._service.dns_name(caller)))
+
+    def _fix_dns_name(self, caller: Caller) -> GLib.Variant:
+        return GLib.Variant("(b)", (self._service.fix_dns_name(caller),))
+
+
+def _dictionary(item: Any) -> GLib.Variant:
+    return GLib.Variant("(a{sv})", (wire.variants(item),))
 
 
 def _dictionaries(items: Any) -> GLib.Variant:

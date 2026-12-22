@@ -5,6 +5,19 @@ import os
 import pwd
 from datetime import datetime
 
+from pact.connectors.utils import FieldKind
+from pact.errors import (
+    CertificateOutcomeUnknown,
+    CertificateRejected,
+    CertificateRequestPending,
+    CertificateRequestRefused,
+    CertificateRequestWaiting,
+    CertificateUnreadable,
+    DnsHostNameWrong,
+    EnrollmentFailed,
+    MachineAccountMissing,
+)
+from pact.i18n import N_
 from pact.utils import Checker as _Checker
 from pact.utils import Fixer as _Fixer
 
@@ -22,6 +35,49 @@ AGENT_TIMEOUT = 5
 # polkit rules count the members of the others as administrators.
 NETWORK_GROUP = "netdev"
 ADMIN_GROUPS = ("sudo",)
+
+# Click's own texts, for xgettext. Click translates them with gettext's default domain, which run() sets to pact's.
+CLICK_TEXTS = (
+    N_("Usage:"),
+    N_("Options"),
+    N_("Commands"),
+    N_("Show this message and exit."),
+    N_("Error: {message}"),
+    N_("Try '{command} {option}' for help."),
+    N_("Missing command."),
+    N_("Missing argument"),
+    N_("No such command {name!r}."),
+    N_("No such option: {name}"),
+    N_("Option {name!r} does not take a value."),
+    N_("Option {name!r} requires an argument."),
+    N_("Error: {e.message}"),
+)
+
+# A new profile stays stored after these, and after a failed login (backends.utils.LOGIN_ERRORS).
+NO_CERTIFICATE_ERRORS = (
+    CertificateOutcomeUnknown,
+    CertificateRejected,
+    CertificateRequestPending,
+    CertificateRequestRefused,
+    CertificateRequestWaiting,
+    CertificateUnreadable,
+    DnsHostNameWrong,
+    EnrollmentFailed,
+    MachineAccountMissing,
+)
+
+# Where Click keeps an option's value for a connector's setting: the start of a name that no option of
+# pact's own has. One for a value given, one for a secret to ask for.
+GIVEN_PREFIX = "setting "
+ASKED_PREFIX = "ask "
+
+# What the help shows as the value of a setting of each kind.
+METAVARS = {
+    FieldKind.TEXT: N_("TEXT"),
+    FieldKind.NUMBER: N_("NUMBER"),
+    FieldKind.BOOLEAN: N_("YES|NO"),
+    FieldKind.FILE: N_("FILE"),
+}
 
 
 class Fixer(_Fixer):
