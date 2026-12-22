@@ -1,0 +1,55 @@
+Source: pact
+Section: net
+Priority: optional
+Maintainer: Mohammad NIAEI <m.shemuni@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-python,
+ gettext,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-setuptools,
+ acl <!nocheck>,
+ dbus-daemon <!nocheck>,
+ gir1.2-glib-2.0 <!nocheck>,
+ python3-click <!nocheck>,
+ python3-cryptography <!nocheck>,
+ python3-gi <!nocheck>,
+ python3-impacket <!nocheck>,
+ python3-pytest <!nocheck>,
+Standards-Version: 4.7.2
+Homepage: https://github.com/mshemuni/pact
+Vcs-Browser: https://github.com/mshemuni/pact
+Vcs-Git: https://github.com/mshemuni/pact.git
+Rules-Requires-Root: no
+
+Package: pact
+Architecture: all
+Depends:
+ acl,
+ gir1.2-glib-2.0,
+ network-manager,
+ polkitd,
+ python3-click,
+ python3-cryptography,
+ python3-gi,
+ wpasupplicant,
+ ${misc:Depends},
+ ${python3:Depends},
+Recommends:
+ krb5-user,
+ ldap-utils,
+ libsasl2-modules-gssapi-mit,
+ python3-impacket,
+Conflicts:
+ pardus-8021x,
+Description: 802.1X network authentication for Pardus
+ pact manages 802.1X authentication on cable and Wi-Fi, for the machine and
+ for its users, through NetworkManager. A daemon on the system bus keeps the
+ profiles and connects them; polkit decides who may change which profile.
+ .
+ Authentication methods are pluggable connectors: none, a username and
+ password, a certificate, and a machine certificate that pact requests from
+ Active Directory Certificate Services itself and renews in time.
+ .
+ This package has the daemon, the command pact and pact's own connectors.

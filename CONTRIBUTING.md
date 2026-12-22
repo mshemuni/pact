@@ -150,3 +150,29 @@ python3 -m pytest
 The tests never touch the system. Those in `tests/test_bus.py` run the daemon and its client on a private D-Bus bus. They need PyGObject and `dbus-daemon`, and are skipped without them, so run them in a venv set up as above, or on Pardus 25 or Debian 13 (`python3-gi`, `dbus`, `python3-pytest`, `python3-cryptography`), before changing `src/pact/daemon/` or `src/pact/client.py`.
 
 Those in `tests/test_icpr.py` talk to a fake AD CS on this machine. They need impacket and are skipped without it, so install it before changing `src/pact/enrollment/`.
+
+## Debian package
+
+The package is built with Debian's Python tooling (`debian/`, `dh-python`, `pybuild`), for Pardus 25 and Debian 13. The build runs every test, so it also needs what they need. On a Pardus 25 or Debian 13 machine:
+
+```bash
+sudo apt install build-essential devscripts equivs lintian
+```
+
+```bash
+mk-build-deps --install --remove --root-cmd sudo debian/control
+```
+
+```bash
+dpkg-buildpackage -us -uc -b
+```
+
+```bash
+lintian --info ../pact_0.1.0_all.deb
+```
+
+The package is `../pact_0.1.0_all.deb`. Without such a machine, build it in a clean Debian 13 container, e.g. `podman run --rm -it -v "$PWD":/src:ro docker.io/library/debian:trixie`, with the same commands on a copy of `/src`.
+
+- The units and the D-Bus and polkit files come from `system/`, through `debian/pact.install`. The Turkish `.mo` file and the shell completion for bash, zsh and fish are made during the build, in `debian/rules`.
+- `debian/pact.postrm` deletes pact's connections when the package is purged. pact's code is gone by then, so it finds them as `profile_uuid` in `src/pact/backends/networkmanager.py` names them, from the profiles left in `/etc/pact/profiles`: change both together.
+- The version in `debian/changelog` follows `pyproject.toml`.
