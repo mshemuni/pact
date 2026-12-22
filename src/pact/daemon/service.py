@@ -61,7 +61,7 @@ class _Enrolled:
 
     certificate: MachineCertificate
     profiles: list[str]
-    days: int  # how long before it expires it is renewed: the longest of the profiles
+    share: float  # the share of its lifetime after which it is renewed: the smallest of the profiles' renew_at
 
 
 class Service:
@@ -216,7 +216,7 @@ class Service:
         for enrolled in self._enrolled():
             certificate = enrolled.certificate
             try:
-                if certificate.renew(enrolled.days if due else None):
+                if certificate.renew(enrolled.share if due else None):
                     renewed = True
                     log.info("%s: got a new certificate from %s", caller, certificate.source.name)
             except PactError as error:
@@ -288,10 +288,10 @@ class Service:
             if problems:
                 log.error("the certificate of %s", InvalidProfile(problems, name=profile.name))
                 continue
-            certificate, days = connector.certificate(profile.settings), connector.renew_days(profile.settings)
-            enrolled = found.setdefault(certificate.id, _Enrolled(certificate, [], days))
+            certificate, share = connector.certificate(profile.settings), connector.renew_at(profile.settings)
+            enrolled = found.setdefault(certificate.id, _Enrolled(certificate, [], share))
             enrolled.profiles.append(profile.name)
-            enrolled.days = max(enrolled.days, days)
+            enrolled.share = min(enrolled.share, share)
         return list(found.values())
 
     def _enrolled_connector(self, profile: Profile) -> EnrolledCertificateSSO | None:
@@ -482,9 +482,9 @@ def _describe(enrolled: _Enrolled) -> CertificateInfo:
         source=certificate.source.name,
         profiles=tuple(enrolled.profiles),
         expires=validity.end.isoformat(timespec="seconds") if validity is not None else "",
-        renewal=validity.renewal(enrolled.days).isoformat(timespec="seconds") if validity is not None else "",
+        renewal=validity.renewal(enrolled.share).isoformat(timespec="seconds") if validity is not None else "",
         expired=validity is not None and not certificate.is_usable(),
-        overdue=certificate.is_overdue(enrolled.days),
+        overdue=certificate.is_overdue(enrolled.share),
         attempted=attempt.time if attempt is not None else "",
         problem=attempt.problem if attempt is not None else None,
         requested=pending.requested if pending is not None else "",
