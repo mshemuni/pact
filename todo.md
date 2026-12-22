@@ -236,7 +236,14 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - After a certificate that failed pact's own checks, the daily run requests no other until an administrator runs `pact certificate renew`. Otherwise the CA would issue an unusable certificate every day.
   - Renewal is overdue two days after it was due, or at the end if that comes first. `pact check` warns then, without failing.
   - Everyone may see `pact certificate`. Renewing and clearing a request take an administrator.
-  - Known limit: a profile that isn't in use when the new certificate comes (cable out, or a user's connection in use) gets it untested, so the old one isn't put back if the network refuses it later (#73).
+  - ~~Known limit: a profile that isn't in use when the new certificate comes gets it untested, so the old one isn't put back if the network refuses it later~~: solved by #73, below.
+- **Proposed (#73's implementation):** a later refusal of a new certificate (`Service.settle()`, `pact.enrollment.machine`):
+  - `renewal.json` also notes which profiles got the current certificate without a login (`untested`), and the certificate each profile last logged in with (`worked`). Both survive restarts of the daemon and the PC. A profile without that note, such as one from before #73, goes back to the certificate before the current one.
+  - A profile is untested when, after it is applied, it isn't connected. The first time it is seen connected, that ends.
+  - Each time the daemon looks at the networks (on every NetworkManager event, so also for logins NetworkManager starts by itself), it looks at the untested profiles. A refused login puts the profile back on the last certificate it logged in with, if that one is still valid, connects with it if it should be in use, and logs why. It then counts as refused, as during the renewal: `pact certificate` and `pact check` show it, and the next daily run tries the new one again.
+  - Only a refusal of this machine counts: not a network that doesn't answer, and not this machine refusing the server's certificate. The reason is read from wpa_supplicant's messages after NetworkManager's signal, so the daemon is woken again once it is known.
+  - No loops: if there is no valid certificate to go back to, or the old one is refused too, pact logs it and stops following the profile. With the old one refused too, the backend goes back to the new one (Q39), and it stays there.
+  - `pact certificate` lists the profiles that haven't logged in with the current certificate yet.
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
   - `DomainLoginSSO` extends `DirectoryService`
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
@@ -631,7 +638,7 @@ If the tests fail, stop and report instead of merging.
   - [ ] #70 Debian package: install pact on Pardus 25 (installs the timer that the last test of #63 needs)
   - [ ] #71 CI: run every test on Debian 13 and build the package (the package part needs #70)
   - [ ] #72 `pact fix dns-hostname`: correct a short `dNSHostName` in Active Directory (written, with fake tools; the test of `adcli` on a pilot machine is still needed)
-  - [ ] #73 Put the old certificate back when a network refuses the new one later
+  - [ ] #73 Put the old certificate back when a network refuses the new one later (written, with fakes; the test with a switch that refuses the new certificate is still needed)
   - [x] #75 Renew a certificate after a share of its lifetime, 90% by default (lets #63's last test run: with a small share, a day-old certificate is due)
 - [x] Link the local folder to the GitHub repo
 
@@ -682,6 +689,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-22**: Wrote #73: a profile that got the new certificate while it wasn't in use goes back to the certificate it last logged in with if the network refuses the new one later. Tests use fakes: the cable plugged in later, a user's connection in use, a refusal, no answer, an expired old certificate, both refused, and a restart in between. It isn't finished until it has been tried on a VM with a test switch. The choices Claude made are marked Proposed in 1.6.
 - **2026-12-22**: Wrote #72, `pact fix dns-hostname`, with tests that use fake tools. It isn't finished until `adcli update` has been tried on a domain-joined test machine with a short `dNSHostName` (Q30). The choices Claude made are marked Proposed in 1.4. Opened Q67 (whether the daemon may write the keytab).
 - **2026-12-22**: Solved #75: the `enrolled-certificate` connector's `renew_days` is replaced by `renew_at`, the share of the lifetime in percent after which a certificate is renewed, 90 by default. Recorded in 1.6. Unit tests only; not yet tried on a real PC.
 - **2026-12-21**: Solved #62, and tried #63 on a real network: a domain-joined Pardus 25 PC with Debian's `python3-impacket` 0.12.0, a real AD CS and WPA2-Enterprise Wi-Fi. These worked: requesting a machine certificate, which passed the store's checks; connecting with it (EAP-TLS); using the stored certificate again after the profile was deleted and pact reinstalled, without asking the CA; `pact certificate renew`, after which Wi-Fi reconnected; and a domain user's own profile with a username and password (PEAP-MSCHAPv2), while the login screen was in front of their session. #63 stays open: the renewal was started by hand, and the daily timer wasn't installed. Also not tested: cable through pact, returning to the machine's connection when the user logs out, and a refusal by the CA or the network. Seen on the way: deleting a password profile leaves the password in its root-only backup in `/var/backups/pact`, as Q47 and Q60 decided; it was deleted by hand.

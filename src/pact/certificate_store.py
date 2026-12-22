@@ -125,6 +125,13 @@ class CertificateStore:
         with self._locked():
             return self._pending()
 
+    def enrollment(self, name: str) -> Enrollment | None:
+        """The certificate in the directory ``name``, such as one a profile used before, if it is still there."""
+        directory = self.directory / name
+        if not _is_name(name) or not (directory / _CERTIFICATE).is_file():
+            return None
+        return _read_enrollment(directory)
+
     def rejected(self) -> list[Enrollment]:
         """The certificates that failed a check, oldest first."""
         directories = (self.directory / _REJECTED).glob(f"{_PREFIX}*")

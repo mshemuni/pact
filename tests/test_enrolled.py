@@ -1,6 +1,7 @@
 """The enrolled certificate connector and its renewal (#63), with a fake CA, a fake clock and a fake backend."""
 
 import contextlib
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -26,6 +27,7 @@ from pact.enrollment.utils import Checker
 from pact.errors import (
     AccessDenied,
     AuthenticationFailed,
+    AuthenticationTimeout,
     CertificateOutcomeUnknown,
     CertificateRejected,
     CertificateRequestPending,
@@ -633,3 +635,134 @@ def test_the_dns_name_takes_an_administrator(pact, dns):
         with pytest.raises(AccessDenied):
             call(USER)
     assert dns == []
+
+
+# --- a network that refuses the new certificate later (#73) ------------------------------------------
+
+
+@pytest.fixture(params=["cable out", "another connection in use"])
+def untested(request, pact, world):
+    """Renewed while the cable profile wasn't in use. Gives the certificate before and the new one."""
+    pact.save()
+    before = pact.used()
+    world.day = 80
+    if request.param == "cable out":
+        pact.backend.away.add(CABLE)
+        del pact.backend.in_use[CABLE]
+    else:  # a user is logged in with their own connection
+        pact.profiles.connects = lambda target, owner: False
+        pact.backend.in_use[CABLE] = "other"
+    assert pact.daily() is True
+    pact.profiles.connects = lambda target, owner: True
+    new = pact.used()
+    assert new != before
+    assert pact.info().untested == ("cable",)
+    return SimpleNamespace(before=before, new=new)
+
+
+def test_the_first_login_that_works_ends_it(pact, untested):
+    pact.backend.autoconnect(CABLE, MACHINE)  # the cable is plugged in, or the user logs out
+    pact.service.settle()
+    info = pact.info()
+    assert (info.untested, info.refused) == ((), ())
+    assert pact.used() == untested.new
+
+
+def test_a_later_refusal_puts_the_one_before_back(pact, world, untested, caplog):
+    pact.backend.refused_files.add(untested.new)
+    pact.backend.autoconnect(CABLE, MACHINE)
+    with caplog.at_level(logging.WARNING):
+        pact.service.settle()
+    assert "refused the new certificate" in caplog.text and "goes back to the one it used before" in caplog.text
+    assert pact.used() == untested.before
+    assert pact.backend.in_use == {CABLE: MACHINE}
+    info = pact.info()
+    assert (info.untested, info.refused) == ((), ("cable",))
+    assert info.problem.field == "cable" and "rejected" in info.problem.message()
+    assert info.previous_expires < info.expires
+
+    calls = len(pact.backend.calls)
+    pact.service.settle()  # nothing more to do
+    assert len(pact.backend.calls) == calls
+
+    # As after a refusal during the renewal, the next daily run tries the new one again.
+    world.day = 81
+    with pytest.raises(AuthenticationFailed):
+        pact.daily()
+    assert pact.used() == untested.before
+    pact.backend.refused_files.clear()
+    assert pact.daily() is False
+    assert pact.used() == untested.new
+    assert pact.info().refused == ()
+
+
+def test_no_answer_says_nothing_about_the_certificate(pact, untested):
+    pact.backend.errors[CABLE, MACHINE] = AuthenticationTimeout(interface="eno1", seconds=75)
+    pact.backend.autoconnect(CABLE, MACHINE)
+    pact.service.settle()
+    assert pact.used() == untested.new
+    assert pact.info().untested == ("cable",)  # still waiting for a login that tells
+
+
+def test_an_expired_certificate_isnt_put_back(pact, world, untested, caplog):
+    world.day = 90  # the one before expired on day 89
+    pact.backend.refused_files.add(untested.new)
+    pact.backend.autoconnect(CABLE, MACHINE)
+    with caplog.at_level(logging.ERROR):
+        pact.service.settle()
+    assert "there is no valid certificate it used before" in caplog.text
+    assert pact.used() == untested.new
+    info = pact.info()
+    assert (info.untested, info.refused) == ((), ())
+    assert "rejected" in info.problem.message()
+
+
+def test_when_both_are_refused_nothing_is_tried_in_turn(pact, untested, caplog):
+    pact.backend.refused_files |= {untested.new, untested.before}
+    pact.backend.autoconnect(CABLE, MACHINE)
+    with caplog.at_level(logging.ERROR):
+        pact.service.settle()
+    assert "doesn't log in with the certificate it used before either" in caplog.text
+    assert pact.used() == untested.new  # where the backend went back to (Q39), and where it stays
+    assert pact.info().untested == ()
+    calls = len(pact.backend.calls)
+    for _ in range(3):
+        pact.service.settle()
+    assert len(pact.backend.calls) == calls
+
+
+def test_it_is_remembered_across_a_restart(pact, untested):
+    restarted = Service(pact.profiles, Access(lambda caller, right: True), pact.service._switcher)
+    pact.backend.refused_files.add(untested.new)
+    pact.backend.autoconnect(CABLE, MACHINE)
+    restarted.settle()
+    assert pact.used() == untested.before
+
+
+def test_a_profile_that_is_deleted_is_forgotten(pact, untested):
+    pact.save("wifi", WIFI)  # shares the certificate
+    pact.service.delete(ROOT, "cable")
+    pact.service.settle()
+    (enrolled,) = pact.service._enrolled()
+    assert enrolled.certificate.untested() == ()
+
+
+def test_a_profile_that_logged_in_with_it_before_isnt_untested(pact):
+    pact.save()
+    pact.backend.away.add(CABLE)
+    del pact.backend.in_use[CABLE]
+    assert pact.daily() is False  # applied again, with the same certificate
+    assert pact.info().untested == ()
+
+
+def test_without_a_note_the_one_before_is_put_back(pact, untested, monkeypatch):
+    """As for a profile from a version before #73, which noted no certificate per profile."""
+    (enrolled,) = pact.service._enrolled()
+    path = enrolled.certificate.store.directory / "renewal.json"
+    record = json.loads(path.read_text())
+    del record["worked"]
+    path.write_text(json.dumps(record))
+    pact.backend.refused_files.add(untested.new)
+    pact.backend.autoconnect(CABLE, MACHINE)
+    pact.service.settle()
+    assert pact.used() == untested.before

@@ -47,6 +47,7 @@ from pact.backends.supplicant import (
     follow_supplicant_log,
     read_supplicant_log,
     refusal,
+    refuses_us,
     run_command,
 )
 from pact.backends.utils import Checker
@@ -304,10 +305,10 @@ class NetworkManager(Backend):
         uid = self.profile_uuid(target, owner)
         if uid not in self._uuids():
             return Status(State.NOT_CONFIGURED)
-        failure = self._logins.failure(uid)
+        failure, refused = self._logins.failure(uid), self._logins.refused(uid)
         device = self._active_device(uid) or (target.name if target.kind is TargetKind.WIRED else None)
         if device is None:
-            return Status(State.DISCONNECTED) if failure is None else Status(State.FAILED, failure)
+            return Status(State.DISCONNECTED) if failure is None else Status(State.FAILED, failure, refused)
         info = self._device_info(device)
         if info is None:
             return Status(State.DISCONNECTED, "the device doesn't exist")
@@ -318,7 +319,7 @@ class NetworkManager(Backend):
             if 40 <= state < 100:
                 return Status(State.CONNECTING, failure or "")
         if failure is not None and state >= _DISCONNECTED:
-            return Status(State.FAILED, failure)
+            return Status(State.FAILED, failure, refused)
         reason = info.get("GENERAL.REASON", "")
         return Status(State.DISCONNECTED, _reason_text(reason) if _code(reason) else "")
 
@@ -516,7 +517,7 @@ class NetworkManager(Backend):
             result = self._run(command, None)
         seconds = time.monotonic() - started
         if refused is not None:
-            self._logins.failed(uid, refused)  # to NetworkManager, it was only disconnected
+            self._logins.failed(uid, refused, refused=refuses_us(refused))  # to NetworkManager, it was only disconnected
             log.error("802.1X on %s with profile %s failed: %s", device, name, refused)
             raise AuthenticationFailed(interface=device, reason=refused)
         if result.returncode == 0:
