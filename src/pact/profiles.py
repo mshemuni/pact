@@ -40,6 +40,8 @@ import dataclasses
 import hashlib
 import io
 import logging
+import os
+import pwd
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,8 +53,8 @@ from pact.backends.utils import State, TargetKind
 from pact.backup import backup
 from pact.connectors import Connector, EapSettings, Problem, discover
 from pact.connectors.utils import FieldKind, Scope
-from pact.errors import InvalidProfile, PactError, ProfileNotFound
-from pact.files import write_file
+from pact.errors import CommandFailed, InvalidProfile, PactError, ProfileNotFound
+from pact.files import share, write_file
 from pact.i18n import N_
 from pact.utils import Checker, Fixer
 
@@ -259,6 +261,7 @@ class Profiles:
 
         target, owner = profile.target, profile.owner
         existed = self._backend.status(target, owner).state is not State.NOT_CONFIGURED
+        self._share(profile, connector, settings)  # before the backend uses the copies
         path = self._path(profile.name)
         assert path is not None
         moved_from, old_text, wrote = None, None, False
@@ -298,6 +301,7 @@ class Profiles:
                         write_file(path, old_text.encode())
                     log.info("put the previous file of profile %s back", profile.name)
                 _delete(created)
+                self._share_stored(profile.name)  # and so is who may read the copies
             else:
                 self._prune(profile.name, used)
             raise
@@ -425,6 +429,42 @@ class Profiles:
             used.add(copy)
             result[f.name] = str(copy)
         return result, created, used, problems
+
+    def _share(self, profile: Profile, connector: Connector, settings: Mapping[str, object]) -> None:
+        """Let a named user read the public certificates among their profile's copies, and nobody else (#90).
+
+        Its private keys stay readable only by root (Q59), and so does every
+        copy of a machine or any-user profile. Copies of a profile that is
+        now someone else's become theirs.
+        """
+        uid = self._reader(profile)
+        public = set()
+        if uid is not None:
+            for f in connector.fields:
+                value = settings.get(f.name)
+                if f.kind is FieldKind.FILE and not f.private and not Connector.is_missing(value):
+                    public.add(Path(value))  # type: ignore[arg-type]
+        _share_copies(profile.name, uid, public)
+
+    def _share_stored(self, name: str) -> None:
+        """``_share`` for the stored profile, such as when its previous file was put back."""
+        profile, _ = self._parse(name)
+        cls = self.connectors.get(profile.connector) if profile is not None else None
+        if profile is None or cls is None:
+            _share_copies(name, None, set())  # nobody can be told
+        else:
+            self._share(profile, cls(), profile.settings)
+
+    @staticmethod
+    def _reader(profile: Profile) -> int | None:
+        """The user ID of the account that may read the profile's public certificates, or ``None``."""
+        if profile.scope is not Scope.USER or profile.user is None:
+            return None
+        try:
+            return pwd.getpwnam(profile.user).pw_uid
+        except (KeyError, ValueError):
+            log.warning("profile %s: the system doesn't know user %s, so its copies stay readable only by root until the next apply", profile.name, profile.user)  # fmt: skip
+            return None
 
     def _prune(self, name: str, keep: set[Path]) -> None:
         """Delete the profile's copies that aren't in ``keep``, after a backup."""
@@ -556,6 +596,27 @@ def _read_text(path: Path) -> str | None:
         return None
     except (ini.UnsafeFile, OSError, UnicodeDecodeError):
         return ""  # different from any profile, so it is replaced (after a backup)
+
+
+def _share_copies(name: str, uid: int | None, public: set[Path]) -> None:
+    """Let ``uid`` read the copies of profile ``name`` that are in ``public``, and nobody but root the others.
+
+    A failure is only logged: where NetworkManager doesn't read the files as
+    the user, nothing needs it.
+    """
+    directory = Path(utils.FILES_DIR) / name
+    if not directory.is_dir():
+        return
+    try:
+        os.chmod(utils.FILES_DIR, utils.SHARED_DIR_MODE)  # others may pass, but not list the profiles
+        for path in sorted(directory.iterdir()):
+            share(path, uid if path in public else None)
+        share(directory, uid if public else None)
+    except (OSError, CommandFailed) as error:
+        log.error("profile %s: could not set who may read its copies: %s", name, error)
+        return
+    if public:
+        log.debug("profile %s: user ID %s may read %s", name, uid, ", ".join(sorted(path.name for path in public)))
 
 
 def _delete(paths: Iterable[Path]) -> None:

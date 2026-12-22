@@ -3,6 +3,7 @@
 import logging
 import os
 import pwd
+import shutil
 import stat
 import threading
 import tomllib
@@ -10,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from fakes import Dummy, FakeBackend, MachineOnly
+from fakes import Dummy, FakeBackend, MachineOnly, extra_acl
 
 from pact import utils
 from pact.backends import Owner, State, Status, Target
@@ -603,7 +604,9 @@ def test_an_open_file_is_copied_and_its_copy_used(service, profiles, backend, op
     assert stored.parent == Path(utils.FILES_DIR) / "office"
     assert stored.suffix == ".pem"
     assert stored.read_bytes() == b"a certificate"
-    assert stat.S_IMODE(stored.stat().st_mode) == 0o600
+    assert stat.S_IMODE(stored.stat().st_mode) & 0o707 == 0o600  # the group bits are the ACL's mask now
+    if shutil.which("setfacl"):
+        assert extra_acl(stored) == ["user:1000:r--", "mask::r--"]  # Alice may read her CA certificate (#90)
     assert backend.profiles[WIRED, Owner.for_user("alice")].ca_cert == stored
     assert list(Path(utils.RUNTIME_DIR).iterdir()) == []
 

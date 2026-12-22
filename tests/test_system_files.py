@@ -78,3 +78,12 @@ def test_certificates_are_renewed_every_day_and_after_the_pc_was_off():
     service = read_unit("pact-renew.service")["Service"]
     assert service["Type"] == "oneshot"
     assert service["ExecStart"].endswith(" -m pact.cli certificate renew --due")
+
+
+def test_users_pass_through_the_state_directory_but_nothing_else_is_open():
+    """#90: a named user reaches their profile's public certificates; everything else stays root-only."""
+    service = read_unit("pact.service")["Service"]
+    assert service["StateDirectoryMode"] == "0711"  # pass, but not list
+    assert service["RuntimeDirectoryMode"] == "0700"
+    assert service["UMask"] == "0077"
+    assert root_utils.FILES_DIR.parent == Path("/var/lib") / service["StateDirectory"]
