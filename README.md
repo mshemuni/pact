@@ -29,4 +29,10 @@ pact certificate
 
 The PC must reach the domain and the CA when the profile is created. `system/pact-renew.timer` checks every day whether the certificate has to be renewed.
 
+If Active Directory has only the machine's short name, the CA would put that name in the certificate, so pact requests none. An administrator can correct it, after a yes/no question:
+
+```bash
+sudo pact fix dns-hostname
+```
+
 `pact create` asks for the password, which is never accepted as an argument. `pact --help` lists every command, and `pact --language tr` speaks Turkish.

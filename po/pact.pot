@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-22 11:00+0300\n"
+"POT-Creation-Date: 2026-12-22 11:06+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -438,6 +438,46 @@ msgid "The request is over. pact requests another certificate in its daily run, 
 msgstr ""
 
 #: src/pact/cli/commands.py
+msgid "Correct a known problem outside pact, after asking. Each needs an administrator."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Give this machine its full DNS name in Active Directory, where it has only its short name or none. The certificate's name is taken from there."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Correct it without asking."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Active Directory already has {name} as the DNS name of {account}. Nothing was changed."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "The DNS name of {account} in Active Directory is {found}, but must be {expected}."
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "nobody can be asked here; use --yes to correct it"
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Change it in Active Directory to {expected}?"
+msgstr ""
+
+#: src/pact/cli/commands.py
+msgid "Nothing was changed."
+msgstr ""
+
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Active Directory now has {expected} as the DNS name of {account}. Request the certificate with `pact certificate renew`."
+msgstr ""
+
+#: src/pact/cli/commands.py
 msgid "Look for problems, and change nothing. Without a name, it checks the profiles you may change without an administrator's password."
 msgstr ""
 
@@ -495,17 +535,17 @@ msgstr ""
 msgid "not a valid user name"
 msgstr ""
 
+#: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Delete profile {name}, {network}, for {owner}?"
+msgstr ""
+
 #: src/pact/cli/commands.py src/pact/cli/settings.py
 msgid "yes"
 msgstr ""
 
 #: src/pact/cli/commands.py src/pact/cli/settings.py
 msgid "no"
-msgstr ""
-
-#: src/pact/cli/commands.py
-#, python-brace-format
-msgid "Delete profile {name}, {network}, for {owner}?"
 msgstr ""
 
 #: src/pact/cli/commands.py
@@ -1035,7 +1075,36 @@ msgstr ""
 
 #: src/pact/errors.py
 #, python-brace-format
-msgid "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}"
+msgid "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}. An administrator can correct it with `pact fix dns-hostname`"
+msgstr ""
+
+#: src/pact/errors.py
+msgid "no profile with a certificate that pact requests itself names a domain controller to ask"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "{controller} has no computer account named {account}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the computer account {account} doesn't have this machine's name, {name}, so pact doesn't change its DNS name"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory is {found}, not this machine's short name, so pact doesn't change it: a domain administrator must set it to {expected}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory couldn't be changed to {expected}: {reason}"
+msgstr ""
+
+#: src/pact/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory is still {found} after the change, not {expected}. Try again later: the domain controllers may not have caught up yet"
 msgstr ""
 
 #: src/pact/errors.py

@@ -20,6 +20,13 @@ RENEW_AT = 90
 # Days after which a renewal that was due is overdue: the daily run had its chance.
 OVERDUE_DAYS = 2
 
+# `pact fix dns-hostname` (#72): adcli changes the machine password only if it is older than this many days, so
+# that it never does while correcting the DNS name. A new password would have to be written to the keytab.
+ADCLI_PASSWORD_LIFETIME = 36500
+# After the change, Active Directory is read this many times, this many seconds apart, until it has the new name.
+REREAD_TRIES = 6
+REREAD_WAIT = 5
+
 # Seconds a tool such as kinit or ldapsearch may take.
 TOOL_TIMEOUT = 25
 # Seconds for connecting to the CA, and for the whole exchange with it, which runs in its own process.

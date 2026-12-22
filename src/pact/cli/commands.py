@@ -333,6 +333,43 @@ def build(app: App) -> click.Group:
         app.ask_daemon(app.client.clear_request, name)
         app.say(N_("The request is over. pact requests another certificate in its daily run, or now with `pact certificate renew`."))
 
+    # --- fixing known problems (todo.md 1.5) ---------------------------------------------------------
+
+    @pact.group(
+        "fix",
+        help=_(N_("Correct a known problem outside pact, after asking. Each needs an administrator.")),
+        options_metavar=metavar,
+        subcommand_metavar=_(N_("COMMAND [ARGUMENTS]...")),
+    )
+    def fix() -> None:
+        pass
+
+    @fix.command(
+        "dns-hostname", cls=Command, app=app, options_metavar=metavar,
+        help=_(N_("Give this machine its full DNS name in Active Directory, where it has only its short name or none. The certificate's name is taken from there.")),
+    )  # fmt: skip
+    @click.option("--yes", is_flag=True, help=_(N_("Correct it without asking.")))
+    def dns_hostname(yes: bool) -> int:
+        found = app.ask_daemon(app.client.dns_name)
+        if found.is_right:
+            app.say(N_("Active Directory already has {name} as the DNS name of {account}. Nothing was changed."), name=found.found, account=found.account)  # fmt: skip
+            return utils.SUCCESS
+        app.say(
+            N_("The DNS name of {account} in Active Directory is {found}, but must be {expected}."),
+            account=found.account, found=found.found or "-", expected=found.expected,
+        )  # fmt: skip
+        if not yes:
+            if not app.terminal:
+                raise click.UsageError(_(N_("nobody can be asked here; use --yes to correct it")))
+            if not _yes(app, app.text(N_("Change it in Active Directory to {expected}?"), expected=found.expected)):
+                app.say(N_("Nothing was changed."), err=True)
+                return utils.FAILURE
+        if app.ask_daemon(app.client.fix_dns_name):
+            app.say(N_("Active Directory now has {expected} as the DNS name of {account}. Request the certificate with `pact certificate renew`."), expected=found.expected, account=found.account)  # fmt: skip
+        else:
+            app.say(N_("Active Directory already has {name} as the DNS name of {account}. Nothing was changed."), name=found.expected, account=found.account)  # fmt: skip
+        return utils.SUCCESS
+
     # --- checking --------------------------------------------------------------------------------
 
     @command(
@@ -462,9 +499,14 @@ def _complete(app: App, info: ConnectorInfo, profile: Profile) -> Profile:
 
 
 def _confirm(app: App, info: ProfileInfo) -> bool:
+    """Ask whether to delete a profile."""
+    question = app.text(N_("Delete profile {name}, {network}, for {owner}?"), name=info.name, network=app.network(info), owner=app.owner(info))  # fmt: skip
+    return _yes(app, question)
+
+
+def _yes(app: App, question: str) -> bool:
     """Ask yes or no, in the user's language or in English. The default is no."""
     yes, no = app.text(N_("yes")), app.text(N_("no"))
-    question = app.text(N_("Delete profile {name}, {network}, for {owner}?"), name=info.name, network=app.network(info), owner=app.owner(info))  # fmt: skip
     while True:
         answer = click.prompt(
             utils.Fixer.to_printable(f"{question} [{yes}/{no}]"), default="", show_default=False, err=True

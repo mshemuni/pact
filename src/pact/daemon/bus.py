@@ -72,6 +72,8 @@ XML = f"""
     <method name="ClearCertificateRequest">
       <arg name="profile" type="s" direction="in"/>
     </method>
+    <method name="GetDnsName"><arg name="name" type="a{{sv}}" direction="out"/></method>
+    <method name="FixDnsName"><arg name="changed" type="b" direction="out"/></method>
     <signal name="LoginFailed">
       <arg name="profile" type="s"/>
       <arg name="machine_connected" type="b"/>
@@ -141,6 +143,8 @@ class Server:
             "ListCertificates": self._list_certificates,
             "RenewCertificates": self._renew_certificates,
             "ClearCertificateRequest": self._clear_certificate_request,
+            "GetDnsName": self._get_dns_name,
+            "FixDnsName": self._fix_dns_name,
         }
 
     def start(self, service: Service) -> None:
@@ -276,6 +280,16 @@ class Server:
     def _clear_certificate_request(self, caller: Caller, profile: str) -> GLib.Variant:
         self._service.clear_request(caller, profile)
         return GLib.Variant("()", ())
+
+    def _get_dns_name(self, caller: Caller) -> GLib.Variant:
+        return _dictionary(wire.pack_dns_name(self._service.dns_name(caller)))
+
+    def _fix_dns_name(self, caller: Caller) -> GLib.Variant:
+        return GLib.Variant("(b)", (self._service.fix_dns_name(caller),))
+
+
+def _dictionary(item: Any) -> GLib.Variant:
+    return GLib.Variant("(a{sv})", (wire.variants(item),))
 
 
 def _dictionaries(items: Any) -> GLib.Variant:

@@ -20,6 +20,7 @@ from pact.daemon.screen import Screen
 from pact.daemon.service import OpenFile, Service
 from pact.daemon.switching import Switcher
 from pact.enrollment import AdcsSource, Answer, Connection, EnrollmentSource, Outcome
+from pact.enrollment.dns_name import DnsName
 from pact.enrollment.machine import MachineCertificate, Validity
 from pact.enrollment.utils import Checker
 from pact.errors import (
@@ -33,6 +34,7 @@ from pact.errors import (
     EnrollmentFailed,
     InvalidProfile,
     NoCertificateRequest,
+    NoDomainController,
     RenewalStopped,
 )
 from pact.profiles import Profile, Profiles
@@ -573,3 +575,61 @@ def test_nothing_is_asked_while_a_change_is_made(pact, world):
     pact.daily()
     assert busy == [False]
     assert pact.profiles.status("cable").state is State.CONNECTED
+
+
+# --- the machine's DNS name in Active Directory (#72) ---------------------------------------------------
+
+
+class FakeDnsHostName:
+    """What ``pact.enrollment.dns_name.DnsHostName`` would find and do."""
+
+    def __init__(self, controller, found="pc1"):
+        self.controller = controller
+        self.found = found
+        self.fixes = 0
+
+    def look(self):
+        return DnsName("PC1$", self.found, FQDN)
+
+    def fix(self):
+        self.fixes += 1
+        changed, self.found = self.found != FQDN, FQDN
+        return changed
+
+
+@pytest.fixture
+def dns(pact, monkeypatch):
+    made = []
+
+    def make(controller):
+        made.append(FakeDnsHostName(controller))
+        return made[-1]
+
+    monkeypatch.setattr(pact.service, "_dns_host_name", make)
+    return made
+
+
+def test_the_dns_name_needs_a_profile_that_names_a_controller(pact, dns):
+    with pytest.raises(NoDomainController):
+        pact.service.dns_name(ROOT)
+    with pytest.raises(NoDomainController):
+        pact.service.fix_dns_name(ROOT)
+    assert dns == []
+
+
+def test_the_dns_name_is_asked_of_the_profiles_controller(pact, world, dns):
+    pact.save()
+    pact.save("wifi", WIFI, controller="dc2.example.org")
+    assert pact.service.dns_name(ROOT) == DnsName("PC1$", "pc1", FQDN)
+    assert pact.service.fix_dns_name(ROOT) is True
+    assert dns[-1].fixes == 1
+    assert {made.controller for made in dns} == {"dc1.example.org"}  # cable comes first by name
+
+
+def test_the_dns_name_takes_an_administrator(pact, dns):
+    pact.save()
+    pact.allowed.remove(Right.ALL)
+    for call in (pact.service.dns_name, pact.service.fix_dns_name):
+        with pytest.raises(AccessDenied):
+            call(USER)
+    assert dns == []
