@@ -451,7 +451,9 @@ The answers below were given by approving the drafted issues with the defaults p
   - **Decided (Q59, changed 2026-12-21):** no user may read a private key, also not the one of their own profile. Public certificates may be read. #50 is closed as not planned. Today every copy is readable only by root (Q42), so private keys already follow this.
     - A certificate file that also holds its key (PKCS#12, or a PEM file with both) counts as private *(Claude's reading of the answer)*.
     - NetworkManager versions with the fix for CVE-2025-9615 check that a private connection's user can access its certificates and keys. A user's certificate profile is therefore expected to stop working there. Pardus 25 has 1.52.1, without the fix.
-  - **Open (Q65):** what to do about user certificate profiles on those versions.
+  - **Decided (Q65):** pact's package gets no version limit on NetworkManager. A limit wouldn't catch a fix that Debian or Pardus backports to an older version, it would hold back a security fix that protects every user, and it would block upgrades. Instead, where NetworkManager has the check, pact refuses a named user's certificate profile with an error that says why and suggests a password profile. Machine, any-user and password profiles keep working. #83
+    - Proposed (#83): pact tests for the check itself, not the version number. If the test can't tell, pact goes on as today and logs it.
+    - To check later: a certificate held in the NetworkManager connection itself (a blob) instead of a file. `nmcli` can't set one, but the D-Bus API can. It might keep the key root-only and still work with the fix.
 - **When the network refuses the user — Decided (Q56):** pact goes back to the machine connection. That connection is authenticated too, so this isn't the fallback Q16 rules out.
   - As approved in #41: pact logs the error and announces it on the bus, for the front ends to show. Without a machine profile for that network there is nothing to go back to, so Q16 applies: pact logs and raises the error, and the PC stays off that network.
   - As approved in #41: pact doesn't try a refused user again until they log in again, their profile changes or they ask for it, because repeating an expired password can lock a domain account.
@@ -643,6 +645,7 @@ If the tests fail, stop and report instead of merging.
   - [ ] #72 `pact fix dns-hostname`: correct a short `dNSHostName` in Active Directory (written, with fake tools; the test of `adcli` on a pilot machine is still needed)
   - [ ] #80 Only a user can create a profile for themselves (Q69)
   - [ ] #81 Tell the user how to give a password profile its new password (Q70)
+  - [ ] #83 Refuse a named user's certificate profile where NetworkManager checks file access (Q65)
   - [ ] #73 Put the old certificate back when a network refuses the new one later (written, with fakes; the test with a switch that refuses the new certificate is still needed)
   - [x] #75 Renew a certificate after a share of its lifetime, 90% by default (lets #63's last test run: with a small share, a day-old certificate is due)
 - [x] Link the local folder to the GitHub repo
@@ -683,7 +686,6 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
-| Q65 | How should a named user's certificate profile work on a NetworkManager with the fix for CVE-2025-9615, now that the user may not read the private key (Q59)? Pardus 25 isn't affected today. | (a) Leave it until Pardus gets such a version; (b) look for a way that keeps the key from the user, such as a PKCS#11 token: whether NetworkManager's check allows it isn't known; (c) don't limit these connections to their user: then any logged-in user could connect as that person | (a) |
 | Q66 | Should the daemon protect itself against PyGObject versions that leave every file a client sends open (#65)? Pardus 25 has 3.50.0, which doesn't. 3.50.2 does, and by their source 3.52 to 3.56 too. With one of those, any user could use up the daemon's files. | (a) Leave it until Pardus gets such a version: `test_no_file_stays_open` fails with it; (b) the daemon takes the files out of each message itself (`Gio.UnixFDList.steal_fds()`) and closes them; a little memory per request still leaks | (a) |
 | Q67 | `pact fix dns-hostname` (#72): may the daemon write `/etc/krb5.keytab`? `ProtectSystem=strict` in `pact.service` forbids it today. pact keeps adcli from changing the machine password, but adcli may still write the keytab, for example for the new `host/` names, and would then fail. Only the test on a pilot machine (Q30) shows whether it does. | (a) Wait for that test, and decide only if adcli fails there; (b) add `/etc/krb5.keytab` to `ReadWritePaths` now | (a) |
 
@@ -693,6 +695,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-22**: Answered Q65: no version limit on NetworkManager in pact's package. Where NetworkManager checks that a user can read their connection's files (the fix for CVE-2025-9615), pact refuses a named user's certificate profile with an error that says why. A certificate held in the connection itself (a blob) is to be checked later. Created #83. Recorded in 2.6.
 - **2026-12-22**: Answered Q70 with option (c): for a `user-password` profile, the log and the error say to enter the new password with `pact change --ask-password` or in the GUI, and the GUI asks for it once opened. Created #81 for the message part; the GUI part is noted in the GUI task. Recorded in 2.6.
 - **2026-12-22**: Answered Q68 and Q69. Q68: with a tray icon, a window would ask for the new password; pact has none (Q10), so it logs that the user must log in again. Q69: only the logged-in user can create a profile for themselves, not an administrator or `root`. Created #80 for Q69. Opened Q70 (what "log in again" does for a `user-password` profile). Recorded in 2.6.
 - **2026-12-22**: Answered Q64: administrators don't set up profiles for users; each user creates their own, with an administrator or the UI guiding them. A user profile stays its user's, as today. Root isn't used on the PCs, which are managed through Active Directory. Opened Q68 (getting a changed password into a password profile; the user suggested asking again, or telling the user to log in again) and Q69 (whether to enforce Q64). Recorded in 2.6.
