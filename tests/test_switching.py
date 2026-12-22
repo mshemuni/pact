@@ -106,9 +106,10 @@ class Daemon:
         return self.service.settle()
 
     def add(self, *owners, targets=BOTH):
+        """A user's profiles are created by that user, the others by root (Q69)."""
         for target in targets:
             for owner in owners:
-                self.service.save(Caller(0), make(target, owner), {})
+                self.service.save(creator(owner), make(target, owner), {})
 
     def after(self, event, *args):
         """What is in use on each network once something has happened."""
@@ -119,6 +120,11 @@ class Daemon:
 
     def in_use(self):
         return tuple(self.backend.in_use.get(target) for target in BOTH)
+
+
+def creator(owner):
+    """Who may create a profile for this owner: the named user, or else root."""
+    return Caller(UIDS[owner.user]) if owner.user is not None else Caller(0)
 
 
 def make(target, owner, **settings):
@@ -576,7 +582,7 @@ def test_a_changed_machine_profile_connects_when_the_machines_is_in_use(refused)
 def test_saving_a_profile_connects_only_whoever_is_at_the_screen(daemon):
     daemon.add(MACHINE, targets=[CABLE])
     daemon.after(daemon.logind.log_in, "alice")
-    daemon.service.save(Caller(0), make(CABLE, BOB), {})
+    daemon.service.save(Caller(1001), make(CABLE, BOB), {})
     daemon.service.save(Caller(0), make(CABLE, ANYONE), {})
     assert daemon.in_use() == (ANYONE, None)
     daemon.service.save(Caller(1000), make(CABLE, ALICE), {})
@@ -623,7 +629,7 @@ def test_a_profile_file_with_a_mistake_still_has_its_connection(daemon):
 def test_a_profile_without_authentication_has_no_connection_to_switch_to(daemon):
     daemon.add(MACHINE, targets=[CABLE])
     profile = Profile(name="none", target=CABLE, scope=Scope.USER, user="alice", connector="none")
-    daemon.service.save(Caller(0), profile, {})
+    daemon.service.save(Caller(1000), profile, {})
     assert daemon.after(daemon.logind.log_in, "alice") == (MACHINE, None)
 
 
