@@ -68,9 +68,9 @@ class Validity:
     start: datetime
     end: datetime
 
-    def renewal(self, days: int) -> datetime:
-        """When to renew it: ``days`` before the end, or for a short-lived one when a third of its time is left."""
-        return self.end - min(timedelta(days=days), (self.end - self.start) / utils.RENEW_SHARE)
+    def renewal(self, share: float) -> datetime:
+        """When to renew it: once ``share`` percent of its lifetime has passed."""
+        return self.start + (self.end - self.start) * share / 100
 
 
 class MachineCertificate:
@@ -99,17 +99,17 @@ class MachineCertificate:
         validity = self.validity()
         return validity is not None and self._now() <= validity.end
 
-    def is_due(self, days: int) -> bool:
-        """Whether it is time to renew the certificate. Without one, it is."""
+    def is_due(self, share: float) -> bool:
+        """Whether ``share`` percent of the certificate's lifetime has passed. Without one, it is time to renew."""
         validity = self.validity()
-        return validity is None or self._now() >= validity.renewal(days)
+        return validity is None or self._now() >= validity.renewal(share)
 
-    def is_overdue(self, days: int) -> bool:
+    def is_overdue(self, share: float) -> bool:
         """Whether the daily run should have renewed it by now."""
         validity = self.validity()
         if validity is None:
             return False  # it was never there, which the last attempt explains
-        start = validity.renewal(days)
+        start = validity.renewal(share)
         return self._now() > min(start + timedelta(days=utils.OVERDUE_DAYS), validity.end)
 
     def attempt(self) -> Attempt | None:
@@ -132,18 +132,18 @@ class MachineCertificate:
             current = self.store.current()
             return current if current is not None and self.is_usable() else self._enroll()
 
-    def renew(self, days: int | None = None) -> bool:
+    def renew(self, share: float | None = None) -> bool:
         """Get a new certificate, or go on with the request that is pending. Return whether there is a new one.
 
-        With ``days``, as the daily run does, only if it is due or its request
+        With ``share`` (``renew_at``), as the daily run does, only if it is due or its request
         was waiting. Whatever is raised, the current certificate stays.
         """
         with _ENROLLING:
-            if days is not None:
+            if share is not None:
                 pending = self.store.pending()
                 goes_on = pending is not None and (pending.waiting or pending.received)
                 if not goes_on:
-                    if not self.is_due(days):
+                    if not self.is_due(share):
                         return False
                     attempt = self.attempt()
                     if pending is None and attempt is not None and attempt.code == CertificateRejected.code:

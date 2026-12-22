@@ -83,7 +83,7 @@ What it does:
   - `status`;
   - `import-pfx`: adopts an existing PFX;
   - `wifi-pilot`: a one-off with organization values hard-coded.
-- **Renewal:** a systemd timer runs `apply` daily, with a random delay. A new certificate is requested `renew_days` before the current one expires.
+- **Renewal:** a systemd timer runs `apply` daily, with a random delay. A new certificate is requested once `renew_at` percent of the current one's lifetime has passed (#75).
 - **Configuration:** one INI file holding:
   - domain, realm and DC;
   - CA host, CA name and certificate template;
@@ -196,10 +196,15 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking. pact's own RPC client (Q23) can use the user's ticket just as it uses the machine's; `certmonger-session` (1.8) is the other option.
 - *Enrolled certificate*: works for machine and user, then EAP-TLS, as in Certificate mode. Certificates must be renewed before they expire. AD CS can be reached two ways: over RPC (MS-ICPR), which every AD CS offers and which the existing code uses (1.4), or through the optional CEP/CES web services, which is all `cepces` speaks.
 - **As approved in #61, #62 and #63**, by accepting the drafted defaults *(Claude's reading of the answer)*:
-  - renewal starts 30 days before expiry, adjustable, or when a third of a short lifetime is left;
+  - ~~renewal starts 30 days before expiry, adjustable, or when a third of a short lifetime is left~~: replaced by #75, below;
   - for the first request, the PC must already reach the domain and the CA; pact reports it if it can't;
   - with an expired certificate on a blocked 802.1X port, pact says so and keeps trying daily;
   - machine certificates only for now; user certificates get their own issue.
+- **When to renew — Decided (2026-12-22, #75):** once a set share of the certificate's lifetime has passed, by default 90%, adjustable.
+- **Proposed (#75's implementation):**
+  - the setting is `renew_at`, in percent: more than 0 and less than 100, decimals allowed (such as `0.5`); renewal is due once `start + renew_at% × (end − start)` has passed;
+  - profiles that share a certificate renew it at the smallest `renew_at` among them;
+  - a profile that still has `renew_days` is refused with a message that names `renew_at`; there is no migration.
 - **Proposed (#61's implementation):** the certificate store, `pact.certificate_store`, in `/var/lib/pact/certificates/`:
   - The key is stored before the request is sent, in the request's own directory. `begin()` writes the `pending` marker, `finish()` checks the CA's certificate and switches, and `cancel()` ends a request without a certificate and deletes its key.
   - The certificate must be signed directly by one of the CAs in the issuing CA's file, and that CA must be valid today. Revocation isn't checked.
@@ -214,13 +219,13 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - The request holds only the machine's name as its subject, and no other names: the template takes those from AD.
   - The conversation with the CA may take 100 seconds, as in the pilot, and each tool 25.
 - **Proposed (#63's implementation):** the connector `enrolled-certificate` (`pact.connectors.enrolled`) and the renewal (`pact.enrollment.machine`, `Service.renew()`):
-  - Profiles share a certificate when their CA's host, CA's name and template are the same. Each such combination has its own store, `/var/lib/pact/certificates/<id>/`, so asking another CA never touches the certificate in use. Where the other settings differ, renewal uses those of the first profile by name, and the longest renewal time.
+  - Profiles share a certificate when their CA's host, CA's name and template are the same. Each such combination has its own store, `/var/lib/pact/certificates/<id>/`, so asking another CA never touches the certificate in use. Where the other settings differ, renewal uses those of the first profile by name, and the smallest `renew_at` (#75).
   - Applying a profile requests a certificate only if there is none or it has expired. A new profile whose request fails stays stored, and the daily run goes on with it.
   - The identity is `host/<full name>` unless the profile says otherwise.
   - The daily run (`system/pact-renew.timer`, with a random delay of up to an hour) calls `pact certificate renew --due`. It renews what is due and then applies every profile that uses such a certificate, so a profile that missed a new certificate gets it the next day. Other changes don't wait while the CA is asked.
   - If a network refuses the new certificate, that profile goes back to the old one (Q39). The next daily run tries the same new certificate again and requests no other. Each try takes the network down until the old one is back.
   - After a certificate that failed pact's own checks, the daily run requests no other until an administrator runs `pact certificate renew`. Otherwise the CA would issue an unusable certificate every day.
-  - Renewal is overdue two days after it was due. `pact check` warns then, without failing.
+  - Renewal is overdue two days after it was due, or at the end if that comes first. `pact check` warns then, without failing.
   - Everyone may see `pact certificate`. Renewing and clearing a request take an administrator.
   - Known limit: a profile that isn't in use when the new certificate comes (cable out, or a user's connection in use) gets it untested, so the old one isn't put back if the network refuses it later (#73).
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
@@ -618,6 +623,7 @@ If the tests fail, stop and report instead of merging.
   - [ ] #71 CI: run every test on Debian 13 and build the package (the package part needs #70)
   - [ ] #72 `pact fix dns-hostname`: correct a short `dNSHostName` in Active Directory (first a test of `adcli` on a pilot machine)
   - [ ] #73 Put the old certificate back when a network refuses the new one later
+  - [x] #75 Renew a certificate after a share of its lifetime, 90% by default (lets #63's last test run: with a small share, a day-old certificate is due)
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -666,6 +672,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-22**: Solved #75: the `enrolled-certificate` connector's `renew_days` is replaced by `renew_at`, the share of the lifetime in percent after which a certificate is renewed, 90 by default. Recorded in 1.6. Unit tests only; not yet tried on a real PC.
 - **2026-12-21**: Solved #62, and tried #63 on a real network: a domain-joined Pardus 25 PC with Debian's `python3-impacket` 0.12.0, a real AD CS and WPA2-Enterprise Wi-Fi. These worked: requesting a machine certificate, which passed the store's checks; connecting with it (EAP-TLS); using the stored certificate again after the profile was deleted and pact reinstalled, without asking the CA; `pact certificate renew`, after which Wi-Fi reconnected; and a domain user's own profile with a username and password (PEAP-MSCHAPv2), while the login screen was in front of their session. #63 stays open: the renewal was started by hand, and the daily timer wasn't installed. Also not tested: cable through pact, returning to the machine's connection when the user logs out, and a refusal by the CA or the network. Seen on the way: deleting a password profile leaves the password in its root-only backup in `/var/backups/pact`, as Q47 and Q60 decided; it was deleted by hand.
 - **2026-12-21**: Created the next issues: #70 (Debian package), #71 (CI), #72 (`pact fix dns-hostname`) and #73 (the old certificate back after a later refusal). Claude chose which ones come next. The package's dependencies and what removing it does, and the options of `pact fix`, are proposed.
 - **2026-12-21**: Wrote the enrolled certificate connector and its renewal for #63; it isn't finished until a domain-joined Pardus 25 machine has enrolled, connected and renewed with a real AD CS. The choices Claude made are marked Proposed in 1.6. The tests use a fake CA, clock and backend: not due, due, short-lived, expired, refused by the CA, refused by the network, unclear, waiting for approval, PC off for a month, and two profiles sharing a certificate.

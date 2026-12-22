@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-21 15:13+0300\n"
+"POT-Creation-Date: 2026-12-22 11:00+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -819,12 +819,17 @@ msgid "The size of the RSA key, in bits."
 msgstr "RSA anahtarının bit cinsinden boyutu."
 
 #: src/pact/connectors/enrolled.py
-msgid "Renew before expiry"
-msgstr "Süre dolmadan yenileme"
+msgid "Renew after"
+msgstr "Yenileme eşiği"
 
 #: src/pact/connectors/enrolled.py
-msgid "How many days before it expires the certificate is renewed. A short-lived one is renewed when a third of its time is left."
-msgstr "Sertifikanın, süresi dolmadan kaç gün önce yenileneceği. Kısa ömürlü bir sertifika, süresinin üçte biri kaldığında yenilenir."
+msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
+msgstr "Sertifikanın ömrünün yüzde kaçı geçtikten sonra yenileneceği. 0'dan büyük ve 100'den küçük olmalı; ondalıklı sayılar kullanılabilir."
+
+#: src/pact/connectors/enrolled.py
+#, python-brace-format
+msgid "is no longer a setting: use {name} instead"
+msgstr "artık bir ayar değil: yerine {name} kullanın"
 
 #: src/pact/connectors/enrolled.py
 #, python-brace-format
@@ -841,9 +846,8 @@ msgid "must be {min} to {max}, and a multiple of 8"
 msgstr "{min} ile {max} arasında ve 8'in katı olmalı"
 
 #: src/pact/connectors/enrolled.py
-#, python-brace-format
-msgid "must be a whole number from 1 to {max}"
-msgstr "1 ile {max} arasında bir tam sayı olmalı"
+msgid "must be more than 0 and less than 100"
+msgstr "0'dan büyük ve 100'den küçük olmalı"
 
 #: src/pact/connectors/enrolled.py
 msgid "not a certificate: use PEM or DER"

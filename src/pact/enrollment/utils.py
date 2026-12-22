@@ -14,11 +14,9 @@ KEY_SIZE = 2048
 KEY_SIZE_MIN = 2048
 KEY_SIZE_MAX = 8192
 
-# Renewal starts this many days before a certificate expires, unless a profile says otherwise. A short-lived
-# certificate is renewed when one part in RENEW_SHARE of its time is left.
-RENEW_DAYS = 30
-RENEW_DAYS_MAX = 365
-RENEW_SHARE = 3
+# Renewal starts once this share of a certificate's lifetime has passed, in percent, unless a profile says
+# otherwise (#75).
+RENEW_AT = 90
 # Days after which a renewal that was due is overdue: the daily run had its chance.
 OVERDUE_DAYS = 2
 
@@ -71,8 +69,6 @@ class Checker(_Checker):
         return KEY_SIZE_MIN <= value <= KEY_SIZE_MAX and value % 8 == 0
 
     @staticmethod
-    def is_renew_days(value: object) -> bool:
-        """``True`` for how early a certificate can be renewed: 1 to ``RENEW_DAYS_MAX`` whole days."""
-        if isinstance(value, bool) or not isinstance(value, int):
-            return False
-        return 1 <= value <= RENEW_DAYS_MAX
+    def is_renew_at(value: object) -> bool:
+        """``True`` for the share of a lifetime after which a certificate is renewed: more than 0 and less than 100."""
+        return Checker.is_number(value) and 0 < value < 100  # type: ignore[operator]

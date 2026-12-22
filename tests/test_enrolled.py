@@ -20,7 +20,7 @@ from pact.daemon.screen import Screen
 from pact.daemon.service import OpenFile, Service
 from pact.daemon.switching import Switcher
 from pact.enrollment import AdcsSource, Answer, Connection, EnrollmentSource, Outcome
-from pact.enrollment.machine import MachineCertificate
+from pact.enrollment.machine import MachineCertificate, Validity
 from pact.enrollment.utils import Checker
 from pact.errors import (
     AccessDenied,
@@ -194,8 +194,9 @@ def test_good_settings_have_no_problems_and_need_no_network(ca):
     ("field", "value"),
     [
         ("ca_host", "ca 1"), ("controller", "ldap://dc1"), ("ca_name", " Example CA"), ("template", "a\nb"),
-        ("key_size", 1024), ("key_size", 2049), ("key_size", 2048.5), ("renew_days", 0), ("renew_days", 1.5),
-        ("renew_days", 366), ("client_cert", "x"), ("template", ""),
+        ("key_size", 1024), ("key_size", 2049), ("key_size", 2048.5), ("renew_at", 0), ("renew_at", 100),
+        ("renew_at", -5), ("renew_at", 100.5), ("renew_at", True), ("renew_at", "x"), ("client_cert", "x"),
+        ("template", ""),
     ],
 )  # fmt: skip
 def test_bad_settings_are_found(ca, field, value):
@@ -208,8 +209,25 @@ def test_the_issuer_must_be_a_certificate(ca, tmp_path):
     assert (problem.field, problem.message()) == ("issuer", "not a certificate: use PEM or DER")
 
 
-def test_is_renew_days():
-    assert [v for v in (1, 365, 0, 366, True, "30", 1.0, None) if Checker.is_renew_days(v)] == [1, 365]
+def test_is_renew_at():
+    values = (0.5, 1, 90, 99.9, 0, 100, -1, True, "90", float("nan"), None)
+    assert [v for v in values if Checker.is_renew_at(v)] == [0.5, 1, 90, 99.9]
+
+
+def test_renew_days_is_refused_and_names_renew_at(ca):
+    (problem,) = EnrolledCertificateSSO().validate(settings_for(ca, renew_days=30))
+    assert (problem.field, problem.message()) == ("renew_days", "is no longer a setting: use renew_at instead")
+
+
+def test_the_default_is_90_percent():
+    assert EnrolledCertificateSSO().renew_at({}) == 90
+
+
+def test_the_renewal_time_is_a_share_of_the_lifetime():
+    start = datetime(2027, 1, 1, tzinfo=UTC)
+    validity = Validity(start, start + timedelta(days=100))
+    assert validity.renewal(90) == start + timedelta(days=90)
+    assert validity.renewal(0.5) == start + timedelta(hours=12)
 
 
 # --- the first time ----------------------------------------------------------------------------------
@@ -282,11 +300,13 @@ def test_changing_a_working_profile_to_a_ca_that_fails_keeps_the_old_one(pact, w
 
 def test_profiles_with_the_same_ca_share_a_certificate(pact, world):
     pact.save()
-    pact.save("wifi", WIFI, renew_days=10)
+    pact.save("wifi", WIFI, renew_at=50)
     assert world.requests == 1
     assert pact.used(CABLE) == pact.used(WIFI)
     assert pact.info().profiles == ("cable", "wifi")
-    world.day = 60  # due for the longer of the two, 30 days
+    world.day = 43  # 44 of 90 days have passed: due for neither
+    assert pact.daily() is False
+    world.day = 45  # due at the smaller of the two shares, 50%
     assert pact.daily() is True
     assert world.requests == 2
     assert pact.used(CABLE) == pact.used(WIFI)
@@ -306,7 +326,7 @@ def test_another_template_has_its_own_certificate(pact, world):
 def test_nothing_happens_before_it_is_due(pact, world):
     pact.save()
     before, calls = pact.used(), len(pact.backend.logins)
-    world.day = 55  # 34 days are left
+    world.day = 78  # 79 of 90 days have passed: less than 90%
     assert pact.daily() is False
     assert (world.requests, pact.used(), len(pact.backend.logins)) == (1, before, calls)
 
@@ -314,7 +334,7 @@ def test_nothing_happens_before_it_is_due(pact, world):
 def test_a_due_certificate_is_renewed_with_a_new_key(pact, world):
     pact.save()
     before = pact.backend.profiles[CABLE, MACHINE]
-    world.day = 60  # 29 days are left
+    world.day = 80  # 81 of 90 days have passed: 90%
     assert pact.daily() is True
     after = pact.backend.profiles[CABLE, MACHINE]
     assert after.client_cert != before.client_cert
@@ -324,21 +344,19 @@ def test_a_due_certificate_is_renewed_with_a_new_key(pact, world):
     assert pact.daily() is False
 
 
-def test_the_time_can_be_set(pact, world):
-    pact.save(renew_days=5)
-    world.day = 80
+def test_the_share_can_be_set(pact, world):
+    pact.save(renew_at=50)
+    world.day = 43  # 44 of 90 days have passed
     assert pact.daily() is False
-    world.day = 85
+    world.day = 44.1
     assert pact.daily() is True
 
 
-def test_a_short_lived_certificate_is_renewed_when_a_third_is_left(pact, world):
-    world.lifetime = 8  # and one day has passed: 9 days in all, so 3 before the end
-    pact.save()
-    world.day = 4
-    assert pact.daily() is False
-    world.day = 5.1
+def test_with_a_small_share_a_day_old_certificate_is_due(pact, world):
+    pact.save(renew_at=0.5)  # issued a day ago: 1 of 90 days has passed
+    assert world.requests == 1
     assert pact.daily() is True
+    assert world.requests == 2
 
 
 def test_after_a_month_off_the_certificate_has_expired_and_is_renewed(pact, world):
@@ -355,7 +373,7 @@ def test_after_a_month_off_the_certificate_has_expired_and_is_renewed(pact, worl
 def test_saving_with_an_expired_certificate_requests_another(pact, world):
     pact.save()
     world.day = 120
-    pact.save(renew_days=20)
+    pact.save(renew_at=20)
     assert world.requests == 2
 
 
@@ -382,7 +400,7 @@ def test_renewing_and_clearing_take_an_administrator(pact, world):
 def test_a_failed_renewal_keeps_the_old_certificate(pact, world, caplog):
     pact.save()
     before = pact.used()
-    world.day, world.outcome = 60, Outcome.REFUSED
+    world.day, world.outcome = 80, Outcome.REFUSED
     for _ in range(2):  # every day
         caplog.clear()
         with caplog.at_level(logging.ERROR), pytest.raises(CertificateRequestRefused):
@@ -391,7 +409,7 @@ def test_a_failed_renewal_keeps_the_old_certificate(pact, world, caplog):
     assert pact.used() == before
     assert pact.backend.in_use == {CABLE: MACHINE}
     assert not pact.info().overdue
-    world.day = 62
+    world.day = 82.5  # more than 2 days after it was due
     assert pact.info().overdue
 
 
@@ -409,7 +427,7 @@ def test_the_network_refuses_the_new_certificate(pact, world):
     pact.save()
     pact.save("wifi", WIFI)
     before = pact.used()
-    world.day = 60
+    world.day = 80
     pact.backend.errors[CABLE, MACHINE] = AuthenticationFailed(interface="eno1", reason="rejected")
     with pytest.raises(AuthenticationFailed):
         pact.daily()
@@ -434,7 +452,7 @@ def test_the_network_refuses_the_new_certificate(pact, world):
 
 def test_applying_by_hand_also_settles_a_refusal(pact, world):
     pact.save()
-    world.day = 60
+    world.day = 80
     pact.backend.fail = True
     with pytest.raises(AuthenticationFailed):
         pact.daily()
@@ -446,7 +464,7 @@ def test_applying_by_hand_also_settles_a_refusal(pact, world):
 def test_a_certificate_that_fails_the_checks_stops_the_daily_requests(pact, world):
     pact.save()
     before = pact.used()
-    world.day, world.names = 60, ("other.example.org",)
+    world.day, world.names = 80, ("other.example.org",)
     with pytest.raises(CertificateRejected):
         pact.daily()
     for _ in range(3):
@@ -462,7 +480,7 @@ def test_a_certificate_that_fails_the_checks_stops_the_daily_requests(pact, worl
 
 def test_an_unclear_answer_stops_every_request_until_it_is_cleared(pact, world):
     pact.save()
-    world.day, world.outcome = 60, Outcome.UNCLEAR
+    world.day, world.outcome = 80, Outcome.UNCLEAR
     with pytest.raises(CertificateOutcomeUnknown):
         pact.daily()
     world.outcome = Outcome.ISSUED
@@ -482,7 +500,7 @@ def test_an_unclear_answer_stops_every_request_until_it_is_cleared(pact, world):
 def test_a_daemon_that_stopped_before_using_the_new_one_catches_up(pact, world, monkeypatch):
     pact.save()
     before = pact.used()
-    world.day = 60
+    world.day = 80
     with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
         patch.setattr(pact.profiles, "apply", lambda profile: (_ for _ in ()).throw(KeyboardInterrupt))
         pact.daily()
@@ -495,7 +513,7 @@ def test_one_failing_certificate_does_not_stop_the_others(pact, world):
     pact.save()
     pact.save("wifi", WIFI, template="Other")
     cable, wifi = pact.used(CABLE), pact.used(WIFI)
-    world.day = 60
+    world.day = 80
     real, first = world.answer, []
 
     def answer():
@@ -518,7 +536,7 @@ def test_a_damaged_note_does_not_stop_anything(pact, world):
     for text in ("", "[]", '{"attempt": 1}', "{"):
         note.write_text(text)
         assert pact.info().attempted == ""
-    world.day = 60
+    world.day = 80
     assert pact.daily() is True
 
 
@@ -543,7 +561,7 @@ def test_a_profile_is_not_for_users(pact, ca):
 def test_nothing_is_asked_while_a_change_is_made(pact, world):
     """The CA can take minutes, so other changes go on meanwhile."""
     pact.save()
-    world.day = 60
+    world.day = 80
     busy = []
     real = world.answer
 
