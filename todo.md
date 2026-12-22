@@ -435,7 +435,10 @@ The answers below were given by approving the drafted issues with the defaults p
   - **Decided (Q62, Q63):** there is no exception. Nobody gets a second one, also not from an administrator, and `root` is a user like any other. This replaces the first answer to Q62, which let an administrator give a user more. Solved in #54.
   - Proposed (#54's implementation, as drafted in the issue): accounts the system doesn't know, such as when the domain can't be reached, are compared by name. Whoever already has several keeps them and can change or delete them. Applying a stored profile never fails because of the limit.
   - **Decided:** any other type of connection, such as a hotspot, is managed by NetworkManager itself, not by pact. A user may have those as well.
-  - **Open (Q64):** whether a profile that an administrator made for a user is that user's to change.
+  - **Decided (Q64):** an administrator doesn't set up profiles for users. Each user creates their own, with an administrator walking them through the steps or the UI helping. An administrator never makes a profile that uses the administrator's own certificate or files and expects a user to use it. So a user profile stays its user's to change and delete, as today. Root isn't used on the PCs: they are managed through Active Directory.
+  - **Decided (Q68):** after a user's password changed and the network refuses the old one, a tray icon could open a window that asks for the new password. pact has no tray icon (Q10), so it logs that the user must log in again.
+  - **Decided (Q70), option (c):** a new login doesn't bring a new password to a `user-password` profile, whose password the user typed in. So the log and the error also say to enter it with `pact change <profile> --ask-password` or in the GUI, and the GUI, once the user opens it, shows the failed profile and asks for the password. #81; the GUI part waits for the GUI.
+  - **Decided (Q69):** only the logged-in user can create a profile for themselves. An administrator, `root` included, can't create one for another named user. Machine and any-user profiles are still an administrator's (Q51). #80
 - **Replaced copies — Decided (Q47):** when a copied file is replaced or its profile is deleted, the old copy is backed up and the backup is kept, readable only by root (1.10).
 - **Secrets in a profile file — Decided (Q49):** a profile file with a secret written into it is refused until the secret is removed. Chosen by Claude; the user left it open ("Use common sense"). Using the secret would break Q44, and ignoring it would leave a password lying in the file. The NetworkManager profile isn't touched, so the machine stays connected.
 - **Connection names — Decided (Q50):** Wi-Fi uses the SSID, and cable uses the organization's prefix. **Decided (Q52):** they name the connection as users see it: the SSID, or `<prefix>-<interface>` such as `<prefix>-eno1`. The profile file still names the interface (`wired = eno1`). **Decided (Q55):** the name also says who the connection is for: the machine name for machine authentication, never a user name, and the user name for user authentication. So `Corp (pc1)` and `<prefix>-eno1 (pc1)` for the machine `pc1`, `Corp (alice)` and `<prefix>-eno1 (alice)` for the user `alice`.
@@ -638,6 +641,8 @@ If the tests fail, stop and report instead of merging.
   - [ ] #70 Debian package: install pact on Pardus 25 (installs the timer that the last test of #63 needs)
   - [ ] #71 CI: run every test on Debian 13 and build the package (the package part needs #70)
   - [ ] #72 `pact fix dns-hostname`: correct a short `dNSHostName` in Active Directory (written, with fake tools; the test of `adcli` on a pilot machine is still needed)
+  - [ ] #80 Only a user can create a profile for themselves (Q69)
+  - [ ] #81 Tell the user how to give a password profile its new password (Q70)
   - [ ] #73 Put the old certificate back when a network refuses the new one later (written, with fakes; the test with a switch that refuses the new certificate is still needed)
   - [x] #75 Renew a certificate after a share of its lifetime, 90% by default (lets #63's last test run: with a small share, a day-old certificate is due)
 - [x] Link the local folder to the GitHub repo
@@ -667,7 +672,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] The language setting in pact's settings files, system-wide and per user (3.5)
 - [x] CLI, including a `check` that warns when someone who isn't an administrator is in the group `netdev` (Q54) (#58)
 - [ ] TUI
-- [ ] GUI
+- [ ] GUI (it shows a refused password profile and asks for the new password, Q70)
 - [ ] Connector developer guide
 
 ---
@@ -678,7 +683,6 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
-| Q64 | Who may change or delete a profile that an administrator made for a user? The answer to Q63 says that a profile added by `root` belongs to `root`. Today a profile belongs to the account it is for, whoever made it. | (a) The user it is for, as today; (b) only an administrator: the user can use it, but not change it. pact would have to store who made each profile | (a): with (b), a user whose password has changed can't correct it without an administrator |
 | Q65 | How should a named user's certificate profile work on a NetworkManager with the fix for CVE-2025-9615, now that the user may not read the private key (Q59)? Pardus 25 isn't affected today. | (a) Leave it until Pardus gets such a version; (b) look for a way that keeps the key from the user, such as a PKCS#11 token: whether NetworkManager's check allows it isn't known; (c) don't limit these connections to their user: then any logged-in user could connect as that person | (a) |
 | Q66 | Should the daemon protect itself against PyGObject versions that leave every file a client sends open (#65)? Pardus 25 has 3.50.0, which doesn't. 3.50.2 does, and by their source 3.52 to 3.56 too. With one of those, any user could use up the daemon's files. | (a) Leave it until Pardus gets such a version: `test_no_file_stays_open` fails with it; (b) the daemon takes the files out of each message itself (`Gio.UnixFDList.steal_fds()`) and closes them; a little memory per request still leaks | (a) |
 | Q67 | `pact fix dns-hostname` (#72): may the daemon write `/etc/krb5.keytab`? `ProtectSystem=strict` in `pact.service` forbids it today. pact keeps adcli from changing the machine password, but adcli may still write the keytab, for example for the new `host/` names, and would then fail. Only the test on a pilot machine (Q30) shows whether it does. | (a) Wait for that test, and decide only if adcli fails there; (b) add `/etc/krb5.keytab` to `ReadWritePaths` now | (a) |
@@ -689,6 +693,9 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-22**: Answered Q70 with option (c): for a `user-password` profile, the log and the error say to enter the new password with `pact change --ask-password` or in the GUI, and the GUI asks for it once opened. Created #81 for the message part; the GUI part is noted in the GUI task. Recorded in 2.6.
+- **2026-12-22**: Answered Q68 and Q69. Q68: with a tray icon, a window would ask for the new password; pact has none (Q10), so it logs that the user must log in again. Q69: only the logged-in user can create a profile for themselves, not an administrator or `root`. Created #80 for Q69. Opened Q70 (what "log in again" does for a `user-password` profile). Recorded in 2.6.
+- **2026-12-22**: Answered Q64: administrators don't set up profiles for users; each user creates their own, with an administrator or the UI guiding them. A user profile stays its user's, as today. Root isn't used on the PCs, which are managed through Active Directory. Opened Q68 (getting a changed password into a password profile; the user suggested asking again, or telling the user to log in again) and Q69 (whether to enforce Q64). Recorded in 2.6.
 - **2026-12-22**: Wrote #73: a profile that got the new certificate while it wasn't in use goes back to the certificate it last logged in with if the network refuses the new one later. Tests use fakes: the cable plugged in later, a user's connection in use, a refusal, no answer, an expired old certificate, both refused, and a restart in between. It isn't finished until it has been tried on a VM with a test switch. The choices Claude made are marked Proposed in 1.6.
 - **2026-12-22**: Wrote #72, `pact fix dns-hostname`, with tests that use fake tools. It isn't finished until `adcli update` has been tried on a domain-joined test machine with a short `dNSHostName` (Q30). The choices Claude made are marked Proposed in 1.4. Opened Q67 (whether the daemon may write the keytab).
 - **2026-12-22**: Solved #75: the `enrolled-certificate` connector's `renew_days` is replaced by `renew_at`, the share of the lifetime in percent after which a certificate is renewed, 90 by default. Recorded in 1.6. Unit tests only; not yet tried on a real PC.
