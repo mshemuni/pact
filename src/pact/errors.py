@@ -59,6 +59,13 @@ class AccessDenied(PactError):
     template = N_("you are not allowed to do this")
 
 
+class OnlyTheirOwn(AccessDenied):
+    """A profile for a named user can be created only by that user, not by an administrator (Q69). Values: ``user``."""
+
+    code = "only-their-own"
+    template = N_("only {user} can create a profile for {user}")
+
+
 class TooManyRequests(PactError):
     """One user has too many requests waiting in the daemon."""
 

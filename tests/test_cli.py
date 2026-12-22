@@ -28,6 +28,7 @@ from pact.errors import (
     AuthenticationFailed,
     CertificateRequestWaiting,
     DnsHostNameNotChanged,
+    OnlyTheirOwn,
     ProfileNotFound,
     ServiceUnavailable,
 )
@@ -350,6 +351,26 @@ def test_wrong_usage(pact, client, arguments):
     result = pact(*arguments)
     assert result.code == 2 and "Error: " in result.err
     assert client.sent == []
+
+
+@pytest.mark.parametrize("command", [(*CREATE, "--user", "bob"), ("change", "mine", "--user", "bob")], ids=["create", "change"])  # fmt: skip
+def test_only_bob_can_create_a_profile_for_bob(pact, client, monkeypatch, command):
+    """The daemon refuses it (Q69), and the error says who can."""
+    store(client, "mine")
+    before = client.store.load("mine")
+
+    def refuse(profile):
+        if profile.user == "bob":
+            raise OnlyTheirOwn(user="bob")
+        return []
+
+    monkeypatch.setattr(client, "check", refuse)
+    monkeypatch.setattr(client, "save", refuse)
+    result = pact(*command, "--secrets-stdin", stdin=f"password={SECRET}\n")
+    assert result.code == 1
+    assert result.err == "Error: only bob can create a profile for bob\n"
+    assert client.store.names() == ["mine"]
+    assert client.store.load("mine") == before
 
 
 def test_create_does_not_replace_a_profile(pact, client):

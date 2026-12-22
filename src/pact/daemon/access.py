@@ -2,7 +2,8 @@
 
 Everyone may see the list of profiles and their status. Users may read, change
 and delete their own profiles. For every other profile, polkit asks for an
-administrator's password.
+administrator's password. A profile for a named user can be created only by
+that user, and an administrator's password doesn't change that (Q69).
 """
 
 import logging
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 
 from pact.connectors.utils import Scope
 from pact.daemon.utils import Right
-from pact.errors import AccessDenied
+from pact.errors import AccessDenied, OnlyTheirOwn
 from pact.profiles import Profile
 
 log = logging.getLogger(__name__)
@@ -91,3 +92,18 @@ class Access:
         if not self._authorize(caller, right):
             log.warning("refused %s: %s", caller, right.value)
             raise AccessDenied
+
+    @classmethod
+    def require_creator(cls, caller: Caller, profile: Profile, stored: Profile | None) -> None:
+        """Only its user may create a profile for a named user, or move one to them (Q69). Raises ``OnlyTheirOwn``.
+
+        ``stored`` is the profile being replaced, ``None`` if there is none or
+        its file can't be read. Keeping it for the same user is changing, not
+        creating. Machine and any-user profiles are for nobody in particular.
+        """
+        if profile.scope is not Scope.USER or profile.user is None or cls.is_own(caller, profile):
+            return
+        if stored is not None and same_user(stored, profile):
+            return
+        log.warning("refused %s: only %s can create a profile for %s", caller, profile.user, profile.user)
+        raise OnlyTheirOwn(user=profile.user)

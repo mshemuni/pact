@@ -146,6 +146,7 @@ class Service:
         """Every problem that would stop ``save``. It uses the stored secrets, so it needs the same rights."""
         profile = _with_system_name(profile)
         stored, exists = self._stored(profile.name)
+        self._access.require_creator(caller, profile, stored)  # before polkit: no password helps
         needed = self._access.right(caller, profile, *([stored] if exists else []))
         self._access.require(caller, needed)
         with self._received(profile, files) as (profile, problems):
@@ -161,6 +162,7 @@ class Service:
             stored, exists = self._stored(profile.name)
             return self._access.right(caller, profile, *([stored] if exists else []))
 
+        self._access.require_creator(caller, profile, self._stored(profile.name)[0])  # before polkit: no password helps
         granted = right()
         self._access.require(caller, granted)
         # Read before it is this change's turn: a file on a slow disk only holds up its own user.
@@ -168,6 +170,7 @@ class Service:
 
             def save() -> bool:
                 stored, _ = self._stored(profile.name)
+                self._access.require_creator(caller, profile, stored)  # the stored one may have changed meanwhile
                 problems = [*self._over_limit(caller, profile, stored), *file_problems]
                 complete, problems = self._problems(received, problems, stored, files)
                 if problems:
@@ -565,8 +568,8 @@ class Service:
 def _with_system_name(profile: Profile) -> Profile:
     """The profile with its account's name as the system gives it, so that one person has one name.
 
-    An account the system doesn't know keeps the name it was given: an
-    administrator may set a profile up while the domain can't be reached.
+    An account the system doesn't know keeps the name it was given, as when
+    the domain can't be reached.
     """
     uid = user_id(profile.user) if profile.user is not None else None
     name = account_name(uid) if uid is not None else None
