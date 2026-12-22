@@ -18,19 +18,21 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from pact import utils as root_utils
-from pact.backends import State, Status, TargetKind
-from pact.connectors import Connector, FieldKind, Problem, Scope
+from pact.backends import Status
+from pact.backends import utils as backends_utils
+from pact.backends.utils import State, TargetKind
+from pact.connectors import Connector, Problem
+from pact.connectors.utils import FieldKind, Scope
 from pact.connectors.enrolled import EnrolledCertificateSSO
 from pact.daemon import utils
-from pact.daemon.access import Access, Caller, Right, account_name, same_user, user_id
+from pact.daemon.access import Access, Caller, account_name, same_user, user_id
 from pact.daemon.switching import Switcher
+from pact.daemon.utils import Right
 from pact.daemon.wire import CertificateInfo, ProfileInfo
 from pact.enrollment.dns_name import DnsHostName, DnsName
 from pact.enrollment.machine import MachineCertificate
 from pact.errors import (
     AuthenticationFailed,
-    AuthenticationTimeout,
-    CommandFailed,
     InvalidProfile,
     NoCertificateRequest,
     NoDomainController,
@@ -52,10 +54,6 @@ class OpenFile:
 
 
 Files = Mapping[str, OpenFile]  # by setting
-
-# After these, the backend is back at a profile's previous settings (Q39).
-_REFUSED = (AuthenticationFailed, AuthenticationTimeout, CommandFailed)
-
 
 @dataclasses.dataclass
 class _Enrolled:
@@ -302,7 +300,7 @@ class Service:
             had_one_before = self._profiles.status(profile).state is not State.NOT_CONFIGURED
             try:
                 return self._put_to_use(profile, lambda: self._profiles.apply(profile))
-            except _REFUSED as error:
+            except backends_utils.LOGIN_ERRORS as error:
                 if had_one_before:
                     certificate.refused_by(name, error)
                 else:
@@ -311,7 +309,7 @@ class Service:
 
         try:
             self._change(caller, f"apply profile {name!r} with its certificate", lambda: Right.ALL, apply, Right.ALL)
-        except (ProfileNotFound, *_REFUSED):
+        except (ProfileNotFound, *backends_utils.LOGIN_ERRORS):
             raise
         except PactError as error:
             certificate.failed_for(name, error)
@@ -397,7 +395,7 @@ class Service:
         """Do ``work``, which applies ``profile``, and tell the switcher how that went."""
         try:
             changed = work()
-        except _REFUSED as error:
+        except backends_utils.LOGIN_ERRORS as error:
             if self._switcher.connects(profile.target, profile.owner):  # otherwise nobody was using it
                 self._switcher.failed(profile, error)
             raise

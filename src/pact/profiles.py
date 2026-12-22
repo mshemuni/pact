@@ -45,9 +45,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pact import ini, utils
-from pact.backends import Backend, Owner, State, Status, Target, TargetKind
+from pact.backends import Backend, Owner, Status, Target
+from pact.backends import utils as backends_utils
+from pact.backends.utils import State, TargetKind
 from pact.backup import backup
-from pact.connectors import Connector, EapSettings, FieldKind, Problem, Scope, discover
+from pact.connectors import Connector, EapSettings, Problem, discover
+from pact.connectors.utils import FieldKind, Scope
 from pact.errors import InvalidProfile, PactError, ProfileNotFound
 from pact.files import write_file
 from pact.i18n import N_
@@ -55,14 +58,8 @@ from pact.utils import Checker, Fixer
 
 log = logging.getLogger(__name__)
 
-_PROFILE = "profile"
-_SETTINGS = "settings"
-_PROFILE_KEYS = ("wired", "wifi", "scope", "user", "connector")
-
 # Builds a profile's EAP settings from its connector and settings, in place of the connector's own build().
 Build = Callable[[Connector, Mapping[str, object]], EapSettings | None]
-_FILE = "file"  # the field of problems with the profile's file itself
-_IN_USE = (State.CONNECTED, State.CONNECTING)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -240,7 +237,7 @@ class Profiles:
     def active(self, target: Target) -> Profile | None:
         """The stored profile in use on ``target`` (connected or connecting), if any."""
         for profile in self.all():
-            if profile.target == target and self._backend.status(target, profile.owner).state in _IN_USE:
+            if profile.target == target and self._backend.status(target, profile.owner).state in backends_utils.IN_USE:
                 return profile
         return None
 
@@ -444,25 +441,25 @@ class Profiles:
         except FileNotFoundError:
             raise ProfileNotFound(name=name) from None
         except ini.UnsafeFile:
-            return None, [Problem(_FILE, N_("must be a regular file that only root can change"))]
+            return None, [Problem(utils.PROFILE_FILE_FIELD, N_("must be a regular file that only root can change"))]
         except (OSError, UnicodeDecodeError) as error:
-            return None, [Problem(_FILE, N_("can't be read: {reason}"), {"reason": ini.reason(error)})]
+            return None, [Problem(utils.PROFILE_FILE_FIELD, N_("can't be read: {reason}"), {"reason": ini.reason(error)})]
 
         parser = ini.new_parser()
         try:
             parser.read_string(text, source=str(path))
         except configparser.Error as error:
-            return None, [Problem(_FILE, N_("can't be read: {reason}"), {"reason": ini.reason(error)})]
+            return None, [Problem(utils.PROFILE_FILE_FIELD, N_("can't be read: {reason}"), {"reason": ini.reason(error)})]
 
         problems = [
-            Problem(_FILE, N_("unknown section [{section}]"), {"section": section})
+            Problem(utils.PROFILE_FILE_FIELD, N_("unknown section [{section}]"), {"section": section})
             for section in parser.sections()
-            if section not in (_PROFILE, _SETTINGS)
+            if section not in (utils.PROFILE_SECTION, utils.SETTINGS_SECTION)
         ]
-        if not parser.has_section(_PROFILE):
-            return None, [*problems, Problem(_FILE, N_("the [profile] section is missing"))]
-        header = parser[_PROFILE]
-        problems += [Problem(key, N_("unknown setting")) for key in header if key not in _PROFILE_KEYS]
+        if not parser.has_section(utils.PROFILE_SECTION):
+            return None, [*problems, Problem(utils.PROFILE_FILE_FIELD, N_("the [profile] section is missing"))]
+        header = parser[utils.PROFILE_SECTION]
+        problems += [Problem(key, N_("unknown setting")) for key in header if key not in utils.PROFILE_KEYS]
 
         target = None
         kinds = [kind for kind in TargetKind if header.get(kind.value, "").strip()]
@@ -497,7 +494,7 @@ class Profiles:
         fields = {f.name: f for f in cls.fields} if cls else {}
 
         settings: dict[str, object] = {}
-        for key, value in (parser[_SETTINGS] if parser.has_section(_SETTINGS) else {}).items():
+        for key, value in (parser[utils.SETTINGS_SECTION] if parser.has_section(utils.SETTINGS_SECTION) else {}).items():
             f = fields.get(key)
             if f is not None and f.secret:
                 if value.strip():
@@ -518,9 +515,9 @@ class Profiles:
         if profile.user is not None:
             header["user"] = profile.user
         header["connector"] = profile.connector
-        parser[_PROFILE] = header
+        parser[utils.PROFILE_SECTION] = header
         secret = {f.name for f in connector.fields if f.secret}
-        parser[_SETTINGS] = {
+        parser[utils.SETTINGS_SECTION] = {
             key: _text(value) for key, value in profile.settings.items() if key not in secret and value is not None
         }
         output = io.StringIO()

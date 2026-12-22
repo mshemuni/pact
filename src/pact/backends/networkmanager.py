@@ -38,7 +38,7 @@ from pathlib import Path
 
 from pact import utils as root_utils
 from pact.backends import utils
-from pact.backends.base import Backend, Owner, State, Status, Target, TargetKind
+from pact.backends.base import Backend, Owner, Status, Target
 from pact.backends.logins import Logins
 from pact.backends.supplicant import (
     Result,
@@ -50,39 +50,13 @@ from pact.backends.supplicant import (
     refuses_us,
     run_command,
 )
-from pact.backends.utils import Checker
+from pact.backends.utils import Checker, State, TargetKind
 from pact.backup import backup
-from pact.connectors import EapSettings, Scope
+from pact.connectors import EapSettings
+from pact.connectors.utils import Scope
 from pact.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed, PactError
 
 log = logging.getLogger(__name__)
-
-# nmcli's exit status when a connection or device doesn't exist.
-NOT_FOUND = 10
-
-# NetworkManager's device state from which a device can connect. Below it, the cable is out, for example.
-_DISCONNECTED = 30
-
-# NetworkManager device-state reasons (NMDeviceStateReason) that mean 802.1X failed:
-# 7 no secrets, 8 supplicant disconnected, 9 supplicant config failed, 10 supplicant failed.
-_AUTH_FAILED = {7, 8, 9, 10}
-_AUTH_TIMEOUT = 11  # the supplicant took too long
-
-# NetworkManager waits the whole 802.1X timeout whether the login is refused or
-# nobody answers, then asks for new secrets, and `connection up` fails with this.
-# It fails with it at once when a stored secret is wrong, such as a key's password.
-# By then the device's own reason is gone: it is reset at once (seen on 1.52).
-_NO_SECRETS = utils.NO_SECRETS
-
-_NAME = "connection.id"  # the name people see
-
-# What the system calls itself when nobody has named it.
-_NO_HOST_NAME = {"", "localhost", "(none)"}
-
-_CERTIFICATES = ("802-1x.ca-cert", "802-1x.client-cert", "802-1x.private-key")
-
-# NetworkManager's secret properties, and the EapSettings fields they hold.
-_SECRET_FIELDS = {"802-1x.password": "password", "802-1x.private-key-password": "private_key_password"}
 
 Runner = Callable[[list[str], str | None], Result]
 
@@ -146,7 +120,7 @@ def _normalize(name: str, value: str) -> str:
     value = value.strip()
     if name.endswith("-flags"):
         return value.split(" ", 1)[0]
-    if name in _CERTIFICATES:
+    if name in utils.CERTIFICATE_PROPERTIES:
         return value.removeprefix("file://")
     return value
 
@@ -154,7 +128,7 @@ def _normalize(name: str, value: str) -> str:
 def _short_name(host_name: str) -> str:
     """``pc1`` for ``pc1.example.org``, or ``machine`` when there is no usable host name (Q55)."""
     name = host_name.strip().split(".", 1)[0]
-    return name if name not in _NO_HOST_NAME and name.isprintable() else "machine"
+    return name if name not in utils.NO_HOST_NAME and name.isprintable() else "machine"
 
 
 def _pairs(properties: dict[str, str]) -> list[str]:
@@ -237,14 +211,14 @@ class NetworkManager(Backend):
                 _normalize(key, current.get(key, "")) != _normalize(key, value) for key, value in properties.items()
             )
             changed_secrets = {key: value for key, value in secrets.items() if current.get(key, "") != value}
-            old_name = current.get(_NAME, "")
-            renamed = _normalize(_NAME, old_name) != _normalize(_NAME, name)
+            old_name = current.get(utils.CONNECTION_NAME, "")
+            renamed = _normalize(utils.CONNECTION_NAME, old_name) != _normalize(utils.CONNECTION_NAME, name)
             if not changed and not changed_secrets and not renamed:
                 log.debug("profile %s for %s is up to date", name, target)
                 return False
             backup(*self._files(uid))
             if renamed:
-                self._nmcli("connection", "modify", "uuid", uid, _NAME, name)
+                self._nmcli("connection", "modify", "uuid", uid, utils.CONNECTION_NAME, name)
                 log.info("renamed profile %s for %s to %s", old_name, target, name)
                 if not changed and not changed_secrets:
                     return True  # the connection itself is as it was, so it stays up
@@ -318,14 +292,14 @@ class NetworkManager(Backend):
                 return Status(State.CONNECTED)
             if 40 <= state < 100:
                 return Status(State.CONNECTING, failure or "")
-        if failure is not None and state >= _DISCONNECTED:
+        if failure is not None and state >= utils.DEVICE_DISCONNECTED:
             return Status(State.FAILED, failure, refused)
         reason = info.get("GENERAL.REASON", "")
         return Status(State.DISCONNECTED, _reason_text(reason) if _code(reason) else "")
 
     def stored_secrets(self, target: Target, owner: Owner) -> dict[str, str]:
         current = self._read(self.profile_uuid(target, owner)) or {}
-        return {field: current[key] for key, field in _SECRET_FIELDS.items() if current.get(key)}
+        return {field: current[key] for key, field in utils.SECRET_FIELDS.items() if current.get(key)}
 
     # --- profile settings ----------------------------------------------------
 
@@ -453,8 +427,8 @@ class NetworkManager(Backend):
 
     def _read(self, uid: str) -> dict[str, str] | None:
         """The profile's properties, secrets included, or ``None`` if there is no such profile."""
-        result = self._nmcli("--terse", "--show-secrets", "connection", "show", "uuid", uid, allowed=(0, NOT_FOUND))
-        return None if result.returncode == NOT_FOUND else _properties(result.stdout)
+        result = self._nmcli("--terse", "--show-secrets", "connection", "show", "uuid", uid, allowed=(0, utils.NOT_FOUND))
+        return None if result.returncode == utils.NOT_FOUND else _properties(result.stdout)
 
     def _uuids(self) -> list[str]:
         return self._nmcli("--terse", "--fields", "UUID", "connection", "show").stdout.split()
@@ -482,9 +456,9 @@ class NetworkManager(Backend):
     def _device_info(self, device: str) -> dict[str, str] | None:
         result = self._nmcli(
             "--terse", "--fields", "GENERAL.STATE,GENERAL.REASON,GENERAL.CON-UUID", "device", "show", device,
-            allowed=(0, NOT_FOUND),
+            allowed=(0, utils.NOT_FOUND),
         )  # fmt: skip
-        return None if result.returncode == NOT_FOUND else _properties(result.stdout)
+        return None if result.returncode == utils.NOT_FOUND else _properties(result.stdout)
 
     def _available_device(self, target: Target) -> str | None:
         """The device to connect ``target`` on now, or ``None`` if it isn't available (cable out, out of range)."""
@@ -527,15 +501,15 @@ class NetworkManager(Backend):
         reason = info.get("GENERAL.REASON", "")
         code = _code(reason)
         timeout = AuthenticationTimeout(interface=device, seconds=_auth_timeout(owner))
-        if _NO_SECRETS in result.stderr:
+        if utils.NO_SECRETS in result.stderr:
             refused = refusal(self._supplicant_log(start).split("\n"), device)
             if refused is None and Checker.is_full_timeout(seconds, _auth_timeout(owner)):
                 error: PactError = timeout
             else:
-                error = AuthenticationFailed(interface=device, reason=refused or _NO_SECRETS)
-        elif code == _AUTH_TIMEOUT:
+                error = AuthenticationFailed(interface=device, reason=refused or utils.NO_SECRETS)
+        elif code == utils.REASON_AUTH_TIMEOUT:
             error = timeout
-        elif code in _AUTH_FAILED:
+        elif code in utils.REASON_AUTH_FAILED:
             error = AuthenticationFailed(interface=device, reason=_reason_text(reason))
         elif self._available_device(target) is None:  # e.g. the cable was pulled out, which says nothing about the login
             log.info("%s went away; profile %s will be used when it is back", target, name)

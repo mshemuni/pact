@@ -12,24 +12,14 @@ from pathlib import Path
 
 import click
 
+from pact.cli import utils
 from pact.cli.app import App
 from pact.cli.utils import Checker, Fixer
 from pact.client import ConnectorInfo
-from pact.connectors import Connector, Field, FieldKind, Problem
+from pact.connectors import Connector, Field, Problem
+from pact.connectors.utils import FieldKind
 from pact.errors import InvalidProfile, PactError
 from pact.i18n import N_
-
-# Where Click keeps an option's value: a name that no option of pact's own has.
-_GIVEN = "setting "
-_ASKED = "ask "
-
-_METAVARS = {
-    FieldKind.TEXT: N_("TEXT"),
-    FieldKind.NUMBER: N_("NUMBER"),
-    FieldKind.BOOLEAN: N_("YES|NO"),
-    FieldKind.FILE: N_("FILE"),
-}
-
 
 class SettingOption(click.Option):
     """An option for a field. ``key`` is where its value is kept: never the name of one of pact's own options."""
@@ -103,9 +93,9 @@ class SettingsCommand(Command):
             rows = []
             for field in info.fields:
                 if field.secret:
-                    rows.append((flags[_ASKED + field.name], describe(self.app, info, field)))
+                    rows.append((flags[utils.ASKED_PREFIX + field.name], describe(self.app, info, field)))
                 else:
-                    rows.append((f"{flags[_GIVEN + field.name]} {_metavar(self.app, field)}", describe(self.app, info, field)))  # fmt: skip
+                    rows.append((f"{flags[utils.GIVEN_PREFIX + field.name]} {_metavar(self.app, field)}", describe(self.app, info, field)))  # fmt: skip
             if rows:
                 title = self.app.text(N_("Settings of {connector}"), connector=info.name)
                 with formatter.section(title):
@@ -117,7 +107,7 @@ def _options(app: App, taken: set[str]) -> Iterable[click.Parameter]:
     seen = set()
     for info in app.connectors().values():
         for field in info.fields:
-            key = (_ASKED if field.secret else _GIVEN) + field.name
+            key = (utils.ASKED_PREFIX if field.secret else utils.GIVEN_PREFIX) + field.name
             if key in seen:
                 continue
             seen.add(key)
@@ -133,7 +123,7 @@ def _options(app: App, taken: set[str]) -> Iterable[click.Parameter]:
 
 
 def _metavar(app: App, field: Field) -> str:
-    return "|".join(field.choices) if field.choices else app.text(_METAVARS[field.kind])
+    return "|".join(field.choices) if field.choices else app.text(utils.METAVARS[field.kind])
 
 
 def describe(app: App, info: ConnectorInfo, field: Field) -> str:
@@ -164,9 +154,9 @@ def given(app: App, info: ConnectorInfo, options: Mapping[str, object]) -> dict[
     settings: dict[str, object] = {}
     problems = []
     for key, value in options.items():
-        if not key.startswith(_GIVEN) or value is None:
+        if not key.startswith(utils.GIVEN_PREFIX) or value is None:
             continue
-        name = key.removeprefix(_GIVEN)
+        name = key.removeprefix(utils.GIVEN_PREFIX)
         field = fields.get(name)
         if field is None or field.secret:
             problems.append(Problem(name, N_("unknown setting")))
@@ -208,7 +198,7 @@ def _wrong(field: Field) -> Problem:
 def secrets(app: App, info: ConnectorInfo, options: Mapping[str, object], from_stdin: bool) -> dict[str, object]:
     """The secrets asked for with ``--ask-…`` or given on standard input."""
     fields = {field.name: field for field in info.fields if field.secret}
-    asked = [key.removeprefix(_ASKED) for key, value in options.items() if key.startswith(_ASKED) and value]
+    asked = [key.removeprefix(utils.ASKED_PREFIX) for key, value in options.items() if key.startswith(utils.ASKED_PREFIX) and value]
     unknown = [Problem(name, N_("unknown setting")) for name in asked if name not in fields]
     if unknown:
         raise InvalidProfile(unknown, name=options.get("name"))

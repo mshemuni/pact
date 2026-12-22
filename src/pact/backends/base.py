@@ -4,18 +4,13 @@ A backend applies ``EapSettings`` from a connector to the system and reports
 status. It knows nothing about how the settings were obtained.
 """
 
-import enum
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from pact.connectors import EapSettings, Scope
-from pact.i18n import N_
+from pact.backends.utils import State, TargetKind
+from pact.connectors import EapSettings
+from pact.connectors.utils import Scope
 from pact.utils import Checker
-
-
-class TargetKind(enum.StrEnum):
-    WIRED = "wired"
-    WIFI = "wifi"
 
 
 @dataclass(frozen=True)
@@ -76,16 +71,6 @@ class Owner:
         if self.scope is Scope.MACHINE:
             return "machine"
         return f"user:{self.user or '*'}"
-
-
-class State(enum.StrEnum):
-    """A target's state. Each value is an English text that clients translate (Q41)."""
-
-    NOT_CONFIGURED = N_("not configured")  # pact has no profile for the target
-    DISCONNECTED = N_("disconnected")  # the profile exists but isn't in use, e.g. cable out or Wi-Fi out of range
-    CONNECTING = N_("connecting")
-    CONNECTED = N_("connected")
-    FAILED = N_("failed")  # 802.1X authentication failed or timed out
 
 
 @dataclass(frozen=True)

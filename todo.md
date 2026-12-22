@@ -490,6 +490,7 @@ The answers below were given by approving the drafted issues with the defaults p
 - Code is organized in **packages**. A package may have **subpackages**.
 - Every package and subpackage has a **`utils.py`**.
 - `utils.py` holds **static values** as module-level **UPPERCASE** constants.
+- **Every constant and every enum lives in its package's `utils.py`**, never in the module that uses it, private `_NAME` ones included (#86). A value used in two packages is defined once, in the `utils.py` that both can import. Values that change at run time, such as a lock or a set of listeners, aren't constants and stay in their module. Tests aren't covered.
 - `utils.py` holds two classes that contain **only `@staticmethod`s**:
   - **`Fixer`** takes a value, fixes it and returns it. Example: `Fixer.number(value)` converts str, float, int, bool or list to a number.
   - **`Checker`** takes a value and returns a `bool`. Example: `Checker.is_ip(value)`.
@@ -688,8 +689,9 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
+| Q71 | `connectors/server.py`'s `SERVER_FIELDS`, the server-check settings every EAP connector shares, is a tuple of `Field` objects. `Field` is defined in `connectors/base.py`, which imports `connectors/utils.py`, so `utils.py` can't hold it without an import loop (#86). | (a) leave it in `server.py` as an exception to 3.1; (b) move `Field` (and `Problem`) into `connectors/utils.py` too, then `SERVER_FIELDS`; (c) make it a function, `server_fields()`, so it is no constant | (a), as it is now |
 
-None open. The next number is Q71.
+The next number is Q72.
 
 ---
 
@@ -697,6 +699,7 @@ None open. The next number is Q71.
 
 Newest first.
 
+- **2026-12-22**: Solved #86: every constant and enum moved into its package's `utils.py`. The user decided: a lock or a set of listeners stays in its module; a value used twice is defined once (`DBUS_PROPERTIES` in `pact/utils.py`; `IN_USE` and `LOGIN_ERRORS` in `backends/utils.py`, next to `State`, because the root `utils.py` can't import from a subpackage); every module imports the enums from `utils`, and `base.py` no longer re-exports them; tests aren't covered. Recorded in 3.1. Opened Q71 (`SERVER_FIELDS`, which can't move without an import loop).
 - **2026-12-22**: Answered Q66 and Q67 with option (a). Q66: the daemon doesn't protect itself against PyGObject versions that leak a client's files until Pardus gets one; `test_no_file_stays_open` would show it. Q67: the daemon may not write `/etc/krb5.keytab` unless adcli fails without it on the pilot machine (#72). Recorded in 1.4 and 2.4.
 - **2026-12-22**: Answered Q65: no version limit on NetworkManager in pact's package. Where NetworkManager checks that a user can read their connection's files (the fix for CVE-2025-9615), pact refuses a named user's certificate profile with an error that says why. A certificate held in the connection itself (a blob) is to be checked later. Created #83. Recorded in 2.6.
 - **2026-12-22**: Answered Q70 with option (c): for a `user-password` profile, the log and the error say to enter the new password with `pact change --ask-password` or in the GUI, and the GUI asks for it once opened. Created #81 for the message part; the GUI part is noted in the GUI task. Recorded in 2.6.

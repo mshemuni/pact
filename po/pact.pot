@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-22 11:18+0300\n"
+"POT-Creation-Date: 2026-12-22 11:52+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,23 +17,23 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "not configured"
 msgstr ""
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "disconnected"
 msgstr ""
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "connecting"
 msgstr ""
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "connected"
 msgstr ""
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "failed"
 msgstr ""
 
@@ -120,7 +120,7 @@ msgstr ""
 msgid "Stopped waiting. pact's service may still finish the change."
 msgstr ""
 
-#: src/pact/cli/app.py src/pact/cli/__main__.py
+#: src/pact/cli/app.py src/pact/cli/__main__.py src/pact/cli/utils.py
 #, python-brace-format
 msgid "Error: {message}"
 msgstr ""
@@ -625,62 +625,21 @@ msgid "Warning: the new certificate didn't work for {profiles}, so the old one i
 msgstr ""
 
 #: src/pact/cli/__main__.py
-msgid "Usage:"
-msgstr ""
-
-#: src/pact/cli/__main__.py src/pact/cli/settings.py
-msgid "Options"
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Commands"
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Show this message and exit."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "Try '{command} {option}' for help."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Missing command."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Missing argument"
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "No such command {name!r}."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "No such option: {name}"
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Option {name!r} does not take a value."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-msgid "Option {name!r} requires an argument."
-msgstr ""
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "Error: {e.message}"
-msgstr ""
-
-#: src/pact/cli/__main__.py
 msgid "--language must be auto, en or tr"
 msgstr ""
 
 #: src/pact/cli/__main__.py
 msgid "Aborted."
+msgstr ""
+
+#: src/pact/cli/__main__.py src/pact/cli/utils.py
+#, python-brace-format
+msgid "Try '{command} {option}' for help."
+msgstr ""
+
+#: src/pact/cli/__main__.py src/pact/cli/utils.py
+#, python-brace-format
+msgid "No such option: {name}"
 msgstr ""
 
 #: src/pact/cli/__main__.py
@@ -689,23 +648,11 @@ msgid "Did you mean {options}?"
 msgstr ""
 
 #: src/pact/cli/settings.py
-msgid "TEXT"
-msgstr ""
-
-#: src/pact/cli/settings.py
-msgid "NUMBER"
-msgstr ""
-
-#: src/pact/cli/settings.py
-msgid "YES|NO"
-msgstr ""
-
-#: src/pact/cli/settings.py
-msgid "FILE"
-msgstr ""
-
-#: src/pact/cli/settings.py
 msgid "too many arguments"
+msgstr ""
+
+#: src/pact/cli/settings.py src/pact/cli/utils.py
+msgid "Options"
 msgstr ""
 
 #: src/pact/cli/settings.py
@@ -761,6 +708,59 @@ msgstr ""
 
 #: src/pact/cli/settings.py src/pact/connectors/base.py
 msgid "can't hold control characters, or start or end with a space"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Usage:"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Commands"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Show this message and exit."
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Missing command."
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Missing argument"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "No such command {name!r}."
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Option {name!r} does not take a value."
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "Option {name!r} requires an argument."
+msgstr ""
+
+#: src/pact/cli/utils.py
+#, python-brace-format
+msgid "Error: {e.message}"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "TEXT"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "NUMBER"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "YES|NO"
+msgstr ""
+
+#: src/pact/cli/utils.py
+msgid "FILE"
 msgstr ""
 
 #: src/pact/connectors/base.py

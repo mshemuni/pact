@@ -6,11 +6,13 @@ from typing import TypeVar
 
 import click
 
-from pact.backends import Status, TargetKind
+from pact.backends import Status
+from pact.backends.utils import TargetKind
 from pact.cli.agent import Agent
 from pact.cli.utils import Fixer
 from pact.client import Client, ConnectorInfo, ProfileInfo
-from pact.connectors import Problem, Scope
+from pact.connectors import Problem
+from pact.connectors.utils import Scope
 from pact.errors import InvalidProfile, PactError
 from pact.i18n import N_, translate
 from pact.profiles import Profile

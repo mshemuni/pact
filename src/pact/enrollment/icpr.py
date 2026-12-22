@@ -59,11 +59,6 @@ from impacket.uuid import uuidtup_to_bin
 
 from pact.enrollment import utils
 
-# The interface ICertPassage, and the port where a server tells on which port an interface is.
-ICPR = uuidtup_to_bin(("91ae6020-9e3c-11cf-8d7c-00aa00c091be", "0.0"))
-ENDPOINT_MAPPER_PORT = 135
-
-
 class CERTTRANSBLOB(NDRSTRUCT):
     """Bytes and their number (MS-WCCE 2.2.2.2)."""
 
@@ -131,11 +126,11 @@ class Transport(DCERPCTransport):
 
 def find_port(host: str) -> int:
     """The TCP port on which the CA's interface is right now."""
-    transport = Transport(host, ENDPOINT_MAPPER_PORT)
+    transport = Transport(host, utils.ENDPOINT_MAPPER_PORT)
     try:
         dce = transport.get_dce_rpc()
         dce.connect()
-        binding = epm.hept_map(host, ICPR, protocol="ncacn_ip_tcp", dce=dce)
+        binding = epm.hept_map(host, uuidtup_to_bin(utils.ICPR_INTERFACE), protocol="ncacn_ip_tcp", dce=dce)
     finally:
         transport.disconnect()
     return int(DCERPCStringBinding(binding).get_endpoint())
@@ -150,7 +145,7 @@ def connect(task: Mapping[str, str]) -> rpcrt.DCERPC_v5:
     dce.set_auth_type(rpcrt.RPC_C_AUTHN_GSS_NEGOTIATE)
     dce.set_auth_level(rpcrt.RPC_C_AUTHN_LEVEL_PKT_PRIVACY)
     dce.connect()
-    dce.bind(ICPR)
+    dce.bind(uuidtup_to_bin(utils.ICPR_INTERFACE))
     # The CA may take its time to answer. Whoever started this process sets the limit; this is for when they are gone.
     transport.get_socket().settimeout(utils.CA_TIMEOUT)
     return dce

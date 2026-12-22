@@ -21,10 +21,6 @@ from pact.utils import Checker
 
 log = logging.getLogger(__name__)
 
-_CONNECTIONS = "connections"
-_CABLE_PREFIX = "cable_prefix"
-_KNOWN = {_CONNECTIONS: {_CABLE_PREFIX}}
-
 
 @dataclass(frozen=True)
 class Settings:
@@ -53,18 +49,18 @@ def load() -> Settings:
         return Settings()
 
     for section in parser.sections():
-        if section not in _KNOWN:
+        if section not in utils.KNOWN_SETTINGS:
             log.warning("%s: ignoring the unknown section [%s]", path, section)
             continue
         for key in parser[section]:
-            if key not in _KNOWN[section]:
+            if key not in utils.KNOWN_SETTINGS[section]:
                 log.warning("%s: ignoring the unknown setting %s in [%s]", path, key, section)
 
-    prefix = parser.get(_CONNECTIONS, _CABLE_PREFIX, fallback="").strip()
+    prefix = parser.get(utils.CONNECTIONS_SECTION, utils.CABLE_PREFIX_KEY, fallback="").strip()
     if prefix and not Checker.is_cable_prefix(prefix):
         log.error(
             "%s: %s = %r is not 1 to %d letters, digits, '.', '_' or '-'; using %r",
-            path, _CABLE_PREFIX, prefix, utils.CABLE_PREFIX_MAX, utils.CABLE_PREFIX,
+            path, utils.CABLE_PREFIX_KEY, prefix, utils.CABLE_PREFIX_MAX, utils.CABLE_PREFIX,
         )  # fmt: skip
         prefix = ""
     return Settings(cable_prefix=prefix or utils.CABLE_PREFIX)

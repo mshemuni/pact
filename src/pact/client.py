@@ -16,8 +16,10 @@ import os
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from pact.backends import State, Status
-from pact.connectors import Connector, FieldKind, Problem
+from pact.backends import Status
+from pact.backends.utils import State
+from pact.connectors import Connector, Problem
+from pact.connectors.utils import FieldKind
 from pact.daemon import utils, wire
 from pact.daemon.wire import CertificateInfo, ConnectorInfo, ProfileInfo
 from pact.enrollment.dns_name import DnsName

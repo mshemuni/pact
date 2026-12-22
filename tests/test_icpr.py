@@ -11,11 +11,12 @@ import threading
 
 import pytest
 
-from pact.enrollment.adcs import _COMMAND, talk_to_ca
+from pact.enrollment.adcs import talk_to_ca
 
 pytest.importorskip("impacket", reason="needs python3-impacket")
 
 from impacket.dcerpc.v5 import epm, rpcrt  # noqa: E402
+from impacket.uuid import uuidtup_to_bin  # noqa: E402
 
 from pact.enrollment import icpr, utils  # noqa: E402
 
@@ -75,7 +76,7 @@ def ask(monkeypatch):
             transport.set_connect_timeout(5)
             dce = transport.get_dce_rpc()
             dce.connect()
-            dce.bind(icpr.ICPR)
+            dce.bind(uuidtup_to_bin(utils.ICPR_INTERFACE))
             return dce
 
         monkeypatch.setattr(icpr, "connect", connect)
@@ -143,7 +144,7 @@ def test_a_ca_that_hangs_up(monkeypatch):
         connection.close()
 
     threading.Thread(target=hang_up, daemon=True).start()
-    monkeypatch.setattr(icpr, "ENDPOINT_MAPPER_PORT", server.getsockname()[1])
+    monkeypatch.setattr(utils, "ENDPOINT_MAPPER_PORT", server.getsockname()[1])
     told = []
     icpr.talk(REQUEST, told.append)
     assert told == [{"failed": "ConnectionError: the connection was closed"}]
@@ -157,7 +158,7 @@ def test_finding_the_port(monkeypatch):
                 item[name] = value
             return item.getData()
 
-        interface = floor(epm.EPMRPCInterface, InterfaceUUID=icpr.ICPR[:16], MajorVersion=0, MinorVersion=0)
+        interface = floor(epm.EPMRPCInterface, InterfaceUUID=uuidtup_to_bin(utils.ICPR_INTERFACE)[:16], MajorVersion=0, MinorVersion=0)
         syntax = floor(epm.EPMRPCDataRepresentation, DataRepUuid=b"\0" * 16, MajorVersion=2, MinorVersion=0)
         protocol = floor(epm.EPMProtocolIdentifier, ProtIdentifier=epm.FLOOR_RPCV5_IDENTIFIER)
         address = floor(epm.EPMHostAddr, Ip4addr=socket.inet_aton("127.0.0.1"))
@@ -178,7 +179,7 @@ def test_finding_the_port(monkeypatch):
         return response.getData()
 
     server = FakeCa(EPM, 3, reply)
-    monkeypatch.setattr(icpr, "ENDPOINT_MAPPER_PORT", server.port)
+    monkeypatch.setattr(utils, "ENDPOINT_MAPPER_PORT", server.port)
     assert icpr.find_port("127.0.0.1") == 49777
 
 
@@ -202,7 +203,7 @@ def test_everything_is_encrypted(monkeypatch):
 
 def test_the_real_process(monkeypatch):
     """Nothing listens on the endpoint mapper's port of this address, so nothing is sent."""
-    assert _COMMAND == [sys.executable, "-I", "-m", "pact.enrollment.icpr"]
+    assert utils.ICPR_COMMAND == [sys.executable, "-I", "-m", "pact.enrollment.icpr"]
     exchange = talk_to_ca(REQUEST | {"host": "127.0.0.2"}, "/nonexistent")
     assert not exchange.sent
     assert "Error" in exchange.reason

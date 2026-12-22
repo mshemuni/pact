@@ -1,7 +1,54 @@
 """Utilities of the connectors package. See CONTRIBUTING.md for the convention."""
 
+import enum
+
 from pact.utils import Checker as _Checker
 from pact.utils import Fixer as _Fixer
+from pact.utils import Part
+
+
+class Scope(enum.StrEnum):
+    """Who authenticates (todo.md 1.2)."""
+
+    MACHINE = "machine"
+    USER = "user"
+
+
+class FieldKind(enum.StrEnum):
+    """What kind of value a setting takes. Front ends pick their input widget from it."""
+
+    TEXT = "text"
+    NUMBER = "number"
+    BOOLEAN = "boolean"  # yes/no
+    CHOICE = "choice"
+    FILE = "file"  # path to an existing file
+
+
+class EapMethod(enum.StrEnum):
+    TLS = "tls"
+    PEAP = "peap"
+    TTLS = "ttls"
+
+
+class InnerMethod(enum.StrEnum):
+    """The inner method of PEAP or TTLS."""
+
+    MSCHAPV2 = "mschapv2"
+    PAP = "pap"
+
+
+# Which inner methods each tunnelled method allows (todo.md 1.2: PEAP-MSCHAPv2, EAP-TTLS/PAP).
+INNER_METHODS = {
+    EapMethod.PEAP: {InnerMethod.MSCHAPV2},
+    EapMethod.TTLS: {InnerMethod.PAP, InnerMethod.MSCHAPV2},
+}
+
+# Which setting of the Certificate connector a finding about each part of a client certificate is reported on.
+FIELD_OF_PART = {
+    Part.CERTIFICATE: "client_cert",
+    Part.KEY: "private_key",
+    Part.PASSWORD: "private_key_password",
+}
 
 # Python entry-point group that lists connectors, pact's own and third-party ones.
 ENTRY_POINT_GROUP = "pact.connectors"

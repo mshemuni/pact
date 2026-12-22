@@ -9,7 +9,6 @@ so no password is needed.
 import base64
 import contextlib
 import os
-import re
 import socket
 import subprocess
 import tempfile
@@ -23,16 +22,6 @@ from pact.errors import CommandFailed, DnsHostNameWrong, MachineAccountMissing
 
 # Runs a command with extra environment variables and returns its output. Raises ``CommandFailed``.
 Runner = Callable[[list[str], Mapping[str, str]], str]
-
-# "   3 PC1$@EXAMPLE.ORG", in what klist prints about a keytab.
-_ENTRY = re.compile(r"\s*\d+\s+([^\s/@]+\$)@(\S+)\s*")
-
-# The exit statuses a shell gives for a command that took too long or couldn't be started.
-_TIMED_OUT = 124
-_NOT_STARTED = 127
-
-# RFC 4515: the characters with a meaning in an LDAP filter.
-_FILTER = str.maketrans({c: f"\\{ord(c):02x}" for c in "\\*()\0"})
 
 
 @dataclass(frozen=True)
@@ -60,10 +49,10 @@ def run_tool(command: list[str], variables: Mapping[str, str]) -> str:
         )  # fmt: skip
     except subprocess.TimeoutExpired:
         raise CommandFailed(
-            command=" ".join(command), status=_TIMED_OUT, output=f"no answer within {utils.TOOL_TIMEOUT} seconds"
+            command=" ".join(command), status=utils.SHELL_TIMED_OUT, output=f"no answer within {utils.TOOL_TIMEOUT} seconds"
         ) from None
     except OSError as error:
-        raise CommandFailed(command=" ".join(command), status=_NOT_STARTED, output=error.strerror or str(error)) from None
+        raise CommandFailed(command=" ".join(command), status=utils.SHELL_NOT_STARTED, output=error.strerror or str(error)) from None
     if process.returncode != 0:
         output = Fixer.to_line(process.stderr) or Fixer.to_line(process.stdout)
         raise CommandFailed(command=" ".join(command), status=process.returncode, output=output)
@@ -78,7 +67,7 @@ def machine_account(run: Runner = run_tool) -> Account:
     """
     if not Path(utils.KEYTAB).exists():
         raise MachineAccountMissing(path=str(utils.KEYTAB))
-    entries = map(_ENTRY.fullmatch, run(["klist", "-k", str(utils.KEYTAB)], {}).splitlines())
+    entries = map(utils.KEYTAB_ENTRY.fullmatch, run(["klist", "-k", str(utils.KEYTAB)], {}).splitlines())
     accounts = sorted({(entry[1], entry[2]) for entry in entries if entry})
     if len(accounts) > 1:
         # adcli and Samba cut the name to what Active Directory allows.
@@ -133,7 +122,7 @@ def read_dns_host_name(account: Account, controller: str, cache: str, run: Runne
     output = run(
         ["ldapsearch", "-Q", "-Y", "GSSAPI", "-N", "-O", "minssf=56", "-H", f"ldap://{controller}",
          "-LLL", "-o", "ldif-wrap=no", "-b", base,
-         f"(&(objectClass=computer)(sAMAccountName={account.name.translate(_FILTER)}))", "dNSHostName"],
+         f"(&(objectClass=computer)(sAMAccountName={account.name.translate(utils.LDAP_FILTER_ESCAPES)}))", "dNSHostName"],
         {"KRB5CCNAME": cache},
     )  # fmt: skip
     if not _ldif_value(output, "dn") and not _ldif_value(output, "dNSHostName"):
