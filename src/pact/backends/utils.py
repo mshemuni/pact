@@ -52,6 +52,16 @@ NO_SECRETS = "Secrets were required, but not provided"
 # Its timer can end a little early: 9.8 of 10 seconds was seen.
 TIMER_MARGIN = 2
 
+# NetworkManager's helper program, by where Debian and upstream install it. Since the fix for CVE-2025-9615
+# (1.52.2, 1.54.3, 1.56 and later), NetworkManager reads a named user's certificates and keys through it as
+# that user (#83). The helper takes its command on standard input, each argument ended by a NUL byte, and
+# exits with HELPER_MISSING_ARGUMENTS for a command it knows but got no arguments for, or with
+# HELPER_UNKNOWN_COMMAND for one it doesn't know. Without arguments, it reads no file.
+NM_DAEMON_HELPERS = (Path("/usr/lib/NetworkManager/nm-daemon-helper"), Path("/usr/libexec/nm-daemon-helper"))
+HELPER_READ_AS_USER = "read-file-as-user"
+HELPER_UNKNOWN_COMMAND = 1
+HELPER_MISSING_ARGUMENTS = 2
+
 # pact's profiles win over NetworkManager's automatic ones, as in the pilot.
 AUTOCONNECT_PRIORITY = 50
 

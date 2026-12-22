@@ -45,6 +45,13 @@ class Dummy(Connector):
         )
 
 
+class Keyed(Dummy):
+    """Dummy with a private key file (#83). The key isn't used: only that it is private counts."""
+
+    name = "keyed"
+    fields = (*Dummy.fields, Field("key", FieldKind.FILE, "Private key", required=False, private=True))
+
+
 class MachineOnly(Dummy):
     name = "machine-only"
     scopes = frozenset({Scope.MACHINE})
@@ -67,6 +74,7 @@ class FakeBackend(Backend):
         self.logins = []  # (target, owner) of every login that was tried
         self.failures = {}  # (target, owner) -> the error of its last login, if it failed
         self.refused_files = set()  # client certificates that every network refuses
+        self.checked_files = None  # what checks_private_files() says (#83)
 
     def apply(self, target, owner, settings, connect=True):
         self.calls.append(("apply", target, owner))
@@ -86,6 +94,10 @@ class FakeBackend(Backend):
                         self.in_use[target] = owner
                 raise
         return True
+
+    def checks_private_files(self):
+        self.calls.append(("checks_private_files",))
+        return self.checked_files
 
     def connect(self, target, owner):
         self.calls.append(("connect", target, owner))

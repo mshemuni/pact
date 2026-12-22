@@ -26,6 +26,11 @@ class Field:
     ``label`` and ``help`` are English source texts, marked with ``N_()``.
     Each client translates them into its user's language, in the connector's
     gettext domain (Q41). A ``secret`` field's value is never logged or shown back.
+
+    A ``private`` file field holds a private key, or may, such as a PKCS#12
+    file. Its copy stays readable only by root (Q59), so NetworkManager
+    versions that check a user's access refuse it in a named user's
+    connection (CVE-2025-9615, #83).
     """
 
     name: str
@@ -34,6 +39,7 @@ class Field:
     help: str = ""
     required: bool = True
     secret: bool = False
+    private: bool = False
     default: object = None
     choices: tuple[str, ...] = ()
 
@@ -41,6 +47,8 @@ class Field:
         object.__setattr__(self, "kind", FieldKind(self.kind))
         if (self.kind is FieldKind.CHOICE) != bool(self.choices):
             raise ValueError(f"field {self.name!r}: choices are given if and only if the kind is 'choice'")
+        if self.private and self.kind is not FieldKind.FILE:
+            raise ValueError(f"field {self.name!r}: only a file can be private")
 
 
 @dataclass(frozen=True)

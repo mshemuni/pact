@@ -7,7 +7,7 @@ import stat
 from pathlib import Path
 
 import pytest
-from fakes import Dummy, FakeBackend, MachineOnly
+from fakes import Dummy, FakeBackend, Keyed, MachineOnly
 
 from pact import utils
 from pact.backends import Owner, State, Target
@@ -36,7 +36,7 @@ def backend():
 
 @pytest.fixture
 def profiles(backend):
-    return Profiles(backend, {"dummy": Dummy, "machine-only": MachineOnly, "none": NoAuth})
+    return Profiles(backend, {"dummy": Dummy, "keyed": Keyed, "machine-only": MachineOnly, "none": NoAuth})
 
 
 @pytest.fixture
@@ -549,3 +549,67 @@ def test_file_modes_respect_a_restrictive_umask(profiles):
     finally:
         os.umask(old)
     assert stat.S_IMODE(profile_file().stat().st_mode) == 0o600
+
+
+# --- NetworkManager versions that check a user's files (CVE-2025-9615, #83) ----------------------------------
+
+UNREADABLE_KEY = "NetworkManager here doesn't let a user's connection use a private key only root can read; use a username and password profile instead"  # fmt: skip
+
+
+@pytest.fixture
+def key(tmp_path):
+    path = tmp_path / "keys" / "key.pem"
+    path.parent.mkdir()
+    path.write_bytes(b"a private key")
+    return str(path)
+
+
+def keyed(key, **overrides):
+    return make(**{"connector": "keyed", "scope": Scope.USER, "user": "alice", "key": key} | overrides)
+
+
+def test_a_users_private_key_is_refused_where_networkmanager_checks(profiles, backend, key):
+    backend.checked_files = True
+    assert [(p.field, p.message()) for p in profiles.check(keyed(key))] == [("key", UNREADABLE_KEY)]
+    with pytest.raises(InvalidProfile) as caught:
+        profiles.save(keyed(key))
+    assert fields(caught) == {"key": UNREADABLE_KEY}
+    assert profiles.names() == [] and backend.profiles == {}
+    assert all_files(utils.FILES_DIR) == []  # nor is the key copied
+
+
+def test_a_stored_one_can_no_longer_be_applied(profiles, backend, key):
+    """Such as after NetworkManager was updated. ``pact check`` lists it, as ``check`` finds it."""
+    profiles.save(keyed(key))
+    backend.checked_files = True
+    with pytest.raises(InvalidProfile) as caught:
+        profiles.apply("office")
+    assert fields(caught) == {"key": UNREADABLE_KEY}
+    assert [p.field for p in profiles.check(profiles.load("office"))] == ["key"]
+
+
+@pytest.mark.parametrize("checked", [False, None], ids=["no check", "can't tell"])
+def test_a_users_private_key_is_used_where_networkmanager_doesnt_check(profiles, backend, key, checked, caplog):
+    backend.checked_files = checked
+    assert profiles.check(keyed(key)) == []
+    assert profiles.save(keyed(key)) is True
+    unclear = "it isn't known whether NetworkManager lets alice's connection use a private key" in caplog.text
+    assert unclear is (checked is None)
+
+
+@pytest.mark.parametrize(
+    "whose", [{"scope": Scope.MACHINE, "user": None}, {"scope": Scope.USER, "user": None}], ids=["machine", "any user"]
+)
+def test_machine_and_any_user_profiles_may_have_a_private_key(profiles, backend, key, whose):
+    """Their connections aren't limited to a user, so NetworkManager doesn't check them."""
+    backend.checked_files = True
+    assert profiles.save(keyed(key, **whose)) is True
+    assert ("checks_private_files",) not in backend.calls
+
+
+def test_profiles_without_a_private_key_dont_ask(profiles, backend, key, ca_cert):
+    """A CA certificate is public: users may read it (Q59). Making that so is another issue."""
+    backend.checked_files = True
+    assert profiles.save(keyed(None, ca_cert=str(ca_cert))) is True
+    assert profiles.save(make(name="other", target=WIFI, scope=Scope.USER, user="alice", ca_cert=str(ca_cert))) is True
+    assert ("checks_private_files",) not in backend.calls
