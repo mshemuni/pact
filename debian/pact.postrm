@@ -1,0 +1,89 @@
+#!/bin/sh
+# Removing pact leaves its connections, profiles and certificates, so the PC stays on the network.
+# Purging also deletes pact's own NetworkManager connections, /etc/pact and /var/lib/pact.
+# The backups in /var/backups/pact always stay (Q60).
+set -e
+
+delete_connections() {
+	# pact's code is gone by now, so this finds its connections as the NetworkManager backend
+	# names them (src/pact/backends/networkmanager.py: profile_uuid), from the profiles left in
+	# /etc/pact/profiles. Each connection's file is backed up first, and nmcli deletes it.
+	command -v python3 >/dev/null 2>&1 || { echo "pact: python3 is missing; pact's connections stay" >&2; return 0; }
+	command -v nmcli >/dev/null 2>&1 || { echo "pact: nmcli is missing; pact's connections stay" >&2; return 0; }
+	python3 -I - <<'PYTHON' || echo "pact: some of pact's connections could not be deleted" >&2
+import configparser, datetime, pathlib, shutil, subprocess, sys, uuid
+
+profiles = sorted(pathlib.Path("/etc/pact/profiles").glob("*.ini"))
+machine = pathlib.Path("/etc/machine-id")
+if not profiles or not machine.is_file():
+    sys.exit(0)
+machine_id = machine.read_text().strip()
+
+wanted = set()
+for path in profiles:
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read(path, encoding="utf-8")
+        profile = parser["profile"]
+    except (configparser.Error, KeyError, UnicodeDecodeError):
+        print(f"pact: {path} can't be read; its connection stays", file=sys.stderr)
+        continue
+    if profile.get("wired"):
+        target = f"wired:{profile['wired']}"
+    elif profile.get("wifi"):
+        target = f"wifi:{profile['wifi']}"
+    else:
+        continue
+    owner = "machine" if profile.get("scope", "machine") == "machine" else f"user:{profile.get('user') or '*'}"
+    wanted.add(str(uuid.uuid5(uuid.NAMESPACE_DNS, f"pact/{machine_id}/{target}/{owner}")))
+
+result = subprocess.run(["nmcli", "--terse", "--fields", "UUID,FILENAME", "connection", "show"],
+                        capture_output=True, text=True)
+if result.returncode != 0:
+    print("pact: NetworkManager isn't running; pact's connections stay", file=sys.stderr)
+    sys.exit(1)
+found = {}
+for line in result.stdout.splitlines():
+    uid, _, filename = line.partition(":")
+    if uid in wanted:
+        found[uid] = filename.replace("\\:", ":")
+if not found:
+    sys.exit(0)
+
+backups = pathlib.Path("/var/backups/pact")
+backups.mkdir(mode=0o700, parents=True, exist_ok=True)
+stamp = datetime.datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
+directory = backups / stamp
+for n in range(2, 1000):
+    try:
+        directory.mkdir(mode=0o700)
+        break
+    except FileExistsError:
+        directory = backups / f"{stamp}-{n}"
+
+failed = False
+for uid, filename in sorted(found.items()):
+    if filename:
+        source = pathlib.Path(filename)
+        copy = directory / source.relative_to("/")
+        copy.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            shutil.copy2(source, copy)
+        except OSError as error:
+            print(f"pact: can't back up {source}: {error}; its connection stays", file=sys.stderr)
+            failed = True
+            continue
+    if subprocess.run(["nmcli", "connection", "delete", "uuid", uid], stdout=subprocess.DEVNULL).returncode != 0:
+        failed = True
+sys.exit(1 if failed else 0)
+PYTHON
+}
+
+if [ "$1" = "purge" ]; then
+	delete_connections
+	rm -rf /etc/pact /var/lib/pact /run/pact
+fi
+
+#DEBHELPER#
+
+exit 0

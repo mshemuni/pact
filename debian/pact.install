@@ -1,0 +1,6 @@
+system/pact.service usr/lib/systemd/system/
+system/pact-renew.service usr/lib/systemd/system/
+system/pact-renew.timer usr/lib/systemd/system/
+system/tr.org.pardus.pact.conf usr/share/dbus-1/system.d/
+system/tr.org.pardus.pact.service usr/share/dbus-1/system-services/
+system/tr.org.pardus.pact.policy usr/share/polkit-1/actions/

@@ -1,0 +1,29 @@
+#!/usr/bin/make -f
+
+export PYBUILD_NAME = pact
+export PYBUILD_DESTDIR = debian/pact
+# The tests read po/ and src/ next to them, and import pact from the build directory.
+export PYBUILD_TEST_ARGS = {dir}/tests
+
+# Where pybuild installs pact; dh_python3 moves it to python3/dist-packages later.
+SITE = $$(echo debian/pact/usr/lib/python3*/dist-packages)
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_auto_install:
+	dh_auto_install
+	install -d debian/pact/usr/share/locale/tr/LC_MESSAGES
+	msgfmt --check --output-file=debian/pact/usr/share/locale/tr/LC_MESSAGES/pact.mo po/tr.po
+	install -d debian/pact/usr/share/bash-completion/completions \
+		debian/pact/usr/share/zsh/vendor-completions \
+		debian/pact/usr/share/fish/vendor_completions.d
+	_PACT_COMPLETE=bash_source PYTHONPATH=$(SITE) python3 -m pact.cli > debian/pact/usr/share/bash-completion/completions/pact
+	_PACT_COMPLETE=zsh_source PYTHONPATH=$(SITE) python3 -m pact.cli > debian/pact/usr/share/zsh/vendor-completions/_pact
+	_PACT_COMPLETE=fish_source PYTHONPATH=$(SITE) python3 -m pact.cli > debian/pact/usr/share/fish/vendor_completions.d/pact.fish
+	find debian/pact -name __pycache__ -prune -exec rm -rf {} +
+
+# The daemon is started at once and restarted after an upgrade; its connections stay up meanwhile.
+# The timer starts pact-renew.service, which is neither enabled nor started itself.
+override_dh_installsystemd:
+	dh_installsystemd pact.service pact-renew.timer
