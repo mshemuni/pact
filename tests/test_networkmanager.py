@@ -1326,3 +1326,8 @@ def test_only_a_refusal_of_this_machine_counts_for_its_certificate():
     assert refuses_us("the login was refused") is True
     assert refuses_us("the server's certificate was not accepted (Domain mismatch)") is False
     assert refuses_us(None) is False and refuses_us("") is False
+
+
+def test_the_backend_asks_the_helper(fake):
+    backend = NetworkManager(run=fake, machine_id=MACHINE_ID, private_files=lambda: True)
+    assert backend.checks_private_files() is True

@@ -129,3 +129,10 @@ class Backend(ABC):
         without them, such as the daily run, gets them from here. Secrets that
         aren't stored are left out; no profile gives an empty dict.
         """
+
+    def checks_private_files(self) -> bool | None:
+        """Whether a named user's profile works only with files that user can read (CVE-2025-9615, #83).
+
+        ``None`` when it can't be told. A backend without such a check keeps this.
+        """
+        return None

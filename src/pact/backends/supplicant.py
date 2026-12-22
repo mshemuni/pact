@@ -35,6 +35,32 @@ def run_command(command: list[str], stdin: str | None = None) -> Result:
     return Result(process.returncode, process.stdout, process.stderr)
 
 
+def checks_private_files() -> bool | None:
+    """Whether NetworkManager reads a named user's certificates and keys as that user (CVE-2025-9615, #83).
+
+    It asks NetworkManager's helper whether it knows the command for that,
+    without arguments, so no file is read. A backported fix keeps the old
+    version number, so the version can't tell. ``None`` when this can't tell
+    either. The helper on disk is the one the next start of NetworkManager
+    uses, so an update that the running NetworkManager doesn't have yet
+    counts too: its profiles would stop working at the next restart.
+    """
+    helper = next((path for path in utils.NM_DAEMON_HELPERS if path.is_file()), None)
+    if helper is None:
+        return None
+    try:
+        result = run_command([str(helper)], utils.HELPER_READ_AS_USER + "\0")
+    except OSError as error:
+        log.warning("can't run %s: %s", helper, error)
+        return None
+    if result.returncode == utils.HELPER_MISSING_ARGUMENTS:
+        return True
+    if result.returncode == utils.HELPER_UNKNOWN_COMMAND:
+        return False
+    log.warning("%s gave exit status %d, so it isn't known whether NetworkManager checks a user's files", helper, result.returncode)  # fmt: skip
+    return None
+
+
 def read_supplicant_log(since: float) -> str:
     """What wpa_supplicant has written to the journal since ``since``."""
     run_command(["journalctl", "--sync"])  # so the latest messages are in it

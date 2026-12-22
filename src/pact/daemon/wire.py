@@ -71,6 +71,7 @@ def _pack_field(field: Field) -> Plain:
         "help": field.help,
         "required": field.required,
         "secret": field.secret,
+        "private": field.private,
         "choices": list(field.choices),
     }
     if field.default is not None:

@@ -173,7 +173,7 @@ class Profiles:
         """
         connector, settings, problems = self._prepare(profile)
         if connector is not None:
-            problems = one_per_field([*problems, *connector.validate(settings)])
+            problems = one_per_field([*problems, *connector.validate(settings), *self._unreadable(profile, connector, settings)])  # fmt: skip
         return problems
 
     def save(self, profile: Profile) -> bool:
@@ -252,7 +252,7 @@ class Profiles:
             raise InvalidProfile(problems, name=profile.name)
 
         settings, created, used, problems = self._copy_files(profile.name, connector, settings)
-        problems = one_per_field([*problems, *connector.validate(settings)])
+        problems = one_per_field([*problems, *connector.validate(settings), *self._unreadable(profile, connector, settings)])  # fmt: skip
         if problems:
             _delete(created)
             raise InvalidProfile(problems, name=profile.name)
@@ -354,6 +354,27 @@ class Profiles:
             stored = self._backend.stored_secrets(profile.target, owner)
             settings |= {name: stored[name] for name in missing if stored.get(name)}
         return connector, settings, problems
+
+    def _unreadable(self, profile: Profile, connector: Connector, settings: Mapping[str, object]) -> list[Problem]:
+        """A problem for each private key of a named user's profile, where the backend needs the user to read it (#83).
+
+        Copies of private keys stay readable only by root (Q59). Machine and
+        any-user profiles aren't limited to a user, so they aren't checked.
+        When the backend can't tell, the profile is let through, so an
+        unclear answer never blocks a profile that would work.
+        """
+        if profile.scope is not Scope.USER or profile.user is None:
+            return []
+        fields = [f.name for f in connector.fields if f.private and not Connector.is_missing(settings.get(f.name))]
+        if not fields:
+            return []
+        checked = self._backend.checks_private_files()
+        if checked is None:
+            log.warning("profile %s: it isn't known whether NetworkManager lets %s's connection use a private key only root can read", profile.name, profile.user)  # fmt: skip
+        if not checked:
+            return []
+        message = N_("NetworkManager here doesn't let a user's connection use a private key only root can read; use a username and password profile instead")  # fmt: skip
+        return [Problem(name, message) for name in fields]
 
     def _conflict(self, profile: Profile, owner: Owner) -> Problem | None:
         """A problem if another stored profile already covers the same target and owner (Q46)."""

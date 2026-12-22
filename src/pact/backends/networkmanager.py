@@ -41,6 +41,7 @@ from pact.backends import utils
 from pact.backends.base import Backend, Owner, Status, Target
 from pact.backends.logins import Logins
 from pact.backends.supplicant import (
+    checks_private_files,
     Result,
     SupplicantFeed,
     SupplicantLog,
@@ -167,6 +168,7 @@ class NetworkManager(Backend):
         supplicant_log: SupplicantLog = read_supplicant_log,
         supplicant_feed: SupplicantFeed = follow_supplicant_log,
         logins: Logins | None = None,
+        private_files: Callable[[], bool | None] = checks_private_files,
     ) -> None:
         if not Checker.is_cable_prefix(cable_prefix):
             raise ValueError(f"not a valid cable prefix: {cable_prefix!r}")
@@ -177,6 +179,10 @@ class NetworkManager(Backend):
         self._supplicant_log = supplicant_log
         self._supplicant_feed = supplicant_feed
         self._logins = logins if logins is not None else Logins()
+        self._private_files = private_files
+
+    def checks_private_files(self) -> bool | None:
+        return self._private_files()
 
     # --- names ---------------------------------------------------------------
 

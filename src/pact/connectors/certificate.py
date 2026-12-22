@@ -42,6 +42,7 @@ class Certificate(Connector):
                 "A PEM or DER certificate, or a PKCS#12 file (.p12, .pfx) that holds the certificate "
                 "and its key."
             ),
+            private=True,  # a PKCS#12 file holds the key too
         ),
         Field(
             "private_key",
@@ -49,6 +50,7 @@ class Certificate(Connector):
             N_("Private key"),
             help=N_("The certificate's private key, in PEM or DER. Leave it empty when the certificate file holds the key."),
             required=False,
+            private=True,
         ),
         Field(
             "private_key_password",
