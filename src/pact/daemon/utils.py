@@ -89,6 +89,7 @@ BUS_XML = f"""
       <arg name="name" type="s" direction="in"/>
       <arg name="state" type="s" direction="out"/>
       <arg name="reason" type="s" direction="out"/>
+      <arg name="refused" type="b" direction="out"/>
     </method>
     <method name="ReadProfile">
       <arg name="name" type="s" direction="in"/>

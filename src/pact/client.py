@@ -63,8 +63,8 @@ class Client:
         return [wire.unpack_info(profile) for profile in profiles]
 
     def status(self, name: str) -> Status:
-        state, reason = self._call("GetStatus", "(s)", name)
-        return Status(State(state), reason)
+        state, reason, refused = self._call("GetStatus", "(s)", name)
+        return Status(State(state), reason, refused)
 
     def certificates(self) -> list[CertificateInfo]:
         """The certificates that pact requests itself, and how renewing them goes."""

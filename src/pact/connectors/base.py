@@ -136,6 +136,9 @@ class Connector(ABC):
     label: ClassVar[str]  # shown in the front ends; English, marked with N_()
     scopes: ClassVar[frozenset[Scope]]
     fields: ClassVar[tuple[Field, ...]] = ()
+    # What a user can do when the network refuses their profile, such as give a new password (#81). English,
+    # marked with N_(), with {profile} for the profile's name. Empty when there is nothing to tell.
+    after_refusal: ClassVar[str] = ""
     domain: ClassVar[str] = utils.TEXT_DOMAIN  # gettext domain of the texts above
 
     def __init__(self) -> None:

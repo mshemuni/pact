@@ -179,6 +179,45 @@ def test_the_network_refuses_alice(daemon):
     assert daemon.announced == [("wired-alice", REFUSED, True)]
 
 
+WHAT_TO_DO = "Give {profile} a new password."
+
+
+def test_a_refusal_logs_what_the_user_can_do(daemon, monkeypatch, caplog):
+    """Q68, Q70, #81: pact has no window to ask with, so it says what to do."""
+    monkeypatch.setattr(Dummy, "after_refusal", WHAT_TO_DO)
+    daemon.add(MACHINE, ALICE)
+    daemon.backend.errors[CABLE, ALICE] = REFUSED
+    daemon.after(daemon.logind.log_in, "alice")
+    assert "wired:eno1: the network refused profile wired-alice. Give wired-alice a new password." in caplog.text
+    assert caplog.text.count("a new password") == 1  # only the network that refused
+
+
+def test_no_answer_says_nothing_about_the_password(daemon, monkeypatch, caplog):
+    monkeypatch.setattr(Dummy, "after_refusal", WHAT_TO_DO)
+    daemon.add(MACHINE, ALICE, targets=[CABLE])
+    daemon.backend.errors[CABLE, ALICE] = SILENT
+    daemon.after(daemon.logind.log_in, "alice")
+    assert "could not log in" in caplog.text
+    assert "new password" not in caplog.text
+
+
+def test_a_refused_machine_profile_says_nothing_about_a_password(daemon, monkeypatch, caplog):
+    monkeypatch.setattr(Dummy, "after_refusal", WHAT_TO_DO)
+    daemon.add(MACHINE, targets=[CABLE])
+    daemon.backend.errors[CABLE, MACHINE] = REFUSED
+    with pytest.raises(AuthenticationFailed):
+        daemon.service.connect(Caller(0), "wired-machine")
+    assert "new password" not in caplog.text
+
+
+def test_a_connector_with_nothing_to_tell(daemon, caplog):
+    daemon.add(MACHINE, ALICE, targets=[CABLE])
+    daemon.backend.errors[CABLE, ALICE] = REFUSED
+    daemon.after(daemon.logind.log_in, "alice")
+    assert "could not log in" in caplog.text
+    assert "the network refused profile" not in caplog.text
+
+
 def test_the_screen_is_locked_or_someone_logs_in_over_ssh(daemon):
     daemon.add(MACHINE, ALICE, BOB)
     daemon.after(daemon.logind.log_in, "alice")

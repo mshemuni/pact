@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-22 11:59+0300\n"
+"POT-Creation-Date: 2026-12-22 12:09+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -497,6 +497,11 @@ msgid "{name}: no problems found"
 msgstr ""
 
 #: src/pact/cli/commands.py
+#, python-brace-format
+msgid "Warning: the network refused the last login with {name}. {what_to_do}"
+msgstr ""
+
+#: src/pact/cli/commands.py
 msgid "You have no profiles to check."
 msgstr ""
 
@@ -904,6 +909,11 @@ msgstr ""
 
 #: src/pact/connectors/password.py
 msgid "Username and password"
+msgstr ""
+
+#: src/pact/connectors/password.py
+#, python-brace-format
+msgid "If your password changed, enter the new one with `pact change {profile} --ask-password`."
 msgstr ""
 
 #: src/pact/connectors/password.py

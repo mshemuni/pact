@@ -29,6 +29,7 @@ def test_connectors_keep_everything_a_form_needs(connector):
     assert info.fields == connector.fields
     assert (info.name, info.label, info.scopes) == (connector.name, connector.label, connector.scopes)
     assert info.domain == "pact"
+    assert info.after_refusal == connector.after_refusal
     assert info.text(info.label) == connector.label
     assert info.text("") == ""  # gettext would give the catalog's header
 
@@ -58,7 +59,7 @@ def test_settings_that_arent_given_are_left_out():
     [
         wire.ProfileInfo("broken", own=False, broken=True),
         wire.ProfileInfo("office", True, False, Target.wired("eno1"), Scope.USER, "alice", "certificate",
-                         Status(State.FAILED, "the login was refused")),
+                         Status(State.FAILED, "the login was refused", refused=True)),
         wire.ProfileInfo("wifi", False, True, Target.wifi("Corp"), Scope.MACHINE, None, "none", None),
     ],
 )  # fmt: skip

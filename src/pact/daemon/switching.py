@@ -29,6 +29,7 @@ from pact.daemon.access import account_name, user_id
 from pact.daemon.screen import Person, Screen
 from pact.errors import AuthenticationFailed, PactError, ProfileNotFound
 from pact.files import write_file
+from pact.i18n import translate
 from pact.profiles import Profile, Profiles
 
 log = logging.getLogger(__name__)
@@ -174,13 +175,27 @@ class Switcher:
 
         ``person`` is who it was tried for, by default whoever is at the screen.
         """
-        if profile.scope is Scope.MACHINE or self._state(profile) in backends_utils.IN_USE:  # e.g. with its previous settings (Q39)
+        if profile.scope is Scope.MACHINE:
+            return False
+        self._say_what_to_do(profile, error)
+        if self._state(profile) in backends_utils.IN_USE:  # e.g. with its previous settings (Q39)
             return False
         person = person or self._screen.person()
         if person is not None:
             attempt = _Attempt(person.session, profile.target, profile.owner)
             self._failures.add(attempt, refused=isinstance(error, AuthenticationFailed))
         return self._go_back(profile.target)
+
+    def _say_what_to_do(self, profile: Profile, error: PactError) -> None:
+        """Log what the user can do about a refusal, such as give a new password (Q68, Q70, #81).
+
+        Only a refusal counts: a network that didn't answer has nothing to do with the password.
+        """
+        connector = self._profiles.connectors.get(profile.connector)
+        if not isinstance(error, AuthenticationFailed) or connector is None or not connector.after_refusal:
+            return
+        what_to_do = translate(connector.after_refusal, values={"profile": profile.name})  # in English, as logs are
+        log.warning("%s: the network refused profile %s. %s", profile.target, profile.name, what_to_do)
 
     # --- one network --------------------------------------------------------------------------------
 

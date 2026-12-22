@@ -191,7 +191,7 @@ class Server:
 
     def _get_status(self, caller: Caller, name: str) -> GLib.Variant:
         status = self._service.status(caller, name)
-        return GLib.Variant("(ss)", (status.state.value, status.reason))
+        return GLib.Variant("(ssb)", (status.state.value, status.reason, status.refused))
 
     def _read_profile(self, caller: Caller, name: str) -> GLib.Variant:
         return GLib.Variant("(a{sv})", (wire.variants(wire.pack_profile(self._service.read(caller, name))),))
