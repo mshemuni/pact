@@ -4,7 +4,6 @@ A connector knows one way to authenticate and turns its settings into
 ``EapSettings``. It never touches NetworkManager: a backend applies the result.
 """
 
-import enum
 import importlib.metadata
 import logging
 from abc import ABC, abstractmethod
@@ -14,27 +13,10 @@ from pathlib import Path
 from typing import ClassVar
 
 from pact import utils
-from pact.connectors.utils import ENTRY_POINT_GROUP, Checker
+from pact.connectors.utils import ENTRY_POINT_GROUP, INNER_METHODS, Checker, EapMethod, FieldKind, InnerMethod, Scope
 from pact.i18n import N_, translate
 
 log = logging.getLogger(__name__)
-
-
-class Scope(enum.StrEnum):
-    """Who authenticates (todo.md 1.2)."""
-
-    MACHINE = "machine"
-    USER = "user"
-
-
-class FieldKind(enum.StrEnum):
-    """What kind of value a setting takes. Front ends pick their input widget from it."""
-
-    TEXT = "text"
-    NUMBER = "number"
-    BOOLEAN = "boolean"  # yes/no
-    CHOICE = "choice"
-    FILE = "file"  # path to an existing file
 
 
 @dataclass(frozen=True)
@@ -81,26 +63,6 @@ class Problem:
         return translate(self.template, language, self.domain, self.values)
 
 
-class EapMethod(enum.StrEnum):
-    TLS = "tls"
-    PEAP = "peap"
-    TTLS = "ttls"
-
-
-class InnerMethod(enum.StrEnum):
-    """The inner method of PEAP or TTLS."""
-
-    MSCHAPV2 = "mschapv2"
-    PAP = "pap"
-
-
-# Which inner methods each tunnelled method allows (todo.md 1.2: PEAP-MSCHAPv2, EAP-TTLS/PAP).
-_INNER_METHODS = {
-    EapMethod.PEAP: {InnerMethod.MSCHAPV2},
-    EapMethod.TTLS: {InnerMethod.PAP, InnerMethod.MSCHAPV2},
-}
-
-
 @dataclass(frozen=True)
 class EapSettings:
     """What a backend needs to set up 802.1X, independent of NetworkManager.
@@ -142,8 +104,8 @@ class EapSettings:
             if self.inner_method is not None or self.password is not None:
                 raise ValueError("TLS takes no inner method and no password")
         else:
-            if self.inner_method not in _INNER_METHODS[self.method]:
-                allowed = ", ".join(sorted(_INNER_METHODS[self.method]))
+            if self.inner_method not in INNER_METHODS[self.method]:
+                allowed = ", ".join(sorted(INNER_METHODS[self.method]))
                 raise ValueError(f"{self.method.upper()} needs one of these inner methods: {allowed}")
             if not self.password:
                 raise ValueError(f"{self.method.upper()} needs a password")

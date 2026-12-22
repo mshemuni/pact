@@ -493,7 +493,7 @@ def test_running_a_tool(monkeypatch):
 @pytest.fixture
 def script(monkeypatch):
     def use(code, timeout=20):
-        monkeypatch.setattr(adcs, "_COMMAND", [sys.executable, "-c", f"import json, os, sys, time\n{code}"])
+        monkeypatch.setattr(utils, "ICPR_COMMAND", [sys.executable, "-c", f"import json, os, sys, time\n{code}"])
         monkeypatch.setattr(utils, "CA_TIMEOUT", timeout)
 
     return use
@@ -533,7 +533,7 @@ def test_a_process_that_fails(script, code, exchange):
 
 
 def test_a_process_that_cant_be_started(monkeypatch):
-    monkeypatch.setattr(adcs, "_COMMAND", ["/nonexistent"])
+    monkeypatch.setattr(utils, "ICPR_COMMAND", ["/nonexistent"])
     assert talk_to_ca({}, "/x") == Exchange(False, None, "No such file or directory")
 
 

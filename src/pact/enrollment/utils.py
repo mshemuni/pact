@@ -1,6 +1,8 @@
 """Utilities of the enrollment package. See CONTRIBUTING.md for the convention."""
 
+import enum
 import re
+import sys
 from pathlib import Path
 
 from pact.utils import Checker as _Checker
@@ -37,7 +39,51 @@ CA_TIMEOUT = 100
 COMMON_NAME_MAX = 64
 COMPUTER_NAME_MAX = 15
 
+# Next to a machine certificate's store: how its renewal went (pact/enrollment/machine.py).
+RENEWAL_FILE = "renewal.json"
+
+# What the CA made of a request (MS-WCCE 3.2.1.4.2.1). A refusal is this code or a Windows error code.
+CA_DENIED = 2
+CA_ISSUED = 3
+CA_UNDER_SUBMISSION = 5
+
+# Windows error codes (HRESULT) have the highest bit set.
+HRESULT_FAILURE = 0x80000000
+# The errors that a call can end with before the CA starts on a request: no access, a wrong CA name, and those
+# of the certificate services themselves (0x8009xxxx), such as a template that the CA doesn't have.
+NOT_ACCEPTED_ERRORS = {0x80070005, 0x80070057}
+CERTIFICATE_SERVICES = 0x8009
+
+# The name of an RPC fault that the CA's RPC service gives instead of passing the call on to the CA.
+RPC_ACCESS_DENIED = "rpc_s_access_denied"
+
+# The process that talks to the CA. -I: only what is installed, not PYTHON* variables or the current directory.
+ICPR_COMMAND = [sys.executable, "-I", "-m", "pact.enrollment.icpr"]
+
+# The interface ICertPassage (MS-ICPR), and the port where a server tells on which port an interface is.
+ICPR_INTERFACE = ("91ae6020-9e3c-11cf-8d7c-00aa00c091be", "0.0")
+ENDPOINT_MAPPER_PORT = 135
+
+# "   3 PC1$@EXAMPLE.ORG", in what klist prints about a keytab.
+KEYTAB_ENTRY = re.compile(r"\s*\d+\s+([^\s/@]+\$)@(\S+)\s*")
+
+# The exit statuses a shell gives for a command that took too long or couldn't be started.
+SHELL_TIMED_OUT = 124
+SHELL_NOT_STARTED = 127
+
+# RFC 4515: the characters with a meaning in an LDAP filter, and how they are escaped.
+LDAP_FILTER_ESCAPES = str.maketrans({c: f"\\{ord(c):02x}" for c in "\\*()\0"})
+
 _LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+
+
+class Outcome(enum.StrEnum):
+    """What a CA made of a request."""
+
+    ISSUED = "issued"
+    REFUSED = "refused"
+    WAITING = "waiting"  # for a person's approval
+    UNCLEAR = "unclear"  # it may have issued a certificate
 
 
 class Fixer(_Fixer):

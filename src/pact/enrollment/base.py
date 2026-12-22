@@ -16,7 +16,6 @@ The CA must never issue two certificates for one need. So a request ends without
 a certificate only if it surely never left this machine, or the CA refused it.
 """
 
-import enum
 import logging
 from abc import ABC, abstractmethod
 from contextlib import AbstractContextManager
@@ -31,6 +30,7 @@ from cryptography.x509.oid import NameOID
 from pact.certificate_store import CertificateStore, Enrollment
 from pact.certificates import load_issuers
 from pact.enrollment import utils
+from pact.enrollment.utils import Outcome
 from pact.errors import (
     CertificateOutcomeUnknown,
     CertificateRequestPending,
@@ -40,15 +40,6 @@ from pact.errors import (
 )
 
 log = logging.getLogger(__name__)
-
-
-class Outcome(enum.StrEnum):
-    """What a CA made of a request."""
-
-    ISSUED = "issued"
-    REFUSED = "refused"
-    WAITING = "waiting"  # for a person's approval
-    UNCLEAR = "unclear"  # it may have issued a certificate
 
 
 @dataclass(frozen=True)

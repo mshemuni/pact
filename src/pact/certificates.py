@@ -21,7 +21,6 @@ requested itself needs: it was issued by the expected CA, and it has a DNS name
 equal to the machine's full name.
 """
 
-import enum
 import os
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -29,29 +28,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from cryptography import x509
-from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
+from pact import utils
 from pact.errors import IssuerUnreadable
 from pact.i18n import N_
-
-# A PKCS#12 file is a DER SEQUENCE whose content starts with the PKCS#7 "data" type
-# (OID 1.2.840.113549.1.7.1). Used only to tell "wrong password" from "not PKCS#12".
-_PKCS7_DATA_OID = bytes.fromhex("06092a864886f70d010701")
-
-# Errors cryptography raises for data it can't read.
-_UNREADABLE = (ValueError, UnsupportedAlgorithm)
-
-
-class Part(enum.StrEnum):
-    """What a finding is about."""
-
-    CERTIFICATE = "certificate"  # the certificate file, or the whole PKCS#12 file
-    KEY = "key"  # the separate private key file
-    PASSWORD = "password"  # the password of the key or of the PKCS#12 file
-
+from pact.utils import Part
 
 @dataclass(frozen=True)
 class Finding:
@@ -74,13 +59,13 @@ def load_certificate(data: bytes) -> x509.Certificate | None:
     for load in (x509.load_pem_x509_certificate, x509.load_der_x509_certificate):
         try:
             return load(data)
-        except _UNREADABLE:
+        except utils.UNREADABLE_ERRORS:
             continue
     return None
 
 
 def _looks_like_pkcs12(data: bytes) -> bool:
-    return data[:1] == b"\x30" and _PKCS7_DATA_OID in data[:64]
+    return data[:1] == b"\x30" and utils.PKCS7_DATA_OID in data[:64]
 
 
 def _holds_pem_key(data: bytes) -> bool:
@@ -100,7 +85,7 @@ def _is_encrypted(load: Callable, data: bytes) -> bool:
         load(data, None)
     except TypeError:
         return True
-    except _UNREADABLE:
+    except utils.UNREADABLE_ERRORS:
         return False
     return False
 
@@ -115,7 +100,7 @@ def _load_key(data: bytes, password: bytes | None):
         if password is None:
             return Finding(Part.PASSWORD, N_("required, since the key is encrypted"))
         return Finding(Part.PASSWORD, N_("leave it empty: the key isn't encrypted"))
-    except _UNREADABLE:
+    except utils.UNREADABLE_ERRORS:
         if password is not None and _is_encrypted(load, data):
             return Finding(Part.PASSWORD, N_("wrong password"))
         return Finding(Part.KEY, N_("not a private key: use PEM or DER"))
@@ -127,7 +112,7 @@ def _load_pkcs12(data: bytes, password: bytes | None):
     for attempt in [password] if password is not None else [None, b""]:
         try:
             key, certificate, _ = pkcs12.load_key_and_certificates(data, attempt)
-        except _UNREADABLE:
+        except utils.UNREADABLE_ERRORS:
             continue
         # Without a key, cryptography returns a certificate as an "additional" one, so check the key first.
         if key is None:
@@ -236,7 +221,7 @@ def load_issuers(path: str | os.PathLike) -> list[x509.Certificate]:
     data = _read(path) or b""
     try:
         return x509.load_pem_x509_certificates(data)
-    except _UNREADABLE:
+    except utils.UNREADABLE_ERRORS:
         certificate = load_certificate(data)
     if certificate is None:
         raise IssuerUnreadable(path=str(path))
@@ -251,7 +236,7 @@ def _issued_by(certificate: x509.Certificate, issuer: x509.Certificate, now: dat
         if not issuer.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
             return False
         certificate.verify_directly_issued_by(issuer)
-    except (x509.ExtensionNotFound, InvalidSignature, TypeError, *_UNREADABLE):
+    except (x509.ExtensionNotFound, InvalidSignature, TypeError, *utils.UNREADABLE_ERRORS):
         return False
     return True
 
@@ -292,7 +277,7 @@ def check_enrolled_certificate(
         if dns_name.lower() not in [name.lower() for name in names]:
             values = {"name": dns_name, "names": ", ".join(names) or "-"}
             return [*findings, Finding(Part.CERTIFICATE, N_("made for {names}, not for {name}"), values)]
-    except (x509.DuplicateExtension, x509.UnsupportedGeneralNameType, *_UNREADABLE):
+    except (x509.DuplicateExtension, x509.UnsupportedGeneralNameType, *utils.UNREADABLE_ERRORS):
         # cryptography reads extensions only when they are asked for, so a damaged one shows up here.
         return [Finding(Part.CERTIFICATE, N_("a part of the certificate can't be read"))]
     return findings

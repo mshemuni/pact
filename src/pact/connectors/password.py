@@ -7,8 +7,9 @@ domain identity formats.
 from collections.abc import Mapping
 
 from pact.connectors import utils
-from pact.connectors.base import Connector, EapSettings, Field, FieldKind, Problem, Scope
+from pact.connectors.base import Connector, EapSettings, Field, Problem
 from pact.connectors.server import SERVER_FIELDS, server_problems
+from pact.connectors.utils import FieldKind, Scope
 from pact.i18n import N_
 
 

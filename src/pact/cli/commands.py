@@ -11,48 +11,19 @@ import pwd
 
 import click
 
-from pact.backends import State, Target
+from pact.backends import Target
+from pact.backends import utils as backends_utils
+from pact.backends.utils import State
 from pact.cli import utils
 from pact.cli.app import App
 from pact.cli.settings import Command, SettingsCommand, ask, describe, given, secrets, shown
 from pact.cli.utils import Checker
 from pact.client import CertificateInfo, ConnectorInfo, ProfileInfo
-from pact.connectors import Connector, Problem, Scope
-from pact.errors import (
-    AuthenticationFailed,
-    AuthenticationTimeout,
-    CertificateOutcomeUnknown,
-    CertificateRejected,
-    CertificateRequestPending,
-    CertificateRequestRefused,
-    CertificateRequestWaiting,
-    CertificateUnreadable,
-    CommandFailed,
-    DnsHostNameWrong,
-    EnrollmentFailed,
-    InvalidProfile,
-    MachineAccountMissing,
-    NoCertificateRequest,
-    PactError,
-    ProfileNotFound,
-)
+from pact.connectors import Connector, Problem
+from pact.connectors.utils import Scope
+from pact.errors import InvalidProfile, NoCertificateRequest, PactError, ProfileNotFound
 from pact.i18n import N_
 from pact.profiles import Profile
-
-# A new profile stays stored after these.
-_LOGIN_FAILED = (AuthenticationFailed, AuthenticationTimeout, CommandFailed)
-_NO_CERTIFICATE = (
-    CertificateOutcomeUnknown,
-    CertificateRejected,
-    CertificateRequestPending,
-    CertificateRequestRefused,
-    CertificateRequestWaiting,
-    CertificateUnreadable,
-    DnsHostNameWrong,
-    EnrollmentFailed,
-    MachineAccountMissing,
-)
-
 
 def build(app: App) -> click.Group:
     """The command ``pact`` with its subcommands."""
@@ -196,10 +167,10 @@ def build(app: App) -> click.Group:
         profile = _complete(app, info, profile)
         try:
             app.change(app.client.save, profile)
-        except (*_LOGIN_FAILED, *_NO_CERTIFICATE) as error:
+        except (*backends_utils.LOGIN_ERRORS, *utils.NO_CERTIFICATE_ERRORS) as error:
             app.error(error)
             if _find(app, name) is not None:
-                if isinstance(error, _NO_CERTIFICATE):
+                if isinstance(error, utils.NO_CERTIFICATE_ERRORS):
                     app.say(N_("The profile is stored, and pact asks for its certificate again every day. `pact certificate` shows how that goes."), err=True)  # fmt: skip
                 else:
                     app.say(N_("The profile is stored. Correct it with `pact change`, or remove it with `pact delete`."), err=True)

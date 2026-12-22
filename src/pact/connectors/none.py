@@ -7,7 +7,8 @@ stay NetworkManager's.
 
 from collections.abc import Mapping
 
-from pact.connectors.base import Connector, EapSettings, Scope
+from pact.connectors.base import Connector, EapSettings
+from pact.connectors.utils import Scope
 from pact.i18n import N_
 
 

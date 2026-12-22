@@ -7,6 +7,8 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 
+from pact.backends import utils
+
 log = logging.getLogger(__name__)
 
 # Both take a time in seconds since the epoch, and give the messages since then.
@@ -62,16 +64,12 @@ def follow_supplicant_log(since: float) -> Iterator[Iterable[str]]:
         process.wait()
 
 
-# The start of what ``refusal`` says when it was this machine that didn't accept the server.
-_SERVER_NOT_ACCEPTED = "the server's certificate was not accepted"
-
-
 def refuses_us(reason: str | None) -> bool:
     """Whether what ``refusal`` said means that the network refused this machine's login (#73).
 
     Not when this machine didn't accept the server: that says nothing about its own certificate.
     """
-    return bool(reason) and not str(reason).startswith(_SERVER_NOT_ACCEPTED)
+    return bool(reason) and not str(reason).startswith(utils.SERVER_NOT_ACCEPTED)
 
 
 def refusal(messages: Iterable[str], device: str) -> str | None:
@@ -89,7 +87,7 @@ def refusal(messages: Iterable[str], device: str) -> str | None:
         if event.startswith("CTRL-EVENT-EAP-STARTED"):
             started = True
         elif event.startswith("CTRL-EVENT-EAP-TLS-CERT-ERROR"):
-            reason = f"{_SERVER_NOT_ACCEPTED} ({_cert_error(event)})"
+            reason = f"{utils.SERVER_NOT_ACCEPTED} ({_cert_error(event)})"
         elif event.startswith("CTRL-EVENT-EAP-FAILURE") and started:
             return reason  # without a start, wpa_supplicant only gave up waiting
     return None

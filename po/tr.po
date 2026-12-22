@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pact 0.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pact/issues\n"
-"POT-Creation-Date: 2026-12-22 11:18+0300\n"
+"POT-Creation-Date: 2026-12-22 11:52+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -17,23 +17,23 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "not configured"
 msgstr "yapılandırılmamış"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "disconnected"
 msgstr "bağlı değil"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "connecting"
 msgstr "bağlanıyor"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "connected"
 msgstr "bağlı"
 
-#: src/pact/backends/base.py
+#: src/pact/backends/utils.py
 msgid "failed"
 msgstr "başarısız"
 
@@ -120,7 +120,7 @@ msgstr "Çalışıyor; oturum açma bir iki dakika sürebilir…"
 msgid "Stopped waiting. pact's service may still finish the change."
 msgstr "Bekleme bırakıldı. pact servisi değişikliği yine de tamamlayabilir."
 
-#: src/pact/cli/app.py src/pact/cli/__main__.py
+#: src/pact/cli/app.py src/pact/cli/__main__.py src/pact/cli/utils.py
 #, python-brace-format
 msgid "Error: {message}"
 msgstr "Hata: {message}"
@@ -625,57 +625,6 @@ msgid "Warning: the new certificate didn't work for {profiles}, so the old one i
 msgstr "Uyarı: yeni sertifika şu profillerde çalışmadı: {profiles}. Orada hâlâ eskisi kullanılıyor; eskisinin süresi {time} tarihinde doluyor."
 
 #: src/pact/cli/__main__.py
-msgid "Usage:"
-msgstr "Kullanım:"
-
-#: src/pact/cli/__main__.py src/pact/cli/settings.py
-msgid "Options"
-msgstr "Seçenekler"
-
-#: src/pact/cli/__main__.py
-msgid "Commands"
-msgstr "Komutlar"
-
-#: src/pact/cli/__main__.py
-msgid "Show this message and exit."
-msgstr "Bu iletiyi gösterir ve çıkar."
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "Try '{command} {option}' for help."
-msgstr "Yardım için '{command} {option}' komutunu deneyin."
-
-#: src/pact/cli/__main__.py
-msgid "Missing command."
-msgstr "Komut eksik."
-
-#: src/pact/cli/__main__.py
-msgid "Missing argument"
-msgstr "Eksik argüman:"
-
-#: src/pact/cli/__main__.py
-msgid "No such command {name!r}."
-msgstr "{name!r} diye bir komut yok."
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "No such option: {name}"
-msgstr "Böyle bir seçenek yok: {name}"
-
-#: src/pact/cli/__main__.py
-msgid "Option {name!r} does not take a value."
-msgstr "{name!r} seçeneği değer almaz."
-
-#: src/pact/cli/__main__.py
-msgid "Option {name!r} requires an argument."
-msgstr "{name!r} seçeneği bir değer ister."
-
-#: src/pact/cli/__main__.py
-#, python-brace-format
-msgid "Error: {e.message}"
-msgstr "Hata: {e.message}"
-
-#: src/pact/cli/__main__.py
 msgid "--language must be auto, en or tr"
 msgstr "--language auto, en veya tr olmalı"
 
@@ -683,30 +632,28 @@ msgstr "--language auto, en veya tr olmalı"
 msgid "Aborted."
 msgstr "İptal edildi."
 
+#: src/pact/cli/__main__.py src/pact/cli/utils.py
+#, python-brace-format
+msgid "Try '{command} {option}' for help."
+msgstr "Yardım için '{command} {option}' komutunu deneyin."
+
+#: src/pact/cli/__main__.py src/pact/cli/utils.py
+#, python-brace-format
+msgid "No such option: {name}"
+msgstr "Böyle bir seçenek yok: {name}"
+
 #: src/pact/cli/__main__.py
 #, python-brace-format
 msgid "Did you mean {options}?"
 msgstr "Şunu mu demek istediniz: {options}?"
 
 #: src/pact/cli/settings.py
-msgid "TEXT"
-msgstr "METİN"
-
-#: src/pact/cli/settings.py
-msgid "NUMBER"
-msgstr "SAYI"
-
-#: src/pact/cli/settings.py
-msgid "YES|NO"
-msgstr "EVET|HAYIR"
-
-#: src/pact/cli/settings.py
-msgid "FILE"
-msgstr "DOSYA"
-
-#: src/pact/cli/settings.py
 msgid "too many arguments"
 msgstr "çok fazla argüman"
+
+#: src/pact/cli/settings.py src/pact/cli/utils.py
+msgid "Options"
+msgstr "Seçenekler"
 
 #: src/pact/cli/settings.py
 #, python-brace-format
@@ -762,6 +709,59 @@ msgstr "standart girdinin {line}. satırı AYAR=DEĞER biçiminde olmalı; her b
 #: src/pact/cli/settings.py src/pact/connectors/base.py
 msgid "can't hold control characters, or start or end with a space"
 msgstr "denetim karakteri içeremez, boşlukla başlayamaz veya bitemez"
+
+#: src/pact/cli/utils.py
+msgid "Usage:"
+msgstr "Kullanım:"
+
+#: src/pact/cli/utils.py
+msgid "Commands"
+msgstr "Komutlar"
+
+#: src/pact/cli/utils.py
+msgid "Show this message and exit."
+msgstr "Bu iletiyi gösterir ve çıkar."
+
+#: src/pact/cli/utils.py
+msgid "Missing command."
+msgstr "Komut eksik."
+
+#: src/pact/cli/utils.py
+msgid "Missing argument"
+msgstr "Eksik argüman:"
+
+#: src/pact/cli/utils.py
+msgid "No such command {name!r}."
+msgstr "{name!r} diye bir komut yok."
+
+#: src/pact/cli/utils.py
+msgid "Option {name!r} does not take a value."
+msgstr "{name!r} seçeneği değer almaz."
+
+#: src/pact/cli/utils.py
+msgid "Option {name!r} requires an argument."
+msgstr "{name!r} seçeneği bir değer ister."
+
+#: src/pact/cli/utils.py
+#, python-brace-format
+msgid "Error: {e.message}"
+msgstr "Hata: {e.message}"
+
+#: src/pact/cli/utils.py
+msgid "TEXT"
+msgstr "METİN"
+
+#: src/pact/cli/utils.py
+msgid "NUMBER"
+msgstr "SAYI"
+
+#: src/pact/cli/utils.py
+msgid "YES|NO"
+msgstr "EVET|HAYIR"
+
+#: src/pact/cli/utils.py
+msgid "FILE"
+msgstr "DOSYA"
 
 #: src/pact/connectors/base.py
 msgid "must be text"

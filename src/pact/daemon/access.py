@@ -5,14 +5,13 @@ and delete their own profiles. For every other profile, polkit asks for an
 administrator's password.
 """
 
-import enum
 import logging
 import pwd
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from pact.connectors import Scope
-from pact.daemon import utils
+from pact.connectors.utils import Scope
+from pact.daemon.utils import Right
 from pact.errors import AccessDenied
 from pact.profiles import Profile
 
@@ -34,13 +33,6 @@ class Caller:
 
     def __str__(self) -> str:
         return f"{account_name(self.uid) or '?'} (user ID {self.uid})"
-
-
-class Right(enum.Enum):
-    """What a request needs. The value is polkit's action."""
-
-    OWN = utils.OWN_PROFILES
-    ALL = utils.ALL_PROFILES
 
 
 Authorize = Callable[[Caller, Right], bool]

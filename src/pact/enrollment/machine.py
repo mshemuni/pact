@@ -37,8 +37,6 @@ from pact.files import write_file
 
 log = logging.getLogger(__name__)
 
-_RENEWAL = "renewal.json"
-
 # One request at a time. It is never held while a profile is applied, so it can't lock up with that.
 _ENROLLING = threading.Lock()
 # Held while renewal.json is read and written again.
@@ -295,14 +293,14 @@ class MachineCertificate:
             }  # fmt: skip
             try:
                 self.store.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-                write_file(self.store.directory / _RENEWAL, json.dumps(record, ensure_ascii=False, indent=2).encode())
+                write_file(self.store.directory / utils.RENEWAL_FILE, json.dumps(record, ensure_ascii=False, indent=2).encode())
             except OSError as problem:
                 log.error("can't note how renewing the certificate from %s went: %s", self.source.name, problem)
 
     def _read(self) -> _Renewal:
         """What was noted. A file that is missing or damaged counts as empty."""
         try:
-            record = json.loads((self.store.directory / _RENEWAL).read_bytes())
+            record = json.loads((self.store.directory / utils.RENEWAL_FILE).read_bytes())
             noted, attempt = record["attempt"], None
             if noted is not None:
                 problem = None

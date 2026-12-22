@@ -9,9 +9,10 @@ from collections.abc import Mapping
 
 from pact.certificate_store import Enrollment
 from pact.certificates import load_issuers
-from pact.connectors.base import Connector, EapSettings, Field, FieldKind, Problem, Scope
+from pact.connectors.base import Connector, EapSettings, Field, Problem
 from pact.connectors.certificate import Certificate
 from pact.connectors.server import SERVER_FIELDS, server_problems
+from pact.connectors.utils import FieldKind, Scope
 from pact.enrollment import AdcsSettings, AdcsSource, EnrollmentSource
 from pact.enrollment.machine import MachineCertificate
 from pact.enrollment.utils import KEY_SIZE, KEY_SIZE_MAX, KEY_SIZE_MIN, RENEW_AT, Checker

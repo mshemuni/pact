@@ -6,7 +6,8 @@ capture a password. Turning it off is allowed, never the default.
 
 from collections.abc import Mapping
 
-from pact.connectors.base import Connector, Field, FieldKind, Problem
+from pact.connectors.base import Connector, Field, Problem
+from pact.connectors.utils import FieldKind
 from pact.i18n import N_
 
 SERVER_FIELDS = (

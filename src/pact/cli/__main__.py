@@ -16,24 +16,6 @@ from pact.client import Client
 from pact.errors import PactError
 from pact.i18n import N_, resolve_language
 
-# Click's own texts, for xgettext. Click translates them with gettext's default domain, which run() sets to pact's.
-_CLICK_TEXTS = (
-    N_("Usage:"),
-    N_("Options"),
-    N_("Commands"),
-    N_("Show this message and exit."),
-    N_("Error: {message}"),
-    N_("Try '{command} {option}' for help."),
-    N_("Missing command."),
-    N_("Missing argument"),
-    N_("No such command {name!r}."),
-    N_("No such option: {name}"),
-    N_("Option {name!r} does not take a value."),
-    N_("Option {name!r} requires an argument."),
-    N_("Error: {e.message}"),
-)
-
-
 def main() -> None:
     """The installed command ``pact``."""
     for stream in (sys.stdout, sys.stderr):

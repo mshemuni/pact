@@ -15,8 +15,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from pact import errors
-from pact.backends import State, Status, Target, TargetKind
-from pact.connectors import Connector, Field, FieldKind, Problem, Scope
+from pact.backends import Status, Target
+from pact.backends.utils import State, TargetKind
+from pact.connectors import Connector, Field, Problem
+from pact.connectors.utils import FieldKind, Scope
+from pact.daemon import utils
 from pact.daemon.utils import ERROR_PREFIX, Checker
 from pact.enrollment.dns_name import DnsName
 from pact.errors import InvalidProfile, PactError
@@ -83,9 +86,6 @@ def unpack_connector(plain: Plain) -> ConnectorInfo:
 
 
 # --- profiles --------------------------------------------------------------------------
-
-_PROFILE_KEYS = {"name", "wired", "wifi", "scope", "user", "connector", "settings"}
-
 
 @dataclass(frozen=True)
 class ProfileInfo:
@@ -154,13 +154,13 @@ def unpack_profile(plain: Plain) -> Profile:
     Raises ``InvalidProfile`` for what a user can get wrong, such as a network
     name that is too long, and ``BadRequest`` for what only a program can.
     """
-    unknown = sorted(set(plain) - _PROFILE_KEYS)
+    unknown = sorted(set(plain) - utils.WIRE_PROFILE_KEYS)
     if unknown:
         raise BadRequest(f"unknown keys: {', '.join(unknown)}")
     settings = plain.get("settings", {})
     if not isinstance(settings, dict):
         raise BadRequest("settings must be a dictionary")
-    texts = {key: plain.get(key) for key in _PROFILE_KEYS - {"settings"}}
+    texts = {key: plain.get(key) for key in utils.WIRE_PROFILE_KEYS - {"settings"}}
     for key, value in texts.items():
         if value is not None and not isinstance(value, str):
             raise BadRequest(f"{key} must be text")
@@ -216,7 +216,7 @@ class CertificateInfo:
 
 
 def pack_certificate(info: CertificateInfo) -> Plain:
-    plain = {name: getattr(info, name) for name in _CERTIFICATE_TEXTS}
+    plain = {name: getattr(info, name) for name in utils.CERTIFICATE_TEXTS}
     plain |= {"profiles": list(info.profiles), "refused": list(info.refused), "untested": list(info.untested)}
     return plain | ({"problem": pack_problem(info.problem)} if info.problem is not None else {})
 
@@ -224,17 +224,12 @@ def pack_certificate(info: CertificateInfo) -> Plain:
 def unpack_certificate(plain: Plain) -> CertificateInfo:
     problem = plain.get("problem")
     return CertificateInfo(
-        **{name: plain[name] for name in _CERTIFICATE_TEXTS},
+        **{name: plain[name] for name in utils.CERTIFICATE_TEXTS},
         profiles=tuple(plain["profiles"]),
         refused=tuple(plain["refused"]),
         untested=tuple(plain.get("untested", ())),
         problem=unpack_problem(problem) if problem is not None else None,
     )
-
-
-_CERTIFICATE_TEXTS = (
-    "source", "expires", "renewal", "expired", "overdue", "attempted", "requested", "request_id", "previous_expires",
-)  # fmt: skip
 
 
 def pack_dns_name(name: DnsName) -> Plain:
