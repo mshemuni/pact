@@ -23,6 +23,16 @@ FILES_DIR = Path("/var/lib/pact/files")
 # refused private key never reaches the disk.
 RUNTIME_DIR = Path("/run/pact")
 PROFILE_NAME_MAX = 64
+# A named user reads the public certificates of their own profile's copies, such as its CA certificate,
+# because NetworkManager versions with the fix for CVE-2025-9615 read them as that user (#90). Each
+# such copy, and the profile's directory of copies, gets an ACL entry for the user with `setfacl`, from
+# the package `acl`; the directories above can be passed by anyone, but not listed. Private keys stay
+# readable only by root (Q59).
+SETFACL = "setfacl"
+SHARED_DIR_MODE = 0o711
+ACL_FILE = "u::rw-,g::---,o::---,u:{uid}:r--,m::r--"
+ACL_DIRECTORY = "u::rwx,g::---,o::---,u:{uid}:--x,m::--x"
+ACL_XATTR = "system.posix_acl_access"
 # Certificates that pact requested itself, and their keys (pact/certificate_store.py).
 CERTIFICATES_DIR = Path("/var/lib/pact/certificates")
 

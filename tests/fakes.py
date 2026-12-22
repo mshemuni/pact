@@ -1,7 +1,11 @@
 """A dummy connector and a fake backend, shared by the tests: nothing touches the system."""
 
 import contextlib
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 from pact.backends import Backend, State, Status
 from pact.connectors import Connector, EapSettings, Field, FieldKind, Scope
@@ -43,6 +47,20 @@ class Dummy(Connector):
             server_name="radius.example.org" if check else None,
             check_server=check,
         )
+
+
+def acl(path):
+    """The ACL of a file, as ``getfacl`` gives it, with user IDs: ``["user::rw-", "user:61000:r--", ...]``."""
+    result = subprocess.run(["getfacl", "--omit-header", "--numeric", "--", str(path)], capture_output=True, text=True, check=True)  # fmt: skip
+    return [line for line in result.stdout.splitlines() if line]
+
+
+def extra_acl(path):
+    """The entries beyond root's own, the group's and others': who else may read or pass."""
+    return [line for line in acl(path) if line.startswith(("user:", "mask:")) and not line.startswith("user::")]
+
+
+needs_setfacl = pytest.mark.skipif(shutil.which("setfacl") is None, reason="needs setfacl, from the package acl")
 
 
 class Keyed(Dummy):

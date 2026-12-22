@@ -16,9 +16,11 @@ RestartSec=2
 KillMode=mixed
 
 # Root-only directories: profiles, pact's copies of their files, and files a client has just sent.
+# Anyone may pass through /var/lib/pact, but not list it: a named user reads the public certificates
+# of their own profile's copies, which have an ACL for them (#90). Everything else in it stays root-only.
 ConfigurationDirectory=pact
 StateDirectory=pact
-StateDirectoryMode=0700
+StateDirectoryMode=0711
 RuntimeDirectory=pact
 RuntimeDirectoryMode=0700
 # Until the PC restarts: which logins failed, so that a restarted daemon doesn't repeat them (#41).

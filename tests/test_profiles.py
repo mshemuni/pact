@@ -3,11 +3,13 @@
 import dataclasses
 import logging
 import os
+import pwd
+import subprocess
 import stat
 from pathlib import Path
 
 import pytest
-from fakes import Dummy, FakeBackend, Keyed, MachineOnly
+from fakes import Dummy, FakeBackend, Keyed, MachineOnly, extra_acl, needs_setfacl
 
 from pact import utils
 from pact.backends import Owner, State, Target
@@ -613,3 +615,96 @@ def test_profiles_without_a_private_key_dont_ask(profiles, backend, key, ca_cert
     assert profiles.save(keyed(None, ca_cert=str(ca_cert))) is True
     assert profiles.save(make(name="other", target=WIFI, scope=Scope.USER, user="alice", ca_cert=str(ca_cert))) is True
     assert ("checks_private_files",) not in backend.calls
+
+
+# --- who may read the copies (#90) ---------------------------------------------------------------------------
+
+UIDS = {"alice": 61000, "bob": 61001}  # accounts that don't exist here: setfacl takes any user ID
+ALICE_READS = ["user:61000:r--", "mask::r--"]
+ALICE_PASSES = ["user:61000:--x", "mask::--x"]
+
+
+@pytest.fixture
+def accounts(monkeypatch):
+    def getpwnam(name):
+        if name not in UIDS:
+            raise KeyError(name)
+        return type("Account", (), {"pw_uid": UIDS[name], "pw_name": name})
+
+    monkeypatch.setattr(pwd, "getpwnam", getpwnam)
+
+
+def users(**overrides):
+    return make(**{"scope": Scope.USER, "user": "alice"} | overrides)
+
+
+def copies(name="office"):
+    """The profile's copies by field: ``{"ca_cert": path, ...}``."""
+    return {path.name.partition("-")[0]: path for path in (Path(utils.FILES_DIR) / name).iterdir()}
+
+
+@needs_setfacl
+def test_a_user_reads_the_public_certificates_of_their_own_profile(profiles, accounts, ca_cert, key):
+    profiles.save(keyed(key, ca_cert=str(ca_cert)))
+    found = copies()
+    assert extra_acl(found["ca_cert"]) == ALICE_READS
+    assert extra_acl(found["key"]) == []  # a private key stays root's (Q59)
+    assert stat.S_IMODE(found["key"].stat().st_mode) == 0o600
+    assert extra_acl(found["ca_cert"].parent) == ALICE_PASSES  # she gets in, but can't list it
+    assert stat.S_IMODE(Path(utils.FILES_DIR).stat().st_mode) == 0o711  # everyone passes, nobody lists
+    assert extra_acl(Path(utils.FILES_DIR)) == []
+    assert found["ca_cert"].stat().st_uid == os.getuid()  # root still owns it, so she can't change it
+
+
+@needs_setfacl
+@pytest.mark.parametrize("whose", [{"scope": Scope.MACHINE, "user": None}, {"scope": Scope.USER, "user": None}], ids=["machine", "any user"])  # fmt: skip
+def test_machine_and_any_user_copies_stay_root_only(profiles, accounts, ca_cert, whose):
+    profiles.save(make(ca_cert=str(ca_cert), **whose))
+    found = copies()
+    assert extra_acl(found["ca_cert"]) == [] and extra_acl(found["ca_cert"].parent) == []
+    assert stat.S_IMODE(found["ca_cert"].stat().st_mode) == 0o600
+
+
+@needs_setfacl
+def test_a_profile_given_to_someone_else(profiles, accounts, ca_cert):
+    profiles.save(users(ca_cert=str(ca_cert)))
+    profiles.save(users(ca_cert=str(ca_cert), user="bob"))
+    assert extra_acl(copies()["ca_cert"]) == ["user:61001:r--", "mask::r--"]  # Alice can't any more
+    profiles.save(make(ca_cert=str(ca_cert)))  # the machine's now
+    assert extra_acl(copies()["ca_cert"]) == [] and extra_acl(copies()["ca_cert"].parent) == []
+
+
+@needs_setfacl
+def test_copies_made_before_get_it_at_the_next_apply(profiles, backend, accounts, ca_cert):
+    profiles.save(users(ca_cert=str(ca_cert)))
+    copy = copies()["ca_cert"]
+    subprocess.run(["setfacl", "--remove-all", str(copy), str(copy.parent)], check=True)  # as before #90
+    calls = len(backend.calls)
+    assert profiles.apply("office") is False  # nothing to reconnect
+    assert extra_acl(copy) == ALICE_READS and extra_acl(copy.parent) == ALICE_PASSES
+    assert [call for call in backend.calls[calls:] if call[0] == "connect"] == []
+
+
+@needs_setfacl
+def test_the_previous_access_comes_back_with_the_previous_settings(profiles, backend, accounts, ca_cert):
+    """Q39: Bob's login fails, so the profile stays Alice's, and so does the copy."""
+    profiles.connects = lambda target, owner: True  # as when Bob is at the screen
+    profiles.save(users(ca_cert=str(ca_cert)))
+    backend.errors[WIRED, Owner.for_user("bob")] = AuthenticationFailed(interface="eno1", reason="rejected")
+    with pytest.raises(AuthenticationFailed):
+        profiles.save(users(ca_cert=str(ca_cert), user="bob"))
+    assert profiles.load("office").user == "alice"
+    assert extra_acl(copies()["ca_cert"]) == ALICE_READS
+
+
+@needs_setfacl
+def test_an_account_the_system_doesnt_know(profiles, accounts, ca_cert, caplog):
+    profiles.save(users(ca_cert=str(ca_cert), user="carol@corp.example"))
+    assert extra_acl(copies()["ca_cert"]) == []
+    assert "the system doesn't know user carol@corp.example" in caplog.text
+
+
+def test_without_setfacl_the_profile_is_still_saved(profiles, accounts, ca_cert, monkeypatch, caplog):
+    monkeypatch.setattr(utils, "SETFACL", "no-such-setfacl")
+    assert profiles.save(users(ca_cert=str(ca_cert))) is True
+    assert "could not set who may read its copies" in caplog.text
