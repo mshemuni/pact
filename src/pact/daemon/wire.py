@@ -18,6 +18,7 @@ from pact import errors
 from pact.backends import State, Status, Target, TargetKind
 from pact.connectors import Connector, Field, FieldKind, Problem, Scope
 from pact.daemon.utils import ERROR_PREFIX, Checker
+from pact.enrollment.dns_name import DnsName
 from pact.errors import InvalidProfile, PactError
 from pact.i18n import N_, translate
 from pact.profiles import Profile
@@ -232,6 +233,14 @@ def unpack_certificate(plain: Plain) -> CertificateInfo:
 _CERTIFICATE_TEXTS = (
     "source", "expires", "renewal", "expired", "overdue", "attempted", "requested", "request_id", "previous_expires",
 )  # fmt: skip
+
+
+def pack_dns_name(name: DnsName) -> Plain:
+    return {"account": name.account, "found": name.found, "expected": name.expected}
+
+
+def unpack_dns_name(plain: Plain) -> DnsName:
+    return DnsName(plain["account"], plain["found"], plain["expected"])
 
 
 # --- problems and errors ------------------------------------------------------------------

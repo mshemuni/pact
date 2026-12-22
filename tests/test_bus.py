@@ -33,6 +33,7 @@ from pact.errors import (
     InternalError,
     InvalidProfile,
     NoCertificateRequest,
+    NoDomainController,
     ProfileNotFound,
     ServiceUnavailable,
     TooManyRequests,
@@ -655,3 +656,23 @@ def test_renewing_and_clearing_need_an_administrator(client, allowed):
     assert client.renew(only_due=True) is False
     with pytest.raises(NoCertificateRequest):
         client.clear_request("office")
+
+
+# --- the machine's DNS name in Active Directory (#72) -----------------------------------------------
+
+
+def test_the_dns_name_arrives_as_it_is(client, daemon, allowed, monkeypatch):
+    from pact.enrollment.dns_name import DnsName
+
+    with pytest.raises(AccessDenied):
+        client.dns_name()
+    with pytest.raises(AccessDenied):
+        client.fix_dns_name()
+    allowed.add(Right.ALL)
+    with pytest.raises(NoDomainController):
+        client.dns_name()
+    name = DnsName("PC1$", "", "pc1.example.org")
+    monkeypatch.setattr(daemon.service, "dns_name", lambda caller: name)
+    monkeypatch.setattr(daemon.service, "fix_dns_name", lambda caller: True)
+    assert client.dns_name() == name
+    assert client.fix_dns_name() is True

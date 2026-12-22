@@ -118,8 +118,16 @@ def check_dns_host_name(
     """Raise ``DnsHostNameWrong`` if Active Directory doesn't have the machine's full name.
 
     The CA copies ``dNSHostName`` into the certificate, so with another name
-    the certificate couldn't be used. pact never changes it here (Q31).
+    the certificate couldn't be used. pact never changes it here (Q31): only
+    ``pact fix dns-hostname`` does (``pact.enrollment.dns_name``).
     """
+    found = read_dns_host_name(account, controller, cache, run)
+    if (found or "").lower() != expected.lower():
+        raise DnsHostNameWrong(account=account.name, found=found or "-", expected=expected)
+
+
+def read_dns_host_name(account: Account, controller: str, cache: str, run: Runner = run_tool) -> str | None:
+    """The account's ``dNSHostName`` in Active Directory: empty if it has none, ``None`` if there is no such account."""
     base = ",".join(f"DC={part}" for part in account.domain.split("."))
     # -N: use the controller's name as it is, not what reverse DNS makes of it. minssf: only over an encrypted connection.
     output = run(
@@ -128,9 +136,9 @@ def check_dns_host_name(
          f"(&(objectClass=computer)(sAMAccountName={account.name.translate(_FILTER)}))", "dNSHostName"],
         {"KRB5CCNAME": cache},
     )  # fmt: skip
-    found = _ldif_value(output, "dNSHostName")
-    if found.lower() != expected.lower():
-        raise DnsHostNameWrong(account=account.name, found=found or "-", expected=expected)
+    if not _ldif_value(output, "dn") and not _ldif_value(output, "dNSHostName"):
+        return None
+    return _ldif_value(output, "dNSHostName")
 
 
 def _ldif_value(output: str, attribute: str) -> str:

@@ -158,7 +158,62 @@ class DnsHostNameWrong(PactError):
 
     code = "dns-host-name-wrong"
     template = N_(
-        "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}"
+        "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be "
+        "{expected}. An administrator can correct it with `pact fix dns-hostname`"
+    )
+
+
+class NoDomainController(PactError):
+    """No profile names a domain controller to ask, as ``enrolled-certificate`` profiles do."""
+
+    code = "no-domain-controller"
+    template = N_("no profile with a certificate that pact requests itself names a domain controller to ask")
+
+
+class ComputerAccountNotFound(PactError):
+    """The domain controller has no computer account of this name. Values: ``account``, ``controller``."""
+
+    code = "computer-account-not-found"
+    template = N_("{controller} has no computer account named {account}")
+
+
+class ComputerNameMismatch(PactError):
+    """The machine's computer account has another name than the machine. Values: ``account``, ``name``."""
+
+    code = "computer-name-mismatch"
+    template = N_(
+        "the computer account {account} doesn't have this machine's name, {name}, so pact doesn't change its DNS name"
+    )
+
+
+class DnsHostNameUnexpected(PactError):
+    """Active Directory has a DNS name that is neither the full nor the short name.
+
+    Someone may have set it on purpose, so pact leaves it to a domain
+    administrator. Values: ``account``, ``found``, ``expected``.
+    """
+
+    code = "dns-host-name-unexpected"
+    template = N_(
+        "the DNS name of {account} in Active Directory is {found}, not this machine's short name, so pact doesn't "
+        "change it: a domain administrator must set it to {expected}"
+    )
+
+
+class DnsHostNameNotChanged(PactError):
+    """adcli couldn't change the DNS name in Active Directory. Values: ``account``, ``expected``, ``reason``."""
+
+    code = "dns-host-name-not-changed"
+    template = N_("the DNS name of {account} in Active Directory couldn't be changed to {expected}: {reason}")
+
+
+class DnsHostNameStillWrong(PactError):
+    """After the change, Active Directory still has another DNS name. Values: ``account``, ``found``, ``expected``."""
+
+    code = "dns-host-name-still-wrong"
+    template = N_(
+        "the DNS name of {account} in Active Directory is still {found} after the change, not {expected}. "
+        "Try again later: the domain controllers may not have caught up yet"
     )
 
 

@@ -130,6 +130,15 @@ What it does:
 - The pilot's `repair_short_dns` setting is dropped, since it only existed to allow the automatic fix.
 - Keep the pilot's wait-and-re-read for AD replication after the change.
 
+**Proposed (#72's implementation, `pact.enrollment.dns_name`, `pact fix dns-hostname`):**
+- The command shows the name AD has and the one it must have, then asks yes/no, defaulting to *no*. Without a terminal it changes nothing unless `--yes` is given. If the name is already right, it says so and changes nothing.
+- The daemon does the work, for an administrator (`all-profiles`). It asks the domain controller of the first `enrolled-certificate` profile by name; without such a profile it refuses (`NoDomainController`).
+- Only a missing or a short `dNSHostName` is changed. A name that is neither the short nor the full name may have been set on purpose, so pact leaves it to a domain administrator. pact also refuses when the computer account's name isn't the machine's short name.
+- Before adcli runs, `/etc/krb5.keytab` is backed up (1.10). adcli gets `--domain`, `--domain-controller` (the same controller that is read), `--login-ccache` and `--host-fqdn`, and `--computer-password-lifetime=36500`, so that it doesn't change the machine password at the same time.
+- Afterwards the name is read again at that controller, up to 6 times, 5 seconds apart. Success is reported only when the value is right.
+- The `DnsHostNameWrong` message names the command, so the daily run's log suggests it.
+- Not yet known (Q67): whether adcli writes the keytab even without a new password, which the daemon can't do today.
+
 ### 1.5 LDAP mode
 **Decided:** "LDAP" means authenticating against the organization's directory infrastructure: a RADIUS server backed by Active Directory, LDAP and similar.
 
@@ -621,7 +630,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Solve the next issues:
   - [ ] #70 Debian package: install pact on Pardus 25 (installs the timer that the last test of #63 needs)
   - [ ] #71 CI: run every test on Debian 13 and build the package (the package part needs #70)
-  - [ ] #72 `pact fix dns-hostname`: correct a short `dNSHostName` in Active Directory (first a test of `adcli` on a pilot machine)
+  - [ ] #72 `pact fix dns-hostname`: correct a short `dNSHostName` in Active Directory (written, with fake tools; the test of `adcli` on a pilot machine is still needed)
   - [ ] #73 Put the old certificate back when a network refuses the new one later
   - [x] #75 Renew a certificate after a share of its lifetime, 90% by default (lets #63's last test run: with a small share, a day-old certificate is due)
 - [x] Link the local folder to the GitHub repo
@@ -665,6 +674,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 | Q64 | Who may change or delete a profile that an administrator made for a user? The answer to Q63 says that a profile added by `root` belongs to `root`. Today a profile belongs to the account it is for, whoever made it. | (a) The user it is for, as today; (b) only an administrator: the user can use it, but not change it. pact would have to store who made each profile | (a): with (b), a user whose password has changed can't correct it without an administrator |
 | Q65 | How should a named user's certificate profile work on a NetworkManager with the fix for CVE-2025-9615, now that the user may not read the private key (Q59)? Pardus 25 isn't affected today. | (a) Leave it until Pardus gets such a version; (b) look for a way that keeps the key from the user, such as a PKCS#11 token: whether NetworkManager's check allows it isn't known; (c) don't limit these connections to their user: then any logged-in user could connect as that person | (a) |
 | Q66 | Should the daemon protect itself against PyGObject versions that leave every file a client sends open (#65)? Pardus 25 has 3.50.0, which doesn't. 3.50.2 does, and by their source 3.52 to 3.56 too. With one of those, any user could use up the daemon's files. | (a) Leave it until Pardus gets such a version: `test_no_file_stays_open` fails with it; (b) the daemon takes the files out of each message itself (`Gio.UnixFDList.steal_fds()`) and closes them; a little memory per request still leaks | (a) |
+| Q67 | `pact fix dns-hostname` (#72): may the daemon write `/etc/krb5.keytab`? `ProtectSystem=strict` in `pact.service` forbids it today. pact keeps adcli from changing the machine password, but adcli may still write the keytab, for example for the new `host/` names, and would then fail. Only the test on a pilot machine (Q30) shows whether it does. | (a) Wait for that test, and decide only if adcli fails there; (b) add `/etc/krb5.keytab` to `ReadWritePaths` now | (a) |
 
 ---
 
@@ -672,6 +682,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-22**: Wrote #72, `pact fix dns-hostname`, with tests that use fake tools. It isn't finished until `adcli update` has been tried on a domain-joined test machine with a short `dNSHostName` (Q30). The choices Claude made are marked Proposed in 1.4. Opened Q67 (whether the daemon may write the keytab).
 - **2026-12-22**: Solved #75: the `enrolled-certificate` connector's `renew_days` is replaced by `renew_at`, the share of the lifetime in percent after which a certificate is renewed, 90 by default. Recorded in 1.6. Unit tests only; not yet tried on a real PC.
 - **2026-12-21**: Solved #62, and tried #63 on a real network: a domain-joined Pardus 25 PC with Debian's `python3-impacket` 0.12.0, a real AD CS and WPA2-Enterprise Wi-Fi. These worked: requesting a machine certificate, which passed the store's checks; connecting with it (EAP-TLS); using the stored certificate again after the profile was deleted and pact reinstalled, without asking the CA; `pact certificate renew`, after which Wi-Fi reconnected; and a domain user's own profile with a username and password (PEAP-MSCHAPv2), while the login screen was in front of their session. #63 stays open: the renewal was started by hand, and the daily timer wasn't installed. Also not tested: cable through pact, returning to the machine's connection when the user logs out, and a refusal by the CA or the network. Seen on the way: deleting a password profile leaves the password in its root-only backup in `/var/backups/pact`, as Q47 and Q60 decided; it was deleted by hand.
 - **2026-12-21**: Created the next issues: #70 (Debian package), #71 (CI), #72 (`pact fix dns-hostname`) and #73 (the old certificate back after a later refusal). Claude chose which ones come next. The package's dependencies and what removing it does, and the options of `pact fix`, are proposed.

@@ -21,12 +21,13 @@ from pact.cli import commands, utils
 from pact.cli.__main__ import run
 from pact.cli.agent import Agent
 from pact.cli.utils import Checker, Fixer
-from pact.client import CertificateInfo, Client, ConnectorInfo, ProfileInfo
+from pact.client import CertificateInfo, Client, ConnectorInfo, DnsName, ProfileInfo
 from pact.connectors import Field, FieldKind, Problem, Scope
 from pact.errors import (
     AccessDenied,
     AuthenticationFailed,
     CertificateRequestWaiting,
+    DnsHostNameNotChanged,
     ProfileNotFound,
     ServiceUnavailable,
 )
@@ -65,6 +66,8 @@ class FakeClient:
         self.renewed = True
         self.renewals = []
         self.cleared = []
+        self.dns = DnsName("PC1$", "pc1", "pc1.example.org")
+        self.dns_fixes = 0
 
     def _called(self, what):
         self.calls.append(what)
@@ -124,6 +127,17 @@ class FakeClient:
     def clear_request(self, profile):
         self._called("clear_request")
         self.cleared.append(profile)
+
+    def dns_name(self):
+        self._called("dns_name")
+        return self.dns
+
+    def fix_dns_name(self):
+        self._called("fix_dns_name")
+        self.dns_fixes += 1
+        changed = not self.dns.is_right
+        self.dns = dataclasses.replace(self.dns, found=self.dns.expected)
+        return changed
 
 
 @pytest.fixture(autouse=True)
@@ -694,6 +708,53 @@ def test_certificate_clear(pact, client):
     assert result.code == 2 and "cable, lab" in result.err
     assert pact("certificate", "clear", "lab").code == 0
     assert client.cleared == ["cable", "lab"]
+
+
+# --- pact fix dns-hostname (#72) ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("typed", "fixed"), [(["yes"], True), (["y"], True), (["no"], False), ([""], False)])
+def test_fix_dns_hostname_asks_first(pact, client, typed, fixed):
+    result = pact("fix", "dns-hostname", typed=typed)
+    assert "The DNS name of PC1$ in Active Directory is pc1, but must be pc1.example.org." in result.out
+    assert "Change it in Active Directory to pc1.example.org?" in result.err
+    assert (result.code == 0) is fixed
+    assert client.dns_fixes == int(fixed)
+    assert ("now has pc1.example.org" in result.out) is fixed
+
+
+def test_fix_dns_hostname_without_a_terminal_needs_yes(pact, client):
+    assert pact("fix", "dns-hostname").code == 2
+    assert client.dns_fixes == 0
+    result = pact("fix", "dns-hostname", "--yes")
+    assert result.code == 0 and "pact certificate renew" in result.out
+    assert client.dns_fixes == 1
+
+
+def test_fix_dns_hostname_with_a_missing_name(pact, client):
+    client.dns = dataclasses.replace(client.dns, found="")
+    assert "is -, but must be pc1.example.org" in pact("fix", "dns-hostname", "--yes").out
+
+
+def test_fix_dns_hostname_changes_nothing_that_is_right(pact, client):
+    client.dns = dataclasses.replace(client.dns, found="PC1.example.org")
+    result = pact("fix", "dns-hostname")
+    assert result.code == 0 and "already has PC1.example.org" in result.out
+    assert client.dns_fixes == 0
+
+
+def test_fix_dns_hostname_that_fails(pact, client):
+    def failing():
+        raise DnsHostNameNotChanged(account="PC1$", expected="pc1.example.org", reason="Insufficient access")
+
+    client.fix_dns_name = failing
+    result = pact("fix", "dns-hostname", "--yes")
+    assert result.code == 1 and "couldn't be changed to pc1.example.org: Insufficient access" in result.err
+
+
+def test_fix_refuses_what_it_does_not_know(pact):
+    assert pact("fix", "nonsense").code == 2
+    assert "dns-hostname" in pact("fix", "--help").out
 
 
 def test_certificate_refuses_what_it_does_not_know(pact):

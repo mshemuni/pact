@@ -25,6 +25,7 @@ from pact.daemon import utils
 from pact.daemon.access import Access, Caller, Right, account_name, same_user, user_id
 from pact.daemon.switching import Switcher
 from pact.daemon.wire import CertificateInfo, ProfileInfo
+from pact.enrollment.dns_name import DnsHostName, DnsName
 from pact.enrollment.machine import MachineCertificate
 from pact.errors import (
     AuthenticationFailed,
@@ -32,6 +33,7 @@ from pact.errors import (
     CommandFailed,
     InvalidProfile,
     NoCertificateRequest,
+    NoDomainController,
     PactError,
     ProfileNotFound,
 )
@@ -68,12 +70,18 @@ class Service:
     """``changed`` is called after every change, because another connection may be the right one now."""
 
     def __init__(
-        self, profiles: Profiles, access: Access, switcher: Switcher, changed: Callable[[], None] = lambda: None
+        self,
+        profiles: Profiles,
+        access: Access,
+        switcher: Switcher,
+        changed: Callable[[], None] = lambda: None,
+        dns_host_name: Callable[[str], DnsHostName] = DnsHostName,
     ) -> None:
         self._profiles = profiles
         self._access = access
         self._switcher = switcher
         self._changed = changed
+        self._dns_host_name = dns_host_name  # for a domain controller
         self._changing = threading.Lock()
 
     # --- for everyone ------------------------------------------------------------------
@@ -253,6 +261,38 @@ class Service:
                 enrolled.certificate.clear()
                 return
         raise NoCertificateRequest
+
+    # --- the machine's DNS name in Active Directory (#72) -------------------------------------------
+
+    def dns_name(self, caller: Caller) -> DnsName:
+        """The machine's DNS name in Active Directory, and the one it must be. Needs the machine's keys."""
+        self._access.require(caller, Right.ALL)
+        return self._dns_host_name(self._controller()).look()
+
+    def fix_dns_name(self, caller: Caller) -> bool:
+        """Give the machine's computer account its full name in Active Directory. Return whether it was changed.
+
+        Only on an administrator's request, never by itself (Q31). No change
+        waits for it: it changes no profile.
+        """
+        self._access.require(caller, Right.ALL)
+        dns_host_name = self._dns_host_name(self._controller())
+        log.info("%s: correct the DNS name in Active Directory, at %s", caller, dns_host_name.controller)
+        try:
+            changed = dns_host_name.fix()
+        except PactError as error:
+            log.error("%s: could not correct the DNS name in Active Directory: %s", caller, error)
+            raise
+        log.info("%s: the DNS name in Active Directory: %s", caller, "corrected" if changed else "was right")
+        return changed
+
+    def _controller(self) -> str:
+        """The domain controller of the first profile, by name, that names one."""
+        for profile in self._profiles.all():
+            connector = self._enrolled_connector(profile)
+            if connector is not None and not connector.validate(profile.settings):
+                return str(connector.with_defaults(profile.settings)["controller"])
+        raise NoDomainController
 
     def _use(self, caller: Caller, name: str, certificate: MachineCertificate) -> None:
         """Apply a profile, so that it uses the current certificate, and note how that went."""
