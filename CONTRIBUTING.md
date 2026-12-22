@@ -151,6 +151,8 @@ The tests never touch the system. Those in `tests/test_bus.py` run the daemon an
 
 Those in `tests/test_icpr.py` talk to a fake AD CS on this machine. They need impacket and are skipped without it, so install it before changing `src/pact/enrollment/`.
 
+GitHub runs every test on each pull request and on `main` (`.github/workflows/ci.yml`): with Python 3.13 in a Debian 13 container with the system's packages, and with Python 3.12 in a venv as described above. A skipped test fails the run there, as every package is installed. The same workflow builds the package, and a `v*` tag attaches it to a GitHub release. The tests are written for an ordinary user, not `root`, and for any umask.
+
 ## Debian package
 
 The package is built with Debian's Python tooling (`debian/`, `dh-python`, `pybuild`), for Pardus 25 and Debian 13. The build runs every test, so it also needs what they need. On a Pardus 25 or Debian 13 machine:

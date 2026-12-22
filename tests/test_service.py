@@ -732,7 +732,7 @@ def test_no_secret_in_any_answer_error_or_log(service, profiles, backend, polkit
 
 def test_settings_of_an_unknown_connector_are_not_shown(service, profiles, polkit):
     """Without the connector, nobody can tell whether a setting is a secret."""
-    Path(utils.PROFILE_DIR).mkdir(parents=True)
+    Path(utils.PROFILE_DIR).mkdir(parents=True, mode=0o700)  # not group-writable, whatever the umask
     path = Path(utils.PROFILE_DIR) / "office.ini"
     path.write_text(f"[profile]\nwired = eno1\nscope = user\nuser = alice\nconnector = gone\n[settings]\npin = {PASSWORD}\n")
     path.chmod(0o600)
