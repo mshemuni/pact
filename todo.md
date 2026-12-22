@@ -137,7 +137,8 @@ What it does:
 - Before adcli runs, `/etc/krb5.keytab` is backed up (1.10). adcli gets `--domain`, `--domain-controller` (the same controller that is read), `--login-ccache` and `--host-fqdn`, and `--computer-password-lifetime=36500`, so that it doesn't change the machine password at the same time.
 - Afterwards the name is read again at that controller, up to 6 times, 5 seconds apart. Success is reported only when the value is right.
 - The `DnsHostNameWrong` message names the command, so the daily run's log suggests it.
-- Not yet known (Q67): whether adcli writes the keytab even without a new password, which the daemon can't do today.
+- Not yet known: whether adcli writes the keytab even without a new password, which the daemon can't do today.
+  - **Decided (Q67), option (a):** the daemon may not write `/etc/krb5.keytab` for now. It is looked at again only if adcli fails on the pilot machine because it can't write it (#72).
 
 ### 1.5 LDAP mode
 **Decided:** "LDAP" means authenticating against the organization's directory infrastructure: a RADIUS server backed by Active Directory, LDAP and similar.
@@ -390,6 +391,7 @@ So:
   - Proposed: a refusal and no answer are told apart as `apply` does, by wpa_supplicant's messages in the journal.
   - Proposed: results are kept in memory. After the daemon restarts, a profile has none until its next login. Changing a profile forgets its last result.
 - **Files an ordinary user picks** (certificate, private key): the client opens the file as that user and passes the open file to the daemon, never a path. The daemon runs as root, so given a path it would copy files the user can't read, such as another user's private key.
+  - **Decided (Q66), option (a):** the daemon doesn't protect itself against PyGObject versions that leave every file a client sends open (3.50.2, and by their source 3.52 to 3.56). Pardus 25 has 3.50.0, which doesn't (#65). This is looked at again when Pardus gets such a version: `test_no_file_stays_open` fails with it.
 - Errors travel as D-Bus error names such as `tr.org.pardus.pact.Error.AuthenticationFailed`, carrying their values, so clients translate them (3.5).
 - **Proposed (#37's implementation, Claude's choices):**
   - Interface `tr.org.pardus.pact` at `/tr/org/pardus/pact`: `ListConnectors`, `ListProfiles`, `GetStatus`, `ReadProfile`, `CheckProfile`, `SaveProfile`, `ApplyProfile` and `DeleteProfile`, and since #41 `Connect` and the signal `LoginFailed`. A profile travels as a dictionary with the profile file's own words (`wired`, `scope`, `connector`, …), and files as open files by setting. Front ends use `pact.client.Client`, not D-Bus itself.
@@ -686,8 +688,8 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
-| Q66 | Should the daemon protect itself against PyGObject versions that leave every file a client sends open (#65)? Pardus 25 has 3.50.0, which doesn't. 3.50.2 does, and by their source 3.52 to 3.56 too. With one of those, any user could use up the daemon's files. | (a) Leave it until Pardus gets such a version: `test_no_file_stays_open` fails with it; (b) the daemon takes the files out of each message itself (`Gio.UnixFDList.steal_fds()`) and closes them; a little memory per request still leaks | (a) |
-| Q67 | `pact fix dns-hostname` (#72): may the daemon write `/etc/krb5.keytab`? `ProtectSystem=strict` in `pact.service` forbids it today. pact keeps adcli from changing the machine password, but adcli may still write the keytab, for example for the new `host/` names, and would then fail. Only the test on a pilot machine (Q30) shows whether it does. | (a) Wait for that test, and decide only if adcli fails there; (b) add `/etc/krb5.keytab` to `ReadWritePaths` now | (a) |
+
+None open. The next number is Q71.
 
 ---
 
@@ -695,6 +697,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 Newest first.
 
+- **2026-12-22**: Answered Q66 and Q67 with option (a). Q66: the daemon doesn't protect itself against PyGObject versions that leak a client's files until Pardus gets one; `test_no_file_stays_open` would show it. Q67: the daemon may not write `/etc/krb5.keytab` unless adcli fails without it on the pilot machine (#72). Recorded in 1.4 and 2.4.
 - **2026-12-22**: Answered Q65: no version limit on NetworkManager in pact's package. Where NetworkManager checks that a user can read their connection's files (the fix for CVE-2025-9615), pact refuses a named user's certificate profile with an error that says why. A certificate held in the connection itself (a blob) is to be checked later. Created #83. Recorded in 2.6.
 - **2026-12-22**: Answered Q70 with option (c): for a `user-password` profile, the log and the error say to enter the new password with `pact change --ask-password` or in the GUI, and the GUI asks for it once opened. Created #81 for the message part; the GUI part is noted in the GUI task. Recorded in 2.6.
 - **2026-12-22**: Answered Q68 and Q69. Q68: with a tray icon, a window would ask for the new password; pact has none (Q10), so it logs that the user must log in again. Q69: only the logged-in user can create a profile for themselves, not an administrator or `root`. Created #80 for Q69. Opened Q70 (what "log in again" does for a `user-password` profile). Recorded in 2.6.
