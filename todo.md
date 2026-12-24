@@ -183,14 +183,30 @@ What it does:
 **Missing Samba password copy — Decided (Q25):** not a blocker:
 - Certificate-based machine auth needs only the keytab; the existing code works this way (1.4).
 - When the computer-account *password* option meets a join without Samba's copy, pardus-connector **reports it** (log + error, 1.9) and **suggests a fix subcommand**, every time it finds the problem.
-- The subcommand fixes it: it sets `ad_update_samba_machine_account_password = true` in the domain's section of `sssd.conf` and runs `adcli update --add-samba-data`. It backs up `sssd.conf`, `secrets.tdb` and the keytab first (1.10).
-  - According to adcli's manual (0.9.1), that `adcli` command writes nothing while the password is 30 days old or younger, unless `--computer-password-lifetime=0` is given, which changes the password in AD. #109 tests this in the lab, then corrects the command here.
-  - *Seen in the lab while working on #108 (adcli 0.9.2, Samba 4.22), for #109:*
-    - `adcli update --login-ccache=…` with the machine's own ticket may not change the password ("Access denied"). Without it, adcli logs in from the keytab, and that works.
-    - `adcli update --add-samba-data` exits with 0 even when Samba's `net` could not store the password. The fix must check the copy itself afterwards.
-    - `net` needs a `smb.conf` that makes the PC a domain member (`security = ads`, `realm`, the right `workgroup`), and only updates an entry that `secrets.tdb` already has. After a plain `realm join` there is none, so #109 has to make one first.
+- The subcommand fixes it: it sets `ad_update_samba_machine_account_password = true` in the domain's section of `sssd.conf` and runs `adcli update --domain=… --domain-controller=… --computer-password-lifetime=0 --add-samba-data`. It backs up `sssd.conf`, `smb.conf`, `secrets.tdb` and the keytab first (1.10).
+  - *Seen in the lab (adcli 0.9.2, Samba 4.22, SSSD 2.10.1), for #108 and #109:*
+    - According to adcli's manual, `--add-samba-data` writes nothing while the password is 30 days old or younger. `--computer-password-lifetime=0` forces a new password in AD.
+    - With `--login-ccache=…` and the machine's own ticket, the password may not be changed ("Access denied"). Without it, adcli logs in from the keytab, and that works.
+    - Without `--domain-controller`, adcli may choose a controller that is down, and then waits minutes for it.
+    - It exits with 0 even when Samba's `net` could not store the password.
+    - `net` stores it only if `smb.conf` makes the PC a member of the domain: `workgroup`, `realm`, `security = ads`, and a `server role` that isn't `standalone server`, which is Debian's default. With `workgroup` alone it fails.
+    - `net` only updates an entry that `secrets.tdb` already has. After a plain `realm join` there is none.
+    - adcli writes Samba's copy before the keytab.
+    - `sssctl config-check` already fails on the `sssd.conf` that such a join leaves (`config_file_version`).
+    - With the option set, SSSD's own password change updates Samba's copy (tried with the clocks 40 days ahead).
   - **Decided (Q83):** if `workgroup` in `smb.conf` is wrong, the subcommand corrects it too, and shows that before asking. `smb.conf` is then backed up as well.
   - **Decided (Q84):** the daemon can't write these files and stays restricted. It starts a separate one-time systemd service that may.
+  - **Proposed (#109's implementation, `pardus_connector.samba_password`):**
+    - *`smb.conf`:* besides `workgroup` (Q83), the command also corrects `realm`, `security` and `server role`, because `net` needs all four. Each is shown before asking. Whether that is wanted is Q85. If Samba is a domain controller there, nothing is changed.
+    - *The password* is only changed if Samba has no current copy. If only a setting is wrong, only that is corrected.
+    - *The controller:* the first one in DNS that answers on the ports for Kerberos, LDAP and password changes, and isn't read-only.
+    - *Rehearsal:* before the password changes, `net` writes a random one into a temporary copy of `secrets.tdb`. If it can't, nothing has happened yet.
+    - *Starter entry:* it is dated 1970, so that it counts as outdated if `net` fails to replace it.
+    - *`sssctl`:* only issues that the change adds count.
+    - *Going back:* until adcli runs, and if the keytab is unchanged and still works afterwards, every file is put back. Otherwise nothing is.
+    - *Afterwards,* the machine logs in with the keytab at the same controller, and `net ads testjoin` logs in with Samba's copy.
+    - *The service* `pardus-connector-samba-password.service` leaves its answer in `/run/pardus-connector`. Other changes to profiles wait meanwhile.
+    - `adcli`, `samba-common-bin` and `sssd-tools` are suggested by the package, not recommended: a PC joined with `realm join` has them.
 
 **Proposed:** this becomes the general pattern for known, fixable problems:
 1. `check` (and every `apply`) detects the problem.
@@ -702,7 +718,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Link the local folder to the GitHub repo
 - [ ] Solve the next issues:
   - [x] #108 `DirectoryService` connector: log in with a directory account or the computer account (2026-12-24)
-  - [ ] #109 `pardus-connector fix samba-password`: give Samba a current copy of the machine password (needs #108)
+  - [x] #109 `pardus-connector fix samba-password`: give Samba a current copy of the machine password (2026-12-24)
 
 ### Later (after the open questions are answered)
 - [x] Abstract auth connector base class (#17)
@@ -724,7 +740,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Test user certificate enrollment with the user's Kerberos ticket (pardus-connector's RPC client, or `certmonger-session`)
 - [x] Certificate store from the existing code: generation directories, atomic `current` switch, `pending` marker, validation before activation (#61)
 - [x] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code) (#62)
-- [ ] `pardus-connector fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25) (#109), short `dNSHostName` (Q26) (#72)
+- [x] `pardus-connector fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25) (#109), short `dNSHostName` (Q26) (#72)
 - [x] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix (#72): it doesn't work after a join under the short name (1.4)
 - [x] Logging to the journal (#37) and the `PardusConnectorError` exception classes (#15)
 - [x] Translations: gettext setup, Turkish `.po` file, language resolution, errors as code + values (#24)
@@ -742,8 +758,9 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 | # | Question | Options | Current default |
 |---|---|---|---|
+| Q85 | May `fix samba-password` also change `realm`, `security` and `server role` in `smb.conf`, not only `workgroup` (Q83)? Without them, Samba stores no password. On a PC that shares folders itself, Samba then acts as a member of the domain instead of on its own. | (a) yes, shown before asking; (b) only if no Samba server (`smbd`) is installed, otherwise refuse and say why | (a) |
 
-The next number is Q85.
+The next number is Q86.
 
 ---
 
@@ -751,6 +768,7 @@ The next number is Q85.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-24**: Solved #109: `pardus-connector fix samba-password`. Its questions were first tried in a copy of the virtual lab (results in 1.5), then the command itself, with the package built on Debian 13, on a PC joined with `realm join`. Afterwards domain users logged in with their passwords, a computer-account profile connected on the switch, and a second run changed nothing. With the clocks 40 days ahead, SSSD changed the password itself: Samba's copy followed, and the daemon connected with the new password. Faults tried there: a domain controller that is down, adcli failing before the change, a file in `conf.d` that overrides the option, `net` failing after the change, and a keytab that wasn't written. The fourth found a mistake, now fixed: the starter entry counted as a current copy. Tests: 1396 pass on Python 3.13, 1380 on 3.12 (2 skipped). Not tried: Microsoft's Active Directory, a PC with a running Samba server, and a real registration with Ahenk. The choices Claude made are marked Proposed in 1.5; opened Q85 (more settings in `smb.conf` than Q83 names). The Turkish texts need a native speaker's review.
 - **2026-12-24**: Solved #108: the `DirectoryService` connector. Tried in a copy of the virtual lab, on an SSSD join and a winbind join: login with the computer account, password changes while connected, a switch that asks again, a restart of the PC, and a domain user with an entered password. The passwords on the SSSD join were changed with `adcli`, not by SSSD's own 30-day change. Tests: 1320 pass on Python 3.13, 1304 on 3.12 (2 skipped). The lab found four things that are now handled: a winbind password that nmcli can't take as text, a refusal that NetworkManager doesn't notice, a password change found at boot before NetworkManager runs, and nmcli's echo cutting a character in two, which made the daemon lose track of about every second winbind change. Details, and what was learned for #109, are in 1.5. The errors name `pardus-connector fix samba-password`, which only comes with #109. The Turkish texts need a native speaker's review.
 - **2026-12-24**: Created #108 (`DirectoryService` connector) and #109 (`fix samba-password`), the first issues from "Later". The user approved both drafts with their proposed defaults ("Create both"), which answers Q82, Q83 and Q84 *(Claude's reading of the answer)*. Q82: the daemon watches `secrets.tdb` for a changed computer account password, with the daily run as a fallback. Q83: the fix may correct `workgroup` in `smb.conf`, shown before asking. Q84: a separate one-time service writes the system files, not the daemon. Found while drafting that the `adcli` command planned in 1.5 has to change the machine password to write Samba's copy (from its manual, not tried yet), and that the daily run covers only `enrolled-certificate` profiles today.
 - **2026-12-24**: The user decided to close #63 after its last test passed in the lab, as with #72 and #73. A renewal by the timer hasn't been tried with a real AD CS; there, a renewal started by hand worked on 2026-12-21.

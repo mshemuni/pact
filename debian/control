@@ -42,6 +42,10 @@ Recommends:
  libsasl2-modules-gssapi-mit,
  python3-impacket,
  python3-tdb,
+Suggests:
+ adcli,
+ samba-common-bin,
+ sssd-tools,
 Conflicts:
  pardus-8021x,
 Breaks:

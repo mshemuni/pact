@@ -689,3 +689,21 @@ def test_the_dns_name_arrives_as_it_is(client, daemon, allowed, monkeypatch):
     monkeypatch.setattr(daemon.service, "fix_dns_name", lambda caller: True)
     assert client.dns_name() == name
     assert client.fix_dns_name() is True
+
+
+# --- Samba's copy of the machine's password (#109) ----------------------------------------------------
+
+
+@pytest.mark.parametrize("settings", [(), (("workgroup", "WORKGROUP", "EXAMPLE"), ("realm", "", "EXAMPLE.ORG"))])
+def test_what_samba_needs_arrives_as_it_is(client, daemon, allowed, monkeypatch, settings):
+    from pardus_connector.samba_password import SambaCopy, SambaSetting
+
+    for call in (client.samba_password, client.fix_samba_password):
+        with pytest.raises(AccessDenied):
+            call()
+    allowed.add(Right.ALL)
+    copy = SambaCopy("PC1$", True, "domain/example.org", tuple(SambaSetting(*each) for each in settings))
+    monkeypatch.setattr(daemon.service, "samba_password", lambda caller: copy)
+    monkeypatch.setattr("pardus_connector.daemon.service.run_service", lambda: True)
+    assert client.samba_password() == copy
+    assert client.fix_samba_password() is True

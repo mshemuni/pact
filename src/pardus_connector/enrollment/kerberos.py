@@ -48,17 +48,20 @@ class Computer:
     service_names: tuple[str, ...]  # its service principal names, such as host/PC1
 
 
-def run_tool(command: list[str], variables: Mapping[str, str]) -> str:
-    """Run a command without a shell, in English and for a limited time."""
+def run_tool(
+    command: list[str], variables: Mapping[str, str], stdin: str = "", timeout: float | None = None
+) -> str:
+    """Run a command without a shell, in English and for a limited time. ``stdin`` is for what must not be an argument."""
+    timeout = utils.TOOL_TIMEOUT if timeout is None else timeout
     environment = {name: value for name, value in os.environ.items() if name != "LANGUAGE"}
     try:
         process = subprocess.run(
-            command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
-            env=environment | {"LC_ALL": "C.UTF-8"} | dict(variables), timeout=utils.TOOL_TIMEOUT, check=False,
+            command, input=stdin, capture_output=True, encoding="utf-8", errors="replace",
+            env=environment | {"LC_ALL": "C.UTF-8"} | dict(variables), timeout=timeout, check=False,
         )  # fmt: skip
     except subprocess.TimeoutExpired:
         raise CommandFailed(
-            command=" ".join(command), status=utils.SHELL_TIMED_OUT, output=f"no answer within {utils.TOOL_TIMEOUT} seconds"
+            command=" ".join(command), status=utils.SHELL_TIMED_OUT, output=f"no answer within {timeout:g} seconds"
         ) from None
     except OSError as error:
         raise CommandFailed(command=" ".join(command), status=utils.SHELL_NOT_STARTED, output=error.strerror or str(error)) from None

@@ -45,6 +45,7 @@ from pardus_connector.errors import (
 from pardus_connector.files import write_file
 from pardus_connector.i18n import N_
 from pardus_connector.profiles import Profile, Profiles, one_per_field
+from pardus_connector.samba_password import SambaCopy, SambaPassword, run_service
 
 log = logging.getLogger(__name__)
 
@@ -347,6 +348,22 @@ class Service:
             raise
         log.info("%s: the DNS name in Active Directory: %s", caller, "corrected" if changed else "was right")
         return changed
+
+    # --- Samba's copy of the machine's password (#109) -----------------------------------------------
+
+    def samba_password(self, caller: Caller) -> SambaCopy:
+        """What has to be changed so that Samba has the machine's password. Needs the machine's keys."""
+        self._access.require(caller, Right.ALL)
+        return SambaPassword().look()
+
+    def fix_samba_password(self, caller: Caller) -> bool:
+        """Give Samba a current copy of the machine's password. Return whether anything was changed.
+
+        Only on an administrator's request, never by itself (Q25). A service
+        of its own does it (Q84). Other changes wait, so that no profile gets
+        a password from the middle of it.
+        """
+        return self._change(caller, "correct Samba's copy of the machine's password", lambda: Right.ALL, run_service)
 
     def _controller(self) -> str:
         """The domain controller of the first profile, by name, that names one."""

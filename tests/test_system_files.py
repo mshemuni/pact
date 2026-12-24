@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pardus_connector import utils as root_utils
 from pardus_connector.daemon import utils
+from pardus_connector.enrollment import utils as enrollment_utils
 
 SYSTEM = Path(__file__).parents[1] / "system"
 LANG = "{http://www.w3.org/XML/1998/namespace}lang"
@@ -87,3 +88,22 @@ def test_users_pass_through_the_state_directory_but_nothing_else_is_open():
     assert service["RuntimeDirectoryMode"] == "0700"
     assert service["UMask"] == "0077"
     assert root_utils.FILES_DIR.parent == Path("/var/lib") / service["StateDirectory"]
+
+
+def test_the_one_time_service_may_write_what_the_daemon_may_not():
+    """#109, Q84: the daemon stays restricted, and starts a service for Samba's copy of the password."""
+    unit = read_unit(root_utils.SAMBA_PASSWORD_UNIT)
+    assert "Install" not in unit  # only the daemon starts it
+    service = unit["Service"]
+    assert service["Type"] == "oneshot"
+    assert service["ExecStart"].endswith(" -m pardus_connector.samba_password")
+    assert service["KillMode"] == "mixed"  # adcli may finish
+    assert service["ProtectSystem"] == "strict"
+    writable = [Path(path) for path in re.split(r"\s+-?", service["ReadWritePaths"].lstrip("-"))]
+    for path in (
+        root_utils.SSSD_CONFIG, root_utils.SAMBA_CONFIG, root_utils.SAMBA_SECRETS, enrollment_utils.KEYTAB,
+        root_utils.BACKUP_DIR, root_utils.RUNTIME_DIR,
+    ):  # fmt: skip
+        assert any(path.is_relative_to(directory) for directory in writable), path
+    install = (SYSTEM.parent / "debian" / "pardus-connector.install").read_text()
+    assert f"system/{root_utils.SAMBA_PASSWORD_UNIT} usr/lib/systemd/system/" in install

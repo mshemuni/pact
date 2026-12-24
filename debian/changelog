@@ -15,6 +15,9 @@ pardus-connector (0.2.0) unstable; urgency=medium
   * New connector directory-service (#108), for an account in a directory such
     as Active Directory: one that is entered, or the machine's own computer
     account, whose password is followed when it changes.
+  * New command `fix samba-password` (#109), for logging in with the computer
+    account on a PC joined with SSSD: it gives Samba a copy of the password,
+    and lets SSSD keep it current.
 
  -- Mohammad NIAEI <m.shemuni@gmail.com>  Thu, 24 Dec 2026 12:00:00 +0300
 

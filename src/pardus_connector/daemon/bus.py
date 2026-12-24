@@ -85,6 +85,8 @@ class Server:
             "ClearCertificateRequest": self._clear_certificate_request,
             "GetDnsName": self._get_dns_name,
             "FixDnsName": self._fix_dns_name,
+            "GetSambaPassword": self._get_samba_password,
+            "FixSambaPassword": self._fix_samba_password,
         }
 
     def start(self, service: Service) -> None:
@@ -226,6 +228,12 @@ class Server:
 
     def _fix_dns_name(self, caller: Caller) -> GLib.Variant:
         return GLib.Variant("(b)", (self._service.fix_dns_name(caller),))
+
+    def _get_samba_password(self, caller: Caller) -> GLib.Variant:
+        return _dictionary(wire.pack_samba_copy(self._service.samba_password(caller)))
+
+    def _fix_samba_password(self, caller: Caller) -> GLib.Variant:
+        return GLib.Variant("(b)", (self._service.fix_samba_password(caller),))
 
 
 def _dictionary(item: Any) -> GLib.Variant:

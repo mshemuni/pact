@@ -25,13 +25,14 @@ from pardus_connector.daemon.wire import CertificateInfo, ConnectorInfo, Profile
 from pardus_connector.enrollment.dns_name import DnsName
 from pardus_connector.errors import PardusConnectorError, PyGObjectMissing, ServiceUnavailable
 from pardus_connector.profiles import Profile
+from pardus_connector.samba_password import SambaCopy
 
 if TYPE_CHECKING:
     from gi.repository import Gio, GLib
 
 log = logging.getLogger(__name__)
 
-__all__ = ["CertificateInfo", "Client", "ConnectorInfo", "DnsName", "ProfileInfo"]
+__all__ = ["CertificateInfo", "Client", "ConnectorInfo", "DnsName", "ProfileInfo", "SambaCopy"]
 
 
 # GLib closes a connection that nobody holds, and a handler would then hear nothing, without any error.
@@ -119,6 +120,15 @@ class Client:
     def fix_dns_name(self) -> bool:
         """Give the machine its full name in Active Directory. Return whether it was changed: ``False`` if it was right."""
         return self._call("FixDnsName")[0]
+
+    def samba_password(self) -> SambaCopy:
+        """What has to be changed so that Samba has a copy of the machine's password, and keeps it."""
+        (copy,) = self._call("GetSambaPassword")
+        return wire.unpack_samba_copy(copy)
+
+    def fix_samba_password(self) -> bool:
+        """Correct Samba's copy, which can change the machine's password. Return whether anything was changed."""
+        return self._call("FixSambaPassword")[0]
 
     # --- listening ----------------------------------------------------------------------------------
 

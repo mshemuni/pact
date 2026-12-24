@@ -337,6 +337,93 @@ class MachinePasswordNotKept(PardusConnectorError):
     )
 
 
+class NotJoinedWithSssd(PardusConnectorError):
+    """Only on an SSSD join does Samba need to be given a copy of the machine's password. Values: ``path``."""
+
+    code = "not-joined-with-sssd"
+    template = N_(
+        "{path} has no Active Directory domain, so there is nothing to correct: Samba's copy of the machine's password "
+        "is only missing on a machine that is joined to the domain with SSSD"
+    )
+
+
+class ToolMissing(PardusConnectorError):
+    """A system tool isn't installed. Values: ``tool``, ``package``."""
+
+    code = "tool-missing"
+    template = N_("{tool} isn't installed; install the package {package}")
+
+
+class NoControllerAnswers(PardusConnectorError):
+    """No domain controller was found that answers and can change a password. Values: ``domain``."""
+
+    code = "no-controller-answers"
+    template = N_("no domain controller of {domain} answers")
+
+
+class SambaIsController(PardusConnectorError):
+    """Samba is set up as a domain controller here, so its settings are left alone. Values: ``path``, ``role``."""
+
+    code = "samba-is-controller"
+    template = N_("Samba is set up as a domain controller in {path} ({role}), so pardus-connector doesn't change it")
+
+
+class SambaSettingNotChanged(PardusConnectorError):
+    """A setting of Samba can't be corrected in its file. Values: ``path``, ``name``, ``found``, ``expected``."""
+
+    code = "samba-setting-not-changed"
+    template = N_(
+        "nothing was changed: with {name} = {expected} in {path}, Samba would still use {found}. Another file that it "
+        "includes may set it"
+    )
+
+
+class SssdConfigRefused(PardusConnectorError):
+    """SSSD wouldn't take the changed settings, so the old ones were put back. Values: ``path``, ``reason``."""
+
+    code = "sssd-config-refused"
+    template = N_("nothing was changed: SSSD doesn't accept the change to {path}: {reason}")
+
+
+class MachinePasswordNotChanged(PardusConnectorError):
+    """The computer account's password is still the old one, and every file is as before. Values: ``account``, ``reason``."""
+
+    code = "machine-password-not-changed"
+    template = N_("the password of {account} couldn't be changed, and everything is as it was: {reason}")
+
+
+class MachinePasswordNotCopied(PardusConnectorError):
+    """The password was changed and the keytab has it, but Samba's copy isn't right. Values: ``account``, ``path``, ``reason``."""
+
+    code = "machine-password-not-copied"
+    template = N_(
+        "the password of {account} was changed in Active Directory, and this machine can still log in to the domain, "
+        "but Samba has no working copy of it in {path}: {reason}. Correct that, then run "
+        "`pardus-connector fix samba-password` again. Don't put back an older {path}: it holds the old password"
+    )
+
+
+class MachineKeytabNotWorking(PardusConnectorError):
+    """The password may have been changed, and the keytab doesn't work. Values: ``account``, ``path``, ``controller``, ``reason``."""
+
+    code = "machine-keytab-not-working"
+    template = N_(
+        "the password of {account} may have been changed in Active Directory, but this machine can't log in at "
+        "{controller} with the keys in {path}: {reason}. If `kinit -k '{account}'` still fails once the domain answers, "
+        "the machine must be joined to the domain again. Don't put back an older {path}: it holds the old password"
+    )
+
+
+class SssdNotRestarted(PardusConnectorError):
+    """Everything was corrected, but SSSD still runs with the old settings. Values: ``reason``."""
+
+    code = "sssd-not-restarted"
+    template = N_(
+        "Samba's copy of the machine's password was corrected, but SSSD couldn't be restarted: {reason}. Until it is, "
+        "with `systemctl restart sssd`, domain users may not be able to log in"
+    )
+
+
 class ProfileNotFound(PardusConnectorError):
     """No profile has this name. Values: ``name``."""
 

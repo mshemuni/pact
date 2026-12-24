@@ -10,6 +10,7 @@ import grp
 import os
 import pwd
 import stat
+from collections.abc import Mapping
 from pathlib import Path
 
 
@@ -44,6 +45,55 @@ def read_safely(path: Path, private_group: bool = False) -> str:
         if not stat.S_ISREG(info.st_mode) or _changeable_by_others(info, private_group):
             raise UnsafeFile
         return file.read().decode("utf-8")
+
+
+def set_options(text: str, section: str, options: Mapping[str, str]) -> str:
+    """The text of another program's INI file with these options set in ``section``, and everything else as it was.
+
+    An option that is there gets the new value wherever it is set; a missing
+    one is added at the start of the section, and a missing section at the
+    end. Names are compared as Samba and SSSD do: case doesn't count, nor do
+    spaces, which only Samba has in them. A value that goes on after ``\\``
+    at the end of a line, as in ``smb.conf``, is one value.
+    """
+    wanted = {_plain(name): (name, value) for name, value in options.items()}
+    missing = dict(wanted)
+    lines: list[str] = []
+    start, inside = None, False  # the line after the section's header; whether this line is in the section
+    goes_on, replaced = False, False  # whether this line belongs to the option before it, and that one was replaced
+    for line in text.split("\n"):
+        content = line.strip()
+        if goes_on:
+            goes_on = content.endswith("\\")
+            if not replaced:
+                lines.append(line)
+            continue
+        if content.startswith("[") and "]" in content:
+            inside = _plain(content[1 : content.index("]")]) == _plain(section)
+            lines.append(line)
+            if inside and start is None:
+                start = len(lines)
+            continue
+        name = _plain(content.partition("=")[0])
+        is_option = "=" in content and content[0] not in "#;"
+        goes_on = is_option and content.endswith("\\")
+        replaced = inside and is_option and name in wanted
+        if replaced:
+            missing.pop(name, None)
+            indent = line[: len(line) - len(line.lstrip())]
+            line = f"{indent}{wanted[name][0]} = {wanted[name][1]}"
+        lines.append(line)
+    added = [f"{name} = {value}" for name, value in missing.values()]
+    if not added:
+        return "\n".join(lines)
+    if start is not None:
+        return "\n".join(lines[:start] + added + lines[start:])
+    before = "\n".join(lines).rstrip("\n")
+    return "\n".join([*([before, ""] if before else []), f"[{section}]", *added, ""])
+
+
+def _plain(name: str) -> str:
+    return "".join(name.split()).lower()
 
 
 def reason(error: Exception) -> str:
