@@ -665,10 +665,10 @@ If the tests fail, stop and report instead of merging.
   - [x] #58 CLI: the `pardus-connector` command
   - [x] #60 CLI: a clear message when PyGObject is missing, and venv setup docs
   - [x] #65 Development venv: PyGObject 3.50.2 leaks open files
-- [ ] Solve the next issues:
+- [x] Solve the next issues:
   - [x] #61 Certificate store: keep enrolled certificates and switch between them safely
   - [x] #62 AD CS client: request a machine certificate over RPC
-  - [ ] #63 Enrolled certificate connector, with automatic renewal (works with a real AD CS and network; the daily timer still has to renew by itself on a real PC)
+  - [x] #63 Enrolled certificate connector, with automatic renewal (works with a real AD CS and network; the daily timer renewed by itself in the lab)
 - [x] Solve the next issues:
   - [x] #70 Debian package: install pardus-connector on Pardus 25 (installs the timer that the last test of #63 needs)
   - [x] #71 CI: run every test on Debian 13 and build the package (the package part needs #70)
@@ -683,9 +683,9 @@ If the tests fail, stop and report instead of merging.
   - **Server VM** (Debian 13): a Samba domain with two domain controllers, a stand-in for AD CS, FreeRADIUS, and `hostapd` as the switch.
   - **Client VM** (Pardus 25.2): the package, joined with `realm join`, with one cable to the switch and one to the server.
   - One script creates, destroys, recreates, resets and checks it, pulls the cables, makes FreeRADIUS or the CA refuse, and starts both VMs at another date.
-- [ ] Run the checklists of #63 and #73 in the lab, as was done for #72; the results go on the issues
+- [x] Run the checklists of #63 and #73 in the lab, as was done for #72; the results go on the issues
   - [x] #73 (2026-12-24; what it found is fixed, and ran again)
-  - [ ] #63
+  - [x] #63 (2026-12-24)
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -734,6 +734,8 @@ The next number is Q82.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-24**: The user decided to close #63 after its last test passed in the lab, as with #72 and #73. A renewal by the timer hasn't been tried with a real AD CS; there, a renewal started by hand worked on 2026-12-21.
+- **2026-12-24**: Ran the last test of #63 in a temporary copy of the lab, with the package built from `main`: the daily timer renews without anyone doing anything. Instead of waiting a day, both VMs' clocks were moved, as the user suggested. Before the certificate was due, the timer had nothing to renew. In the first night after it was due, it got a new certificate, and the switch accepted the login with it 3 seconds later. After 11 months off, the timer caught up when the PC started, with a new key, and reached the CA through the 802.1X port only. systemd draws the timer's random delay again each time the clock is set, so the clock was set again until the delay was short; the timer's own settings stayed as they are. Tests: 1212 pass on Python 3.13, 3 skipped. Also found: `tests/test_service.py` fails when it is run alone as root in a container, though not in the whole suite; not looked into.
 - **2026-12-24**: Solved #101: the language can be set in the system-wide settings file and in a user's own, as Q73 and Q76 decided. The user picked the issue as drafted. The choices Claude made are marked Proposed in 3.5; the Turkish texts need a native speaker's review. Recorded in 3.5.
 - **2026-12-24**: Answered Q81: the lab is enough to close #73, as it was for #72 (Q78). It hasn't been tried with a real switch and RADIUS server.
 - **2026-12-24**: Repeated #73's checklist in the lab with the fixes of Q80, and every step passes. The old certificate was back 77 to 79 seconds after the cable was plugged in (steps 3 and 6) or the domain user had logged out (step 8), both when a RADIUS policy refused the new one and when it was revoked (step 6 only with the policy). In step 8 NetworkManager again tried the refused login within milliseconds, and the daemon put the old certificate back all the same. The daily run handles a refusal by a policy like any other (step 4). With no answer, or with the RADIUS server down, the profile stays on the new certificate (step 5). With both certificates refused, the daemon tries each once and stops, while NetworkManager goes on trying the new one every 75 seconds (step 7); once the network accepts it again, only the next daily run notes that. Opened Q81.
