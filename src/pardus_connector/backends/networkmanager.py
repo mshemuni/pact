@@ -308,7 +308,7 @@ class NetworkManager(Backend):
     def status(self, target: Target, owner: Owner) -> Status:
         """``FAILED`` when the profile's last login failed and it isn't in use, even if another profile is.
 
-        While it is connecting again, the reason says why the last login failed.
+        While it is connecting again, the reason and ``refused`` still say how the last login failed.
         """
         uid = self.profile_uuid(target, owner)
         if uid not in self._uuids():
@@ -325,7 +325,7 @@ class NetworkManager(Backend):
             if state == 100:
                 return Status(State.CONNECTED)
             if 40 <= state < 100:
-                return Status(State.CONNECTING, failure or "")
+                return Status(State.CONNECTING, failure or "", refused)
         if failure is not None and state >= utils.DEVICE_DISCONNECTED:
             return Status(State.FAILED, failure, refused)
         reason = info.get("GENERAL.REASON", "")
@@ -523,7 +523,7 @@ class NetworkManager(Backend):
             result, refused = self._run_until_refused(command, uid, device, start)
         else:
             result = self._run(command, None)
-        seconds = time.monotonic() - started
+        seconds, ended = time.monotonic() - started, time.time()
         if refused is not None:
             self._logins.failed(uid, refused, refused=refuses_us(refused))  # to NetworkManager, it was only disconnected
             log.error("802.1X on %s with profile %s failed: %s", device, name, refused)
@@ -536,7 +536,7 @@ class NetworkManager(Backend):
         code = _code(reason)
         timeout = AuthenticationTimeout(interface=device, seconds=_auth_timeout(owner))
         if utils.NO_SECRETS in result.stderr:
-            refused = refusal(self._supplicant_log(start).split("\n"), device)
+            refused = refusal(self._supplicant_log(start, ended).split("\n"), device, ended=True)
             if refused is None and Checker.is_full_timeout(seconds, _auth_timeout(owner)):
                 error: PardusConnectorError = timeout
             else:

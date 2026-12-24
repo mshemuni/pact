@@ -25,6 +25,21 @@ eno1: CTRL-EVENT-EAP-STARTED EAP authentication started
 eno1: CTRL-EVENT-EAP-TLS-CERT-ERROR reason=10 depth=0 subject='/CN=radius.example.org' err='Domain mismatch'
 eno1: CTRL-EVENT-EAP-FAILURE EAP authentication failed
 """
+# What wpa_supplicant 2.10 logged on Pardus 25 when a RADIUS policy refused the certificate after the TLS handshake (#73).
+# It says nothing about the refusal. After a minute, the switch asks again.
+HANDSHAKE = """\
+eno1: CTRL-EVENT-EAP-STARTED EAP authentication started
+eno1: CTRL-EVENT-EAP-PROPOSED-METHOD vendor=0 method=13
+eno1: CTRL-EVENT-EAP-METHOD EAP vendor 0 method 13 (TLS) selected
+eno1: CTRL-EVENT-EAP-PEER-CERT depth=1 subject='/CN=Example Issuing CA' hash=6cc03cfb955901d8
+eno1: CTRL-EVENT-EAP-PEER-CERT depth=0 subject='' hash=291bd089e23859ff
+eno1: CTRL-EVENT-EAP-PEER-ALT depth=0 DNS:radius.example.org
+"""
+REFUSED_BY_POLICY = "eno1: Associated with 01:80:c2:00:00:03\n" + HANDSHAKE + HANDSHAKE
+ACCEPTED = HANDSHAKE + "eno1: CTRL-EVENT-EAP-SUCCESS EAP authentication completed successfully\n"
+ASKED_AGAIN = "eno1: CTRL-EVENT-EAP-STARTED EAP authentication started\n"
+# The RADIUS server is down: the switch only asks who is there, again and again.
+SERVER_DOWN = "eno1: Associated with 01:80:c2:00:00:03\n" + ASKED_AGAIN * 4
 
 
 class NetworkManager:
@@ -73,13 +88,13 @@ def logins():
 
 @pytest.fixture
 def journal():
-    return SimpleNamespace(text="", since=None)
+    return SimpleNamespace(text="", since=None, until=None)
 
 
 @pytest.fixture
 def watcher(logins, clock, journal):
-    def read(since):
-        journal.since = since
+    def read(since, until):
+        journal.since, journal.until = since, until
         return journal.text
 
     return LoginWatcher(logins, supplicant_log=read, in_background=lambda work: work())
@@ -97,7 +112,7 @@ def test_no_answer(nm, logins, journal, clock):
     assert logins.failure(OURS) is None
     nm.fail()
     assert logins.failure(OURS) == f"no answer within {utils.AUTH_TIMEOUT} seconds"
-    assert journal.since == started  # only this login's messages count
+    assert (journal.since, journal.until) == (started, started + 75)  # only this login's messages count
 
 
 def test_a_timer_that_ends_slightly_early_is_no_answer_too(nm, logins):
@@ -112,6 +127,15 @@ def test_a_timer_that_ends_slightly_early_is_no_answer_too(nm, logins):
         (REFUSED, "the login was refused", True),
         (WRONG_SERVER, "the server's certificate was not accepted (Domain mismatch)", False),  # not of this machine
         (REFUSED.replace("eno1", "eno2"), f"no answer within {utils.AUTH_TIMEOUT} seconds", False),  # another cable's
+        (REFUSED_BY_POLICY, utils.NO_SUCCESS, True),
+        (REFUSED_BY_POLICY + ASKED_AGAIN, utils.NO_SUCCESS, True),
+        (REFUSED_BY_POLICY.replace("eno1", "eno2"), f"no answer within {utils.AUTH_TIMEOUT} seconds", False),
+        (SERVER_DOWN, f"no answer within {utils.AUTH_TIMEOUT} seconds", False),
+        (ACCEPTED + ASKED_AGAIN, f"no answer within {utils.AUTH_TIMEOUT} seconds", False),  # it worked, and then nobody answered
+        (ACCEPTED + HANDSHAKE, utils.NO_SUCCESS, True),  # it worked, until the switch asked again
+        (HANDSHAKE + ACCEPTED, f"no answer within {utils.AUTH_TIMEOUT} seconds", False),  # the switch started anew halfway
+        # The server's name is only checked after its certificate is announced. No failure came of it here.
+        (HANDSHAKE + WRONG_SERVER.splitlines()[1], f"no answer within {utils.AUTH_TIMEOUT} seconds", False),
     ],
 )
 def test_a_refusal(nm, logins, journal, text, reason, refused):
@@ -124,7 +148,7 @@ def test_a_refusal(nm, logins, journal, text, reason, refused):
 
 def test_a_refusal_wakes_the_daemon_again_once_it_is_known(logins, clock, journal):
     woken = []
-    watcher = LoginWatcher(logins, supplicant_log=lambda since: journal.text, in_background=lambda work: work(),
+    watcher = LoginWatcher(logins, supplicant_log=lambda since, until: journal.text, in_background=lambda work: work(),
                            changed=lambda: woken.append(logins.refused(OURS)))  # fmt: skip
     nm = NetworkManager(watcher, clock)
     journal.text = REFUSED
@@ -208,7 +232,7 @@ def test_a_new_network_manager_forgets_the_old_objects_but_not_the_results(nm, l
 def test_a_reason_that_comes_late_doesnt_replace_a_newer_result(logins, clock):
     """Reading the journal takes a moment. A login may work meanwhile."""
     later = []
-    watcher = LoginWatcher(logins, supplicant_log=lambda since: REFUSED, in_background=later.append)
+    watcher = LoginWatcher(logins, supplicant_log=lambda since, until: REFUSED, in_background=later.append)
     nm = NetworkManager(watcher, clock)
     nm.connect(OURS)
     nm.fail()
@@ -239,7 +263,7 @@ def test_unknown_objects_are_ignored(watcher, logins):
 def test_whoever_waits_for_a_change_is_told(logins, clock):
     """Only when a device comes to rest, looks for networks, or NetworkManager starts (#41)."""
     changes = []
-    watcher = LoginWatcher(logins, supplicant_log=lambda since: "", in_background=lambda work: work(), changed=lambda: changes.append(1))
+    watcher = LoginWatcher(logins, supplicant_log=lambda since, until: "", in_background=lambda work: work(), changed=lambda: changes.append(1))
     nm = NetworkManager(watcher, clock)
     nm.connect(OURS)
     assert changes == []

@@ -421,6 +421,10 @@ class Service:
         logged in with back, if it is still valid. Then it goes on as for a
         refusal during the renewal: the next daily run tries the new one again.
         A network that doesn't answer says nothing about the certificate.
+
+        NetworkManager may try a refused login again within milliseconds, and go
+        on for ever, such as after a user logged out. So the refusal of the last
+        login counts even while the profile is connecting again.
         """
         for enrolled in self._enrolled():
             certificate = enrolled.certificate
@@ -437,7 +441,7 @@ class Service:
                 if status.state is State.CONNECTED:
                     log.info("profile %s logged in with the new certificate from %s", name, certificate.source.name)
                     certificate.accepted_by(name)
-                elif status.state is State.FAILED and status.refused:
+                elif status.refused:
                     self._put_back(profile, certificate, status.reason)
 
     def _put_back(self, profile: Profile, certificate: MachineCertificate, reason: str) -> None:

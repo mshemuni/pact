@@ -668,7 +668,9 @@ def test_the_first_login_that_works_ends_it(daemon, untested):
     assert daemon.used() == untested.new
 
 
-def test_a_later_refusal_puts_the_one_before_back(daemon, world, untested, caplog):
+@pytest.mark.parametrize("retries", [False, True])  # NetworkManager may be connecting again, as after a logout
+def test_a_later_refusal_puts_the_one_before_back(daemon, world, untested, caplog, retries):
+    daemon.backend.retries = retries
     daemon.backend.refused_files.add(untested.new)
     daemon.backend.autoconnect(CABLE, MACHINE)
     with caplog.at_level(logging.WARNING):
@@ -696,7 +698,9 @@ def test_a_later_refusal_puts_the_one_before_back(daemon, world, untested, caplo
     assert daemon.info().refused == ()
 
 
-def test_no_answer_says_nothing_about_the_certificate(daemon, untested):
+@pytest.mark.parametrize("retries", [False, True])
+def test_no_answer_says_nothing_about_the_certificate(daemon, untested, retries):
+    daemon.backend.retries = retries
     daemon.backend.errors[CABLE, MACHINE] = AuthenticationTimeout(interface="eno1", seconds=75)
     daemon.backend.autoconnect(CABLE, MACHINE)
     daemon.service.settle()
@@ -717,7 +721,9 @@ def test_an_expired_certificate_isnt_put_back(daemon, world, untested, caplog):
     assert "rejected" in info.problem.message()
 
 
-def test_when_both_are_refused_nothing_is_tried_in_turn(daemon, untested, caplog):
+@pytest.mark.parametrize("retries", [False, True])
+def test_when_both_are_refused_nothing_is_tried_in_turn(daemon, untested, caplog, retries):
+    daemon.backend.retries = retries
     daemon.backend.refused_files |= {untested.new, untested.before}
     daemon.backend.autoconnect(CABLE, MACHINE)
     with caplog.at_level(logging.ERROR):

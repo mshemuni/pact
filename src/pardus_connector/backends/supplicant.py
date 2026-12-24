@@ -11,8 +11,8 @@ from pardus_connector.backends import utils
 
 log = logging.getLogger(__name__)
 
-# Both take a time in seconds since the epoch, and give the messages since then.
-SupplicantLog = Callable[[float], str]
+# Both take a time in seconds since the epoch, and give the messages since then. The log also takes when to stop.
+SupplicantLog = Callable[[float, float], str]
 SupplicantFeed = Callable[[float], AbstractContextManager[Iterable[str]]]
 
 
@@ -61,10 +61,10 @@ def checks_private_files() -> bool | None:
     return None
 
 
-def read_supplicant_log(since: float) -> str:
-    """What wpa_supplicant has written to the journal since ``since``."""
+def read_supplicant_log(since: float, until: float) -> str:
+    """What wpa_supplicant wrote to the journal from ``since`` until ``until``, when the login ended."""
     run_command(["journalctl", "--sync"])  # so the latest messages are in it
-    return run_command(_journal(since)).stdout
+    return run_command([*_journal(since), "--until", f"@{until + utils.JOURNAL_DELAY:.6f}"]).stdout
 
 
 @contextmanager
@@ -98,25 +98,37 @@ def refuses_us(reason: str | None) -> bool:
     return bool(reason) and not str(reason).startswith(utils.SERVER_NOT_ACCEPTED)
 
 
-def refusal(messages: Iterable[str], device: str) -> str | None:
+def refusal(messages: Iterable[str], device: str, ended: bool = False) -> str | None:
     """Why 802.1X was refused on ``device``, or ``None`` if it wasn't, e.g. when nobody answered.
 
     NetworkManager reports both the same way. ``messages`` are lines of
     wpa_supplicant's control interface. It reads no further than the first
     refusal, so they may still be coming in.
+
+    With ``ended``, they are all the messages of a login that has failed, and a
+    missing success counts too (Q80, #73). A RADIUS policy refuses a certificate
+    only after the TLS handshake, and wpa_supplicant 2.10 drops that refusal
+    without a message. What shows is that this machine accepted the server's
+    certificate, and then nothing. A server that stopped answering at that
+    moment looks the same, and counts as a refusal as well.
     """
-    started, reason = False, "the login was refused"
+    started, accepted, reason = False, False, "the login was refused"
     for line in messages:
         interface, _, event = line.rstrip("\n").partition(": ")
         if interface != device:
             continue
         if event.startswith("CTRL-EVENT-EAP-STARTED"):
             started = True
+        elif event.startswith("CTRL-EVENT-EAP-PEER-CERT depth=0 "):  # the server's own; the CA's have a higher one
+            accepted = True
+        elif event.startswith("CTRL-EVENT-EAP-SUCCESS"):
+            accepted = False  # that login worked, so what comes later is another
         elif event.startswith("CTRL-EVENT-EAP-TLS-CERT-ERROR"):
+            accepted = False  # its name, for example, is only checked after the message above
             reason = f"{utils.SERVER_NOT_ACCEPTED} ({_cert_error(event)})"
         elif event.startswith("CTRL-EVENT-EAP-FAILURE") and started:
             return reason  # without a start, wpa_supplicant only gave up waiting
-    return None
+    return utils.NO_SUCCESS if ended and accepted else None
 
 
 def _journal(since: float) -> list[str]:

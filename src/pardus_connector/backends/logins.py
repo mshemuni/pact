@@ -198,11 +198,12 @@ class LoginWatcher:
         elif new == utils.DEVICE_FAILED and (reason == utils.REASON_NO_SECRETS or reason in utils.REASON_TEXTS):
             interface = self._interfaces.get(device, "")
             failure = self._logins.failed(attempt.uid, utils.REASON_TEXTS.get(reason, ""))
-            seconds = time.monotonic() - attempt.started
+            seconds, ended = time.monotonic() - attempt.started, time.time()
 
             def explain() -> None:  # reading the journal takes a moment, and signals must not wait
                 if reason == utils.REASON_NO_SECRETS:
-                    refused = refusal(self._supplicant_log(attempt.since).split("\n"), interface)
+                    # Only until it ended: NetworkManager may be at the next login already.
+                    refused = refusal(self._supplicant_log(attempt.since, ended).split("\n"), interface, ended=True)
                     failure.reason, failure.refused = _explanation(refused, seconds), refuses_us(refused)
                 log.warning("802.1X on %s with profile %s failed: %s", interface, attempt.uid, failure.reason)
                 if failure.refused:
