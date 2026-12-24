@@ -667,7 +667,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #61 Certificate store: keep enrolled certificates and switch between them safely
   - [x] #62 AD CS client: request a machine certificate over RPC
   - [ ] #63 Enrolled certificate connector, with automatic renewal (works with a real AD CS and network; the daily timer still has to renew by itself on a real PC)
-- [ ] Solve the next issues:
+- [x] Solve the next issues:
   - [x] #70 Debian package: install pardus-connector on Pardus 25 (installs the timer that the last test of #63 needs)
   - [x] #71 CI: run every test on Debian 13 and build the package (the package part needs #70)
   - [x] #72 `pardus-connector fix dns-hostname`: correct a short `dNSHostName` in Active Directory
@@ -675,14 +675,14 @@ If the tests fail, stop and report instead of merging.
   - [x] #81 Tell the user how to give a password profile its new password (Q70)
   - [x] #83 Refuse a named user's certificate profile where NetworkManager checks file access (Q65)
   - [x] #90 Let a named user read the public certificates of their own profile (needed where NetworkManager checks file access)
-  - [ ] #73 Put the old certificate back when a network refuses the new one later (written; its checklist ran in the lab on 2026-12-24, and the two cases that failed are fixed with fakes; steps 3, 7 and 8 have to be repeated there)
+  - [x] #73 Put the old certificate back when a network refuses the new one later
   - [x] #75 Renew a certificate after a share of its lifetime, 90% by default (lets #63's last test run: with a small share, a day-old certificate is due)
 - [x] Build a virtual test lab for what is left of #63, #72 and #73. It is test tooling, kept outside the repo like the earlier test VMs, so it has no issue of its own.
   - **Server VM** (Debian 13): a Samba domain with two domain controllers, a stand-in for AD CS, FreeRADIUS, and `hostapd` as the switch.
   - **Client VM** (Pardus 25.2): the package, joined with `realm join`, with one cable to the switch and one to the server.
   - One script creates, destroys, recreates, resets and checks it, pulls the cables, makes FreeRADIUS or the CA refuse, and starts both VMs at another date.
 - [ ] Run the checklists of #63 and #73 in the lab, as was done for #72; the results go on the issues
-  - [x] #73 (2026-12-24; to run again once what it found is fixed)
+  - [x] #73 (2026-12-24; what it found is fixed, and ran again)
   - [ ] #63
 - [x] Link the local folder to the GitHub repo
 
@@ -724,7 +724,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 | # | Question | Options | Current default |
 |---|---|---|---|
 
-The next number is Q81.
+The next number is Q82.
 
 ---
 
@@ -732,7 +732,9 @@ The next number is Q81.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
-- **2026-12-24**: Answered Q80: a missing success after the server's certificate counts as a refusal. Fixed the two cases of #73 that failed in the lab: a refusal by a RADIUS policy, and one after which NetworkManager tries again at once (1.6). The journal is read only until 0.1 seconds after the login ended *(Claude's choice)*, so that NetworkManager's next login doesn't count for the last one. Tests use the messages logged in the lab. Not repeated in the lab yet; the user does that. Left as it is: a renewal within about 4 seconds of pulling the cable, and a refusal that came while the daemon wasn't running, which it only notices at the next login.
+- **2026-12-24**: Answered Q81: the lab is enough to close #73, as it was for #72 (Q78). It hasn't been tried with a real switch and RADIUS server.
+- **2026-12-24**: Repeated #73's checklist in the lab with the fixes of Q80, and every step passes. The old certificate was back 77 to 79 seconds after the cable was plugged in (steps 3 and 6) or the domain user had logged out (step 8), both when a RADIUS policy refused the new one and when it was revoked (step 6 only with the policy). In step 8 NetworkManager again tried the refused login within milliseconds, and the daemon put the old certificate back all the same. The daily run handles a refusal by a policy like any other (step 4). With no answer, or with the RADIUS server down, the profile stays on the new certificate (step 5). With both certificates refused, the daemon tries each once and stops, while NetworkManager goes on trying the new one every 75 seconds (step 7); once the network accepts it again, only the next daily run notes that. Opened Q81.
+- **2026-12-24**: Answered Q80: a missing success after the server's certificate counts as a refusal. Fixed the two cases of #73 that failed in the lab: a refusal by a RADIUS policy, and one after which NetworkManager tries again at once (1.6). The journal is read only until 0.1 seconds after the login ended *(Claude's choice)*, so that NetworkManager's next login doesn't count for the last one. Tests use the messages logged in the lab. Left as it is: a renewal within about 4 seconds of pulling the cable, and a refusal that came while the daemon wasn't running, which it only notices at the next login.
 - **2026-12-24**: Ran #73's checklist in the lab, with the package from `main` and two temporary copies of the lab. With a revoked certificate, which FreeRADIUS refuses during the TLS handshake, steps 1 to 6 passed: the old certificate was back about 78 seconds after the cable was plugged in (75 of them are the login's timeout), also after the daemon or the PC had restarted in between; the daily run tried the new one again, and switched to it once it was accepted; with no answer, or with the RADIUS server down, the profile stayed on the new one. Two cases fail, and in both the daily run doesn't help ("nothing to change"), so the machine stays off the network. First, step 3 with a refusal after the handshake (`./lab radius refuse`): the daemon takes it for no answer; opened Q80. Second, step 8: after a domain user's logout NetworkManager tried the refused connection again within milliseconds, and went on every 75 seconds, so the daemon always found it connecting and never put the old certificate back. In step 7 the daemon stopped as it should, but NetworkManager went on trying the new certificate every 75 seconds. Also found: a renewal within about 4 seconds of pulling the cable, before NetworkManager notices, counts as if the new certificate hadn't worked; the next daily run corrects that.
 - **2026-12-24**: Answered Q78 and Q79. Q79: `fix dns-hostname` uses `ldapmodify` with the machine's own ticket, instead of adcli (Q30). Q78: the lab is enough to close #72, although its domain is Samba's; it hasn't been tried with Microsoft's Active Directory. Changed #72's code and ran its whole checklist in the lab with the package built on Debian 13. The command corrected the name on both domain controllers in under a second; the password, the key version and the keytab stayed the same; the short service principal names were kept; SSSD was online and a domain user logged in through each controller; the renewed certificate had the full name, and the switch accepted it; a second run changed nothing. AD refusing the name, and refusing one service principal name, were tried there too. Tests: 1145 pass on Python 3.12, one skipped for lack of impacket, and 1160 in the package build on Python 3.13. Also found that logins failed whenever SSSD used the lab's second controller, with either name, because Samba doesn't replicate group policies; the lab's script now copies them. The choices Claude made (adding the names one at a time, the new error) are marked Proposed in 1.4.
 - **2026-12-24**: Built the virtual test lab (section 5), as the user asked, with the package of #100. In it, the installed package was refused a certificate because of the short `dNSHostName` that joining with `realm join` had left, got one once the name was right, and logged in to the switch with it. Found that `fix dns-hostname` can't correct the name after such a join, because adcli leaves it alone (1.4); opened Q79. Also found that SSSD 2.10.1 finds no user of a Samba domain in the Turkish locale: it asks for `objectSID`, Samba answers `objectSid`, and the comparison doesn't take `I` and `i` for the same letter there. The lab runs SSSD in the C locale. Measured that the client waits 60 seconds after a refusal before it tries again, and that pulling the cable for a second doesn't shorten this; a new activation of the connection does. The issues' checklists haven't been run yet.
