@@ -2,7 +2,7 @@
 
 **pact** (Pardus Connectivity) manages 802.1X network authentication on Linux (Pardus).
 
-- Repository: https://github.com/mshemuni/pact
+- Repository: https://github.com/mshemuni/pardus-connector (`mshemuni/pact` until 2026-12-24)
 - License: AGPL-3.0
 - Language: Python ≥ 3.12
 - Target: Pardus 25 (Debian 13)
@@ -584,9 +584,11 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
 2. **Locale:** the system locale, if it is English or Turkish.
 3. **English**, otherwise.
 
+**Decided (2026-12-24):** the user confirmed this order. A language set by hand is `tr` or `en`; otherwise pact uses the locale's language if it is Turkish or English, and English if it is neither. The locale part and the CLI's `--language` are in the code already (#24, #58); the setting in the settings files is not.
+
 **Proposed:**
 - English source strings with a Turkish translation, through gettext: Python's standard `gettext` module, `.po` files in `po/`, and compiled `.mo` files installed under `/usr/share/locale/`. Pardus apps and GTK use the same mechanism, and it needs no extra dependency (`gettext` is only needed at build time and is in the Pardus repositories).
-- The setting is `language = auto | en | tr`, defaulting to `auto`, which means steps 2–3. There is a system-wide default in pact's configuration, which a user's own setting overrides for the CLI, TUI and GUI. The CLI also takes `--language` for a single command.
+- The setting is `language = auto | en | tr`, defaulting to `auto`, which means steps 2–3. **Decided (Q73):** it is set with the `--language` option or in a settings file. **Decided (Q76):** both files hold it, the system-wide one and a user's own, and a user's own setting overrides the system-wide one. `--language` overrides both for one command *(Claude's reading: Q73 named it, and it applies to one command)*.
 - The locale is read the standard way: the first supported language found in `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG`, using only the language part (`tr_TR.UTF-8` → `tr`).
 - The daemon runs as root with the system locale, while each user may use another language. So the daemon sends errors to clients as a code plus values, and each client shows them in its own language.
 - **Decided (Q29): logs are always in English,** whatever the settings or locale. Admins read, search and share the journal, and one language keeps that simple.
@@ -597,7 +599,7 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
 ## 4. Workflow — Decided
 
 ### 4.1 Issues first
-No code is written directly. Every change starts as a GitHub issue on `mshemuni/pact` and is solved later. The PR that solves an issue says `Closes #N`.
+No code is written directly. Every change starts as a GitHub issue on `mshemuni/pardus-connector` and is solved later. The PR that solves an issue says `Closes #N`.
 
 ### 4.2 "Ship it"
 When the user says **"ship"** or **"ship it"** (plain words, not the `/ship` command):
@@ -678,7 +680,8 @@ If the tests fail, stop and report instead of merging.
 - [ ] Connectors: `DirectoryService`, `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
 - [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
-- [ ] Choose the final package and import names (`pact` is free in Debian 13 and Pardus 25; Pardus's own apps are named `pardus-*`)
+- [x] Choose the final package and import names: `pardus-connector` (Q74), for everything (Q75)
+- [ ] Rename pact to `pardus-connector` (#100)
 - [ ] Debian packaging (`debian/`, `dh-python`), split into `pact` (#70), `pact-tui` and `pact-gui`
 - [ ] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`) (#70), PAM hook through `pam-auth-update`
 - [ ] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases (#71)
@@ -690,7 +693,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix, on a pilot machine (#72)
 - [x] Logging to the journal (#37) and the `PactError` exception classes (#15)
 - [x] Translations: gettext setup, Turkish `.po` file, language resolution, errors as code + values (#24)
-- [ ] The language setting in pact's settings files, system-wide and per user (3.5)
+- [ ] The language setting in pact's settings files, system-wide and per user (3.5) (#101)
 - [x] CLI, including a `check` that warns when someone who isn't an administrator is in the group `netdev` (Q54) (#58)
 - [ ] TUI
 - [ ] GUI (it shows a refused password profile and asks for the new password, Q70; then the `user-password` connector's `after_refusal` text names the GUI too, Q72)
@@ -705,7 +708,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 | # | Question | Options | Current default |
 |---|---|---|---|
 
-The next number is Q73.
+The next number is Q78.
 
 ---
 
@@ -713,6 +716,9 @@ The next number is Q73.
 
 Newest first.
 
+- **2026-12-24**: Answered Q76 and Q77. Q76: the language is kept in the system-wide settings file and in a user's own, and the user's overrides it. Q77: the GitHub repository is renamed to `pardus-connector` too; it was renamed the same day, with the user's go-ahead, and the local clone points to it. Created #101 for the language setting; the parts Claude chose are marked Proposed there. Recorded in 3.5.
+- **2026-12-24**: Answered Q73, Q74 and Q75. Q73: the language is set by hand with `--language` or in a settings file. Q74: pact is renamed `pardus-connector`. Q75: the rename covers everything: Debian packages, command, Python import name, D-Bus name, polkit actions, systemd units, folders, gettext domain, and the connectors' entry-point group; upgrading from `pact` 0.1.0 moves the old files. Opened Q76 (which settings file holds the language) and Q77 (renaming the GitHub repository). Created #100 for the rename; how upgrading works is proposed there. Recorded in 3.5.
+- **2026-12-24**: The user decided to rename pact to a Pardus name (`pardus-*`), and asked for suggestions; opened Q74 (the name) and Q75 (what it changes). The user confirmed the language order of Q27: a language set by hand (`tr` or `en`), else the locale's if Turkish or English, else English. Recorded in 3.5. Opened Q73 (where the language is set by hand). From today, the open issues' tests on real machines (#63, #72, #73) can't be done until further notice.
 - **2026-12-24**: Closed #70 and #71, with the user's go-ahead; every item of both is done (on the issues). The first release, `v0.1.0`, is on GitHub.
 - **2026-12-24**: Merged #96 (#71's CI) after its run was green, and tagged `v0.1.0` on `main`, as the user decided: the tag's run passed its four jobs and published the first release, "pact 0.1.0", with `pact_0.1.0_all.deb`. That file is byte for byte the package built in the local container (same SHA-256), so the build is reproducible. #71's other item: a throwaway draft pull request (#97) that added one failing test failed in all three jobs on that test (1 failed, 1127 passed), and GitHub showed it as failing; it was closed unmerged and its branch deleted. So every item of #71 has been tried. Then the last item of #70, on a Pardus 25.2 GNOME VM installed from Pardus's own ISO with its debian-installer, unattended, with Pardus's apt sources and a test 802.1X switch as on the Debian VMs (no domain). `apt install` of the release's `.deb` downloaded 63 packages, every one from Pardus's repositories (48 from `pardus`, 15 from `guvenlik`). `pact.service` ran, `pact-renew.timer` was scheduled, and `pact list` answered in English and Turkish. NetworkManager is 1.52.1 there and its helper answers 1. A local user logged in on the desktop created a `user-password` (PEAP-MSCHAPv2) cable profile for themselves, checking the server, and it connected; the profile's directory got their `--x` entry. Upgrading to a test `0.1.1` restarted the daemon, and the connection stayed up as the same active connection, with no event on the interface; the ACL and the profile stayed. Downgrading to `0.1.0` worked too. `apt remove` stopped the daemon and the timer and kept the connection up, the profile and its copies; installing again picked the profile up, still connected. `apt purge` backed up pact's connection file to `/var/backups/pact`, deleted the connection, and removed `/etc/pact`, `/var/lib/pact` and `/run/pact`; the VM's own wired connection was untouched. Found while setting the VM up, not a pact problem: the installer's "Wired connection 1" isn't tied to a device, so NetworkManager may put it on another cable.
 - **2026-12-22**: Wrote #71, the CI workflow. Its three jobs were run first in local containers like GitHub's (Debian 13, and Ubuntu 24.04 for Python 3.12): 1127 tests pass in each and none is skipped, and the package passes lintian and installs. That found a test that failed under umask `002`, Debian's default for an ordinary user: `test_settings_of_an_unknown_connector_are_not_shown` made its profile directory group-writable, so pact rightly refused to read it. The package build runs with `022`, which hid it. The test now makes the directory `0700`, as the other tests do. The choices Claude made are marked Proposed in 3.4. A release from a test tag isn't tried yet, as it would publish a release on GitHub.
