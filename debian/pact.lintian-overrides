@@ -1,2 +1,0 @@
-# postrm runs a Python script from a here-document; lintian reads its lines as shell.
-pact: possible-bashism-in-maintainer-script * [postrm:*]

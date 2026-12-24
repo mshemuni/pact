@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from pact.connectors import EapMethod, InnerMethod, Scope, discover
-from pact.connectors.password import UserPassword
+from pardus_connector.connectors import EapMethod, InnerMethod, Scope, discover
+from pardus_connector.connectors.password import UserPassword
 
 PASSWORD = "s3cret-pass"
 

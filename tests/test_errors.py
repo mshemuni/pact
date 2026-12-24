@@ -1,15 +1,15 @@
 import pytest
 
-from pact.errors import (
+from pardus_connector.errors import (
     AuthenticationFailed,
     AuthenticationTimeout,
     BackupFailed,
     CommandFailed,
-    PactError,
+    PardusConnectorError,
 )
 
 
-def all_error_classes(cls=PactError):
+def all_error_classes(cls=PardusConnectorError):
     yield cls
     for sub in cls.__subclasses__():
         yield from all_error_classes(sub)
@@ -32,8 +32,8 @@ def test_codes_are_unique():
             "802.1X authentication on eno1 got no answer within 75 seconds",
         ),
         (
-            CommandFailed(command="nmcli connection up pact-eno1", status=4, output="Activation failed"),
-            "nmcli connection up pact-eno1 failed with exit status 4: Activation failed",
+            CommandFailed(command="nmcli connection up pardus-connector-eno1", status=4, output="Activation failed"),
+            "nmcli connection up pardus-connector-eno1 failed with exit status 4: Activation failed",
         ),
         (
             BackupFailed(path="/etc/sssd/sssd.conf", reason="disk full"),
@@ -57,6 +57,6 @@ def test_missing_value_shows_a_placeholder():
 
 
 @pytest.mark.parametrize("cls", list(all_error_classes()))
-def test_every_error_is_a_pact_error(cls):
-    with pytest.raises(PactError):
+def test_every_error_is_one_of_ours(cls):
+    with pytest.raises(PardusConnectorError):
         raise cls()

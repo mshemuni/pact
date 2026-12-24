@@ -1,0 +1,13 @@
+# Renews the certificates that pardus-connector requested itself, if it is time to.
+# pardus-connector-renew.timer starts it every day.
+# It goes to /usr/lib/systemd/system/pardus-connector-renew.service.
+[Unit]
+Description=pardus-connector: renew the machine's certificates
+Documentation=https://github.com/mshemuni/pardus-connector
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# It only asks the daemon, which does the work and logs it.
+ExecStart=/usr/bin/python3 -I -m pardus_connector.cli certificate renew --due

@@ -15,19 +15,19 @@ from types import SimpleNamespace
 import pytest
 from fakes import Dummy, FakeBackend, MachineOnly
 
-from pact import utils
-from pact.backends import State, Status, Target
-from pact.backends.logins import Logins, LoginWatcher
-from pact.client import Client
-from pact.connectors import FieldKind, Problem, Scope
-from pact.connectors.none import NoAuth
-from pact.daemon import utils as daemon_utils
-from pact.daemon.access import Access, Caller, Right
-from pact.daemon.screen import Logind, Screen, Session
-from pact.daemon.service import Service
-from pact.daemon.switching import Switcher
-from pact.daemon.wire import CertificateInfo
-from pact.errors import (
+from pardus_connector import utils
+from pardus_connector.backends import State, Status, Target
+from pardus_connector.backends.logins import Logins, LoginWatcher
+from pardus_connector.client import Client
+from pardus_connector.connectors import FieldKind, Problem, Scope
+from pardus_connector.connectors.none import NoAuth
+from pardus_connector.daemon import utils as daemon_utils
+from pardus_connector.daemon.access import Access, Caller, Right
+from pardus_connector.daemon.screen import Logind, Screen, Session
+from pardus_connector.daemon.service import Service
+from pardus_connector.daemon.switching import Switcher
+from pardus_connector.daemon.wire import CertificateInfo
+from pardus_connector.errors import (
     AccessDenied,
     AuthenticationFailed,
     InternalError,
@@ -38,7 +38,7 @@ from pact.errors import (
     ServiceUnavailable,
     TooManyRequests,
 )
-from pact.profiles import Profile, Profiles
+from pardus_connector.profiles import Profile, Profiles
 
 gi = pytest.importorskip("gi")
 if shutil.which("dbus-daemon") is None:
@@ -46,7 +46,7 @@ if shutil.which("dbus-daemon") is None:
 
 from gi.repository import Gio, GLib  # noqa: E402
 
-from pact.daemon.bus import Polkit, Server  # noqa: E402
+from pardus_connector.daemon.bus import Polkit, Server  # noqa: E402
 
 PASSWORD = "s3cret-pass"
 ME = pwd.getpwuid(os.getuid()).pw_name
@@ -334,7 +334,7 @@ def test_no_daemon(connect):
 
 
 def raw(connection, method, arguments, descriptors=None):
-    """Call the daemon as a client that isn't pact's."""
+    """Call the daemon as a client that isn't pardus-connector's."""
     message = Gio.DBusMessage.new_method_call(daemon_utils.BUS_NAME, daemon_utils.OBJECT_PATH, daemon_utils.INTERFACE, method)
     message.set_body(arguments)
     if descriptors:
@@ -354,7 +354,7 @@ def test_a_path_instead_of_an_open_file(daemon, connect, ca_cert):
     _, (problems,) = raw(connect(), "CheckProfile", arguments)
     assert [(p["field"], p["template"]) for p in problems] == [("ca_cert", "must be a readable file")]
     name, _ = raw(connect(), "SaveProfile", arguments)
-    assert name == "tr.org.pardus.pact.Error.InvalidProfile"
+    assert name == "tr.org.pardus.connector.Error.InvalidProfile"
 
 
 @pytest.mark.parametrize("index", [0, 1, -1, 5])
@@ -487,8 +487,8 @@ def test_polkit_is_asked_about_the_connection_that_called(polkit, connect):
     polkit.answer = (False, True, {"polkit.retains_authorization_after_challenge": "true"})
     assert ask(Caller(1000, ":1.42", interactive=False), Right.ALL) is False
     first, second = polkit.requests
-    assert first[:4] == (("system-bus-name", {"name": ":1.42"}), "tr.org.pardus.pact.own-profiles", {}, 1)
-    assert second[1:4] == ("tr.org.pardus.pact.all-profiles", {}, 0)
+    assert first[:4] == (("system-bus-name", {"name": ":1.42"}), "tr.org.pardus.connector.own-profiles", {}, 1)
+    assert second[1:4] == ("tr.org.pardus.connector.all-profiles", {}, 0)
 
 
 def test_root_needs_no_polkit(polkit, connect):
@@ -608,43 +608,43 @@ def test_a_file_field_is_what_the_client_opens(client):
     assert client._file_fields("gone") == []
 
 
-# --- the command `pact` (#58) ----------------------------------------------------------------
+# --- the command `pardus-connector` (#58) ----------------------------------------------------------------
 
 
 def test_the_command_from_beginning_to_end(daemon, connect, ca_cert, capsys, monkeypatch):
     pytest.importorskip("click")
-    from pact.cli.__main__ import run
+    from pardus_connector.cli.__main__ import run
 
     monkeypatch.setenv("LANGUAGE", "en")  # run() sets it; this puts it back
 
-    def pact(*arguments):
+    def cli(*arguments):
         code = run(["--language", "en", *arguments], Client(connect(), interactive=False), False)
         return code, capsys.readouterr()
 
     monkeypatch.setattr("sys.stdin", SimpleNamespace(buffer=io.BytesIO(f"password={PASSWORD}\n".encode())))
-    code, output = pact(
+    code, output = cli(
         "create", "office", "--wired", "eno1", "--connector", "dummy", "--identity", "alice",
         "--check-server", "no", "--ca-cert", str(ca_cert), "--secrets-stdin",
     )  # fmt: skip
     assert (code, output.err) == (0, "")
     assert output.out == f"Created profile office for {ME}.\nStatus: connected\n"
 
-    code, output = pact("show", "office")
+    code, output = cli("show", "office")
     assert "Identity (identity): alice" in output.out and str(utils.FILES_DIR) in output.out
     assert PASSWORD not in output.out
-    assert pact("change", "office", "--identity", "bob")[0] == 0  # keeps the copied file and the password
-    assert pact("check")[0] == 0
-    assert "office" in pact("list")[1].out
+    assert cli("change", "office", "--identity", "bob")[0] == 0  # keeps the copied file and the password
+    assert cli("check")[0] == 0
+    assert "office" in cli("list")[1].out
 
-    code, output = pact("change", "office", "--machine")
+    code, output = cli("change", "office", "--machine")
     assert code == 1 and "you are not allowed to do this" in output.err
-    code, output = pact("change", "office", "--ca-cert", str(ca_cert) + "-missing", "--retries", "2")
+    code, output = cli("change", "office", "--ca-cert", str(ca_cert) + "-missing", "--retries", "2")
     assert code == 1 and "ca_cert: must be a readable file" in output.err
-    assert pact("delete", "office", "--yes")[0] == 0
+    assert cli("delete", "office", "--yes")[0] == 0
     assert daemon.service.profiles(None) == []
 
 
-# --- certificates that pact requests itself (#63) ---------------------------------------------------
+# --- certificates that pardus-connector requests itself (#63) ---------------------------------------------------
 
 
 def test_certificates_arrive_as_they_are(client, daemon, monkeypatch):
@@ -675,7 +675,7 @@ def test_renewing_and_clearing_need_an_administrator(client, allowed):
 
 
 def test_the_dns_name_arrives_as_it_is(client, daemon, allowed, monkeypatch):
-    from pact.enrollment.dns_name import DnsName
+    from pardus_connector.enrollment.dns_name import DnsName
 
     with pytest.raises(AccessDenied):
         client.dns_name()

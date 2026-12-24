@@ -5,18 +5,19 @@ import queue
 import subprocess
 import threading
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-import pact.backends.networkmanager as nm_module
-from pact import utils
-from pact.backends import Owner, State, Status, Target, supplicant
-from pact.backends.logins import Logins
-from pact.backends.networkmanager import NetworkManager
-from pact.backends.supplicant import Result
-from pact.connectors import EapSettings
-from pact.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
+import pardus_connector.backends.networkmanager as nm_module
+from pardus_connector import utils
+from pardus_connector.backends import Owner, State, Status, Target, supplicant
+from pardus_connector.backends.logins import Logins
+from pardus_connector.backends.networkmanager import NetworkManager
+from pardus_connector.backends.supplicant import Result
+from pardus_connector.connectors import EapSettings
+from pardus_connector.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
 
 PASSWORD = "s3cret-pass"
 NEW_PASSWORD = "n3w-s3cret"
@@ -76,9 +77,9 @@ class FakeNmcli:
         self.up_seconds = 0  # how long the next `connection up` calls take
         self.live = []  # what wpa_supplicant writes while the next `connection up` runs, which then waits for its end
         self.live_ending = None  # what else happens then: None, "success" or "timeout"
-        self.feed = None  # the messages as pact follows them, while it does
+        self.feed = None  # the messages as pardus-connector follows them, while it does
         self.down = threading.Event()
-        self.reacted = threading.Event()  # pact has read every message, or has ended the login
+        self.reacted = threading.Event()  # pardus-connector has read every message, or has ended the login
         self.calls = []
 
     # helpers for tests
@@ -135,9 +136,9 @@ class FakeNmcli:
         text = self.live.pop(0)
         if self.feed is not None and text:
             self.write(text)
-            assert self.reacted.wait(5), "pact stopped reading"
+            assert self.reacted.wait(5), "pardus-connector stopped reading"
         if self.live_ending is None:
-            assert self.down.wait(5), "pact didn't end the login"
+            assert self.down.wait(5), "pardus-connector didn't end the login"
             return 4
         return 0 if self.live_ending == "success" else 4
 
@@ -287,7 +288,7 @@ def ttls(**overrides):
         "inner_method": "pap",
         "identity": "alice@example.org",
         "password": PASSWORD,
-        "ca_cert": "/etc/pact/ca.pem",
+        "ca_cert": "/etc/pardus-connector/ca.pem",
         "server_name": "radius.example.org",
     }
     return EapSettings(**(values | overrides))
@@ -297,9 +298,9 @@ def tls(**overrides):
     values = {
         "method": "tls",
         "identity": "host/pc1.example.org",
-        "client_cert": "/var/lib/pact/cert.pem",
-        "private_key": "/var/lib/pact/key.pem",
-        "ca_cert": "/etc/pact/ca.pem",
+        "client_cert": "/var/lib/pardus-connector/cert.pem",
+        "private_key": "/var/lib/pardus-connector/key.pem",
+        "ca_cert": "/etc/pardus-connector/ca.pem",
         "server_name": "radius.example.org",
     }
     return EapSettings(**(values | overrides))
@@ -310,7 +311,7 @@ EXPECTED_8021X_TTLS = [
     "802-1x.identity", "alice@example.org",
     "802-1x.anonymous-identity", "",
     "802-1x.phase2-auth", "pap",
-    "802-1x.ca-cert", "/etc/pact/ca.pem",
+    "802-1x.ca-cert", "/etc/pardus-connector/ca.pem",
     "802-1x.domain-match", "radius.example.org",
     "802-1x.client-cert", "",
     "802-1x.private-key", "",
@@ -330,7 +331,7 @@ def test_creates_a_wired_profile_with_exact_commands(fake, backend):
     assert fake.commands("connection", "add") == [
         [
             "connection", "add", "type", "ethernet", "ifname", "eno1",
-            "con-name", "pact-eno1 (pc1)", "connection.uuid", uid,
+            "con-name", "pardus-connector-eno1 (pc1)", "connection.uuid", uid,
             "ipv4.method", "auto", "ipv6.method", "auto",
             "connection.autoconnect", "yes",
             "connection.autoconnect-priority", "50",
@@ -355,7 +356,7 @@ def test_creates_a_wifi_profile(fake, backend):
     assert pairs["802-11-wireless-security.key-mgmt"] == "wpa-eap"
     assert pairs["802-11-wireless-security.proto"] == "rsn"
     assert pairs["802-1x.eap"] == "tls"
-    assert pairs["802-1x.client-cert"] == "/var/lib/pact/cert.pem"
+    assert pairs["802-1x.client-cert"] == "/var/lib/pardus-connector/cert.pem"
     assert pairs["802-1x.private-key-password-flags"] == "4"  # unencrypted key, as in the pilot
     assert fake.commands("connection", "edit") == []  # no secrets to store
     assert fake.commands("--wait")[0][-2:] == ["ifname", "wlp2s0"]
@@ -474,7 +475,7 @@ def test_a_secret_that_isnt_given_back_puts_the_previous_settings_back_without_r
 
     assert fake.profile(backend.profile_uuid(WIRED, MACHINE)) == before
     assert len(fake.commands("--wait")) == 1  # only the first apply connected
-    assert "could not change profile pact-eno1 (pc1)" in caplog.text
+    assert "could not change profile pardus-connector-eno1 (pc1)" in caplog.text
     assert NEW_PASSWORD not in caplog.text
 
 
@@ -502,7 +503,7 @@ def test_failed_change_puts_the_previous_settings_back(fake, backend, caplog):
     assert fake.profile(uid) == before
     assert len(fake.commands("--wait")) == 3  # first apply, the failed change, the restored profile
     assert raised.value.values == {"interface": "eno1", "reason": "802.1X supplicant failed"}
-    assert "putting the previous settings of profile pact-eno1 (pc1) back" in caplog.text
+    assert "putting the previous settings of profile pardus-connector-eno1 (pc1) back" in caplog.text
 
 
 def test_failure_on_first_apply_keeps_the_new_profile(fake, backend):
@@ -573,14 +574,14 @@ def test_previous_settings_that_dont_connect_either_are_kept_and_logged(fake, ba
     with caplog.at_level(logging.ERROR), pytest.raises(AuthenticationFailed):
         backend.apply(WIRED, MACHINE, ttls(identity="bob@example.org"))
     assert fake.profile(backend.profile_uuid(WIRED, MACHINE)) == before
-    assert "pact-eno1 (pc1) doesn't connect with its previous settings either" in caplog.text
+    assert "pardus-connector-eno1 (pc1) doesn't connect with its previous settings either" in caplog.text
 
 
 def test_failure_is_logged_with_interface_profile_and_reason(fake, backend, caplog):
     fake.up_results = [4]
     with caplog.at_level(logging.ERROR), pytest.raises(AuthenticationFailed):
         backend.apply(WIRED, MACHINE, ttls())
-    assert "802.1X on eno1 with profile pact-eno1 (pc1) failed" in caplog.text
+    assert "802.1X on eno1 with profile pardus-connector-eno1 (pc1) failed" in caplog.text
     assert "802.1X supplicant failed" in caplog.text
 
 
@@ -623,7 +624,7 @@ def test_wifi_out_of_range_skips_connecting(fake, backend):
 # --- remove ------------------------------------------------------------------------------
 
 
-def test_remove_deletes_only_pacts_profile_after_a_backup(fake, backend, backup_dir):
+def test_remove_deletes_only_our_profile_after_a_backup(fake, backend, backup_dir):
     fake.add_foreign_profile("11111111-2222-3333-4444-555555555555", "Wired connection 1")
     backend.apply(WIRED, MACHINE, ttls())
     uid = backend.profile_uuid(WIRED, MACHINE)
@@ -741,9 +742,9 @@ def test_each_owner_gets_its_own_profile_and_secrets(fake, backend):
 
     machine, alice, anyone = (backend.profile_uuid(WIRED, owner) for owner in (MACHINE, ALICE, ANY_USER))
     assert len({machine, alice, anyone}) == 3
-    assert fake.profile(machine)["connection.id"] == "pact-eno1 (pc1)"
-    assert fake.profile(alice)["connection.id"] == "pact-eno1 (alice)"
-    assert fake.profile(anyone)["connection.id"] == "pact-eno1 (users)"
+    assert fake.profile(machine)["connection.id"] == "pardus-connector-eno1 (pc1)"
+    assert fake.profile(alice)["connection.id"] == "pardus-connector-eno1 (alice)"
+    assert fake.profile(anyone)["connection.id"] == "pardus-connector-eno1 (users)"
     # the user profiles didn't touch the machine's secret
     assert fake.profile(machine)["802-1x.private-key-password"] == KEY_PASSWORD
     assert fake.profile(alice)["802-1x.password"] == PASSWORD
@@ -883,7 +884,7 @@ def test_the_machine_name_is_the_short_host_name(fake, host_name, name):
 def test_a_machine_profiles_name_never_holds_a_user_name(fake, backend):
     for owner in (MACHINE, ALICE, ANY_USER):
         backend.apply(WIRED, owner, ttls(identity="alice"))
-    assert fake.profile(backend.profile_uuid(WIRED, MACHINE))["connection.id"] == "pact-eno1 (pc1)"
+    assert fake.profile(backend.profile_uuid(WIRED, MACHINE))["connection.id"] == "pardus-connector-eno1 (pc1)"
 
 
 def test_renaming_the_machine_renames_only_its_profiles_without_reconnecting(fake, backup_dir):
@@ -898,7 +899,7 @@ def test_renaming_the_machine_renames_only_its_profiles_without_reconnecting(fak
     assert backend.apply(WIRED, ANY_USER, ttls(), connect=False) is False
 
     shown = [fake.profile(backend.profile_uuid(WIRED, owner))["connection.id"] for owner in (MACHINE, ALICE, ANY_USER)]
-    assert shown == ["pact-eno1 (pc2)", "pact-eno1 (alice)", "pact-eno1 (users)"]
+    assert shown == ["pardus-connector-eno1 (pc2)", "pardus-connector-eno1 (alice)", "pardus-connector-eno1 (users)"]
     assert len(fake.commands("--wait")) == 1  # only the first apply connected
     assert len(list(backup_dir.iterdir())) == 1
 
@@ -1100,7 +1101,7 @@ def test_the_machines_login_isnt_cut_short(fake, both):
     """Nothing better is there to go back to, so NetworkManager goes on trying."""
 
     def follow(since):
-        raise AssertionError("pact follows the machine's login")
+        raise AssertionError("pardus-connector follows the machine's login")
 
     both._supplicant_feed = follow
     fake.live, fake.live_ending = [REFUSED], "success"
@@ -1126,7 +1127,7 @@ def test_a_message_that_comes_when_the_login_is_over_ends_nothing(fake, both):
     assert both.status(WIRED, ALICE).state is State.CONNECTED
 
 
-def test_a_login_that_ends_by_itself_while_pact_ends_it(fake, both):
+def test_a_login_that_ends_by_itself_while_we_end_it(fake, both):
     """nmcli says that it isn't active any more, and why it failed is found out as always."""
 
     def run(args, stdin=None):
@@ -1311,7 +1312,7 @@ def test_the_supplicant_log_is_followed_until_the_login_is_over(monkeypatch):
 @pytest.mark.parametrize(
     ("line", "fields"),
     [
-        ("eno1:ethernet:connected:pact-eno1", ["eno1", "ethernet", "connected", "pact-eno1"]),
+        ("eno1:ethernet:connected:pardus-connector-eno1", ["eno1", "ethernet", "connected", "pardus-connector-eno1"]),
         ("uuid:/etc/NetworkManager/system-connections/a\\:b.nmconnection", ["uuid", "/etc/NetworkManager/system-connections/a:b.nmconnection"]),
         ("back\\\\slash:x", ["back\\slash", "x"]),
     ],
@@ -1321,7 +1322,7 @@ def test_terse_lines_are_split_on_unescaped_colons(line, fields):
 
 
 def test_only_a_refusal_of_this_machine_counts_for_its_certificate():
-    from pact.backends.supplicant import refuses_us
+    from pardus_connector.backends.supplicant import refuses_us
 
     assert refuses_us("the login was refused") is True
     assert refuses_us("the server's certificate was not accepted (Domain mismatch)") is False
@@ -1331,3 +1332,28 @@ def test_only_a_refusal_of_this_machine_counts_for_its_certificate():
 def test_the_backend_asks_the_helper(fake):
     backend = NetworkManager(run=fake, machine_id=MACHINE_ID, private_files=lambda: True)
     assert backend.checks_private_files() is True
+
+
+# --- files that were moved (#100) ---------------------------------------------------------------
+
+
+def test_moved_files_are_found_without_reconnecting(fake, backend, backup_dir):
+    backend.apply(WIFI, MACHINE, tls())
+    uid = backend.profile_uuid(WIFI, MACHINE)
+    fake.calls.clear()
+    moved = {Path("/var/lib/pardus-connector"): Path("/srv/new"), Path("/etc/pardus"): Path("/srv/wrong")}
+
+    assert backend.move_files(WIFI, MACHINE, moved) is True
+    changed = fake.commands("connection", "modify")
+    assert changed == [
+        ["connection", "modify", "uuid", uid, "802-1x.client-cert", "/srv/new/cert.pem", "802-1x.private-key", "/srv/new/key.pem"]
+    ]  # and not the CA certificate, whose directory only starts with the same letters
+    assert not fake.commands("--wait") and not fake.commands("connection", "down")
+    assert len(list(backup_dir.iterdir())) == 1
+    assert backend.move_files(WIFI, MACHINE, moved) is False
+    assert len(list(backup_dir.iterdir())) == 1
+
+
+def test_a_profile_without_a_connection_has_no_files_to_move(fake, backend):
+    assert backend.move_files(WIFI, MACHINE, {Path("/var/lib/pardus-connector"): Path("/srv/new")}) is False
+    assert not fake.commands("connection", "modify")

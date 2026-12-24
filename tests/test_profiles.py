@@ -11,12 +11,12 @@ from pathlib import Path
 import pytest
 from fakes import Dummy, FakeBackend, Keyed, MachineOnly, extra_acl, needs_setfacl
 
-from pact import utils
-from pact.backends import Owner, State, Target
-from pact.connectors import EapSettings, Scope
-from pact.connectors.none import NoAuth
-from pact.errors import AuthenticationFailed, InvalidProfile, ProfileNotFound
-from pact.profiles import Profile, Profiles
+from pardus_connector import utils
+from pardus_connector.backends import Owner, State, Target
+from pardus_connector.connectors import EapSettings, Scope
+from pardus_connector.connectors.none import NoAuth
+from pardus_connector.errors import AuthenticationFailed, InvalidProfile, ProfileNotFound
+from pardus_connector.profiles import Profile, Profiles
 
 PASSWORD = "s3cret-pass"
 NEW_PASSWORD = "n3w-s3cret"
@@ -581,7 +581,7 @@ def test_a_users_private_key_is_refused_where_networkmanager_checks(profiles, ba
 
 
 def test_a_stored_one_can_no_longer_be_applied(profiles, backend, key):
-    """Such as after NetworkManager was updated. ``pact check`` lists it, as ``check`` finds it."""
+    """Such as after NetworkManager was updated. ``pardus-connector check`` lists it, as ``check`` finds it."""
     profiles.save(keyed(key))
     backend.checked_files = True
     with pytest.raises(InvalidProfile) as caught:

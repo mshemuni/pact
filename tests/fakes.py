@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from pact.backends import Backend, State, Status
-from pact.connectors import Connector, EapSettings, Field, FieldKind, Scope
-from pact.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
+from pardus_connector.backends import Backend, State, Status
+from pardus_connector.connectors import Connector, EapSettings, Field, FieldKind, Scope
+from pardus_connector.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
 
 
 class Dummy(Connector):
@@ -83,7 +83,7 @@ class FakeBackend(Backend):
 
     def __init__(self):
         self.profiles = {}  # (target, owner) -> EapSettings
-        self.in_use = {}  # target -> the owner whose profile is in use, or "other" for a profile that isn't pact's
+        self.in_use = {}  # target -> the owner whose profile is in use, or "other" for a profile that isn't ours
         self.away = set()  # targets with the cable out or out of range
         self.busy = set()  # Wi-Fi targets in range while the device uses another network
         self.errors = {}  # (target, owner) -> the error of its next logins

@@ -1,7 +1,7 @@
 import pytest
 
-from pact.connectors import Scope, discover
-from pact.connectors.none import NoAuth
+from pardus_connector.connectors import Scope, discover
+from pardus_connector.connectors.none import NoAuth
 
 
 def test_identity():
@@ -29,6 +29,6 @@ def test_build_returns_none_so_the_profile_is_removed(scope):
     assert NoAuth().build({}, scope) is None
 
 
-def test_discover_finds_it_in_an_installed_pact():
-    # Through the `pact.connectors` entry point in pyproject.toml, like a third-party connector.
+def test_discover_finds_it_once_installed():
+    # Through the `pardus_connector.connectors` entry point in pyproject.toml, like a third-party connector.
     assert discover()["none"] is NoAuth

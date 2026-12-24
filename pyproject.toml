@@ -5,8 +5,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pact"
-version = "0.1.0"
+name = "pardus-connector"
+version = "0.2.0"
 description = "Pardus Connectivity: manages 802.1X authentication on Pardus"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -22,15 +22,15 @@ requires-python = ">=3.12"
 dependencies = ["cryptography>=43", "click>=8.1"]
 
 [project.scripts]
-pact = "pact.cli.__main__:main"
+pardus-connector = "pardus_connector.cli.__main__:main"
 
-# pact's own connectors are found the same way as third-party ones (todo.md 2.5).
+# pardus-connector's own connectors are found the same way as third-party ones (todo.md 2.5).
 # The name on the left must match the connector's `name`.
-[project.entry-points."pact.connectors"]
-none = "pact.connectors.none:NoAuth"
-user-password = "pact.connectors.password:UserPassword"
-certificate = "pact.connectors.certificate:Certificate"
-enrolled-certificate = "pact.connectors.enrolled:EnrolledCertificateSSO"
+[project.entry-points."pardus_connector.connectors"]
+none = "pardus_connector.connectors.none:NoAuth"
+user-password = "pardus_connector.connectors.password:UserPassword"
+certificate = "pardus_connector.connectors.certificate:Certificate"
+enrolled-certificate = "pardus_connector.connectors.enrolled:EnrolledCertificateSSO"
 
 [project.optional-dependencies]
 # Pardus 25 ships python3-pytest 8.3.5.

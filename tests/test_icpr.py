@@ -11,14 +11,14 @@ import threading
 
 import pytest
 
-from pact.enrollment.adcs import talk_to_ca
+from pardus_connector.enrollment.adcs import talk_to_ca
 
 pytest.importorskip("impacket", reason="needs python3-impacket")
 
 from impacket.dcerpc.v5 import epm, rpcrt  # noqa: E402
 from impacket.uuid import uuidtup_to_bin  # noqa: E402
 
-from pact.enrollment import icpr, utils  # noqa: E402
+from pardus_connector.enrollment import icpr, utils  # noqa: E402
 
 ICPR = ("91ae6020-9e3c-11cf-8d7c-00aa00c091be", "0.0")
 EPM = ("e1af8308-5d1f-11c9-91a4-08002b14a0fa", "3.0")
@@ -203,7 +203,7 @@ def test_everything_is_encrypted(monkeypatch):
 
 def test_the_real_process(monkeypatch):
     """Nothing listens on the endpoint mapper's port of this address, so nothing is sent."""
-    assert utils.ICPR_COMMAND == [sys.executable, "-I", "-m", "pact.enrollment.icpr"]
+    assert utils.ICPR_COMMAND == [sys.executable, "-I", "-m", "pardus_connector.enrollment.icpr"]
     exchange = talk_to_ca(REQUEST | {"host": "127.0.0.2"}, "/nonexistent")
     assert not exchange.sent
     assert "Error" in exchange.reason

@@ -11,20 +11,20 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from fakes import FakeBackend
 
-from pact import utils
-from pact.backends import Owner, State, Target
-from pact.connectors import EapMethod, Scope, discover
-from pact.connectors.certificate import Certificate
-from pact.connectors.enrolled import EnrolledCertificateSSO
-from pact.daemon.access import Access, Caller, Right
-from pact.daemon.screen import Screen
-from pact.daemon.service import OpenFile, Service
-from pact.daemon.switching import Switcher
-from pact.enrollment import AdcsSource, Answer, Connection, EnrollmentSource, Outcome
-from pact.enrollment.dns_name import DnsName
-from pact.enrollment.machine import MachineCertificate, Validity
-from pact.enrollment.utils import Checker
-from pact.errors import (
+from pardus_connector import utils
+from pardus_connector.backends import Owner, State, Target
+from pardus_connector.connectors import EapMethod, Scope, discover
+from pardus_connector.connectors.certificate import Certificate
+from pardus_connector.connectors.enrolled import EnrolledCertificateSSO
+from pardus_connector.daemon.access import Access, Caller, Right
+from pardus_connector.daemon.screen import Screen
+from pardus_connector.daemon.service import OpenFile, Service
+from pardus_connector.daemon.switching import Switcher
+from pardus_connector.enrollment import AdcsSource, Answer, Connection, EnrollmentSource, Outcome
+from pardus_connector.enrollment.dns_name import DnsName
+from pardus_connector.enrollment.machine import MachineCertificate, Validity
+from pardus_connector.enrollment.utils import Checker
+from pardus_connector.errors import (
     AccessDenied,
     AuthenticationFailed,
     AuthenticationTimeout,
@@ -39,7 +39,7 @@ from pact.errors import (
     NoDomainController,
     RenewalStopped,
 )
-from pact.profiles import Profile, Profiles
+from pardus_connector.profiles import Profile, Profiles
 
 FQDN = "pc1.example.org"
 ROOT = Caller(0)
@@ -126,7 +126,7 @@ def world(ca):
 
 
 @pytest.fixture
-def pact(world, tmp_path):
+def daemon(world, tmp_path):
     """The daemon's service, and what is around it."""
 
     class Enrolled(EnrolledCertificateSSO):
@@ -237,286 +237,286 @@ def test_the_renewal_time_is_a_share_of_the_lifetime():
 # --- the first time ----------------------------------------------------------------------------------
 
 
-def test_saving_requests_a_certificate_and_connects(pact, world):
-    assert pact.save() is True
-    eap = pact.backend.profiles[CABLE, MACHINE]
+def test_saving_requests_a_certificate_and_connects(daemon, world):
+    assert daemon.save() is True
+    eap = daemon.backend.profiles[CABLE, MACHINE]
     assert (eap.method, eap.identity) == (EapMethod.TLS, f"host/{FQDN}")
     assert eap.client_cert.is_file() and eap.private_key.parent == eap.client_cert.parent
-    assert pact.backend.logins == [(CABLE, MACHINE)]
-    info = pact.info()
+    assert daemon.backend.logins == [(CABLE, MACHINE)]
+    info = daemon.info()
     assert info.profiles == ("cable",)
     assert info.expires and info.attempted and info.problem is None
     assert not (info.expired or info.overdue or info.requested)
 
 
-def test_the_identity_can_be_given(pact):
-    pact.save(identity="PC1$")
-    assert pact.backend.profiles[CABLE, MACHINE].identity == "PC1$"
+def test_the_identity_can_be_given(daemon):
+    daemon.save(identity="PC1$")
+    assert daemon.backend.profiles[CABLE, MACHINE].identity == "PC1$"
 
 
-def test_checking_a_profile_requests_nothing(pact, world):
-    pact.save()
-    assert pact.service.check(ROOT, pact.service.read(ROOT, "cable"), {}) == []
+def test_checking_a_profile_requests_nothing(daemon, world):
+    daemon.save()
+    assert daemon.service.check(ROOT, daemon.service.read(ROOT, "cable"), {}) == []
     assert world.requests == 1
 
 
-def test_an_unreachable_ca_is_reported_and_asked_again_the_next_day(pact, world):
+def test_an_unreachable_ca_is_reported_and_asked_again_the_next_day(daemon, world):
     world.reachable = False
     with pytest.raises(EnrollmentFailed):
-        pact.save()
-    assert pact.profiles.names() == ["cable"]  # kept, for the daily run
-    assert pact.info().problem.message() == "ca1.example.org\\Example CA couldn't be asked for the certificate: no answer"
+        daemon.save()
+    assert daemon.profiles.names() == ["cable"]  # kept, for the daily run
+    assert daemon.info().problem.message() == "ca1.example.org\\Example CA couldn't be asked for the certificate: no answer"
     with pytest.raises(EnrollmentFailed):
-        pact.daily()
-    assert pact.backend.profiles == {}
+        daemon.daily()
+    assert daemon.backend.profiles == {}
     world.reachable = True
-    assert pact.daily() is True
-    assert pact.backend.in_use == {CABLE: MACHINE}
+    assert daemon.daily() is True
+    assert daemon.backend.in_use == {CABLE: MACHINE}
 
 
-def test_a_request_that_waits_for_approval_is_fetched_later(pact, world):
+def test_a_request_that_waits_for_approval_is_fetched_later(daemon, world):
     world.outcome = Outcome.WAITING
     with pytest.raises(CertificateRequestWaiting):
-        pact.save()
-    assert pact.info().request_id == "42"
+        daemon.save()
+    assert daemon.info().request_id == "42"
     with pytest.raises(CertificateRequestWaiting):
-        pact.daily()
+        daemon.daily()
     world.outcome = Outcome.ISSUED
-    assert pact.daily() is True
+    assert daemon.daily() is True
     assert (world.requests, world.fetches) == (1, 2)
-    assert pact.backend.in_use == {CABLE: MACHINE}
-    assert pact.info().request_id == ""
+    assert daemon.backend.in_use == {CABLE: MACHINE}
+    assert daemon.info().request_id == ""
 
 
-def test_changing_a_working_profile_to_a_ca_that_fails_keeps_the_old_one(pact, world):
-    pact.save()
-    before = pact.used()
+def test_changing_a_working_profile_to_a_ca_that_fails_keeps_the_old_one(daemon, world):
+    daemon.save()
+    before = daemon.used()
     world.outcome = Outcome.REFUSED
     with pytest.raises(CertificateRequestRefused):
-        pact.save(template="Other")
-    assert pact.profiles.load("cable").settings["template"] == "Machine"
-    assert pact.used() == before
-    assert pact.daily() is False
+        daemon.save(template="Other")
+    assert daemon.profiles.load("cable").settings["template"] == "Machine"
+    assert daemon.used() == before
+    assert daemon.daily() is False
 
 
 # --- sharing ------------------------------------------------------------------------------------------
 
 
-def test_profiles_with_the_same_ca_share_a_certificate(pact, world):
-    pact.save()
-    pact.save("wifi", WIFI, renew_at=50)
+def test_profiles_with_the_same_ca_share_a_certificate(daemon, world):
+    daemon.save()
+    daemon.save("wifi", WIFI, renew_at=50)
     assert world.requests == 1
-    assert pact.used(CABLE) == pact.used(WIFI)
-    assert pact.info().profiles == ("cable", "wifi")
+    assert daemon.used(CABLE) == daemon.used(WIFI)
+    assert daemon.info().profiles == ("cable", "wifi")
     world.day = 43  # 44 of 90 days have passed: due for neither
-    assert pact.daily() is False
+    assert daemon.daily() is False
     world.day = 45  # due at the smaller of the two shares, 50%
-    assert pact.daily() is True
+    assert daemon.daily() is True
     assert world.requests == 2
-    assert pact.used(CABLE) == pact.used(WIFI)
+    assert daemon.used(CABLE) == daemon.used(WIFI)
 
 
-def test_another_template_has_its_own_certificate(pact, world):
-    pact.save()
-    pact.save("wifi", WIFI, template="Other")
+def test_another_template_has_its_own_certificate(daemon, world):
+    daemon.save()
+    daemon.save("wifi", WIFI, template="Other")
     assert world.requests == 2
-    assert pact.used(CABLE) != pact.used(WIFI)
-    assert len(pact.service.certificates(USER)) == 2
+    assert daemon.used(CABLE) != daemon.used(WIFI)
+    assert len(daemon.service.certificates(USER)) == 2
 
 
 # --- when ---------------------------------------------------------------------------------------------
 
 
-def test_nothing_happens_before_it_is_due(pact, world):
-    pact.save()
-    before, calls = pact.used(), len(pact.backend.logins)
+def test_nothing_happens_before_it_is_due(daemon, world):
+    daemon.save()
+    before, calls = daemon.used(), len(daemon.backend.logins)
     world.day = 78  # 79 of 90 days have passed: less than 90%
-    assert pact.daily() is False
-    assert (world.requests, pact.used(), len(pact.backend.logins)) == (1, before, calls)
+    assert daemon.daily() is False
+    assert (world.requests, daemon.used(), len(daemon.backend.logins)) == (1, before, calls)
 
 
-def test_a_due_certificate_is_renewed_with_a_new_key(pact, world):
-    pact.save()
-    before = pact.backend.profiles[CABLE, MACHINE]
+def test_a_due_certificate_is_renewed_with_a_new_key(daemon, world):
+    daemon.save()
+    before = daemon.backend.profiles[CABLE, MACHINE]
     world.day = 80  # 81 of 90 days have passed: 90%
-    assert pact.daily() is True
-    after = pact.backend.profiles[CABLE, MACHINE]
+    assert daemon.daily() is True
+    after = daemon.backend.profiles[CABLE, MACHINE]
     assert after.client_cert != before.client_cert
     assert after.private_key.read_bytes() != before.private_key.read_bytes()
     assert before.client_cert.is_file()  # nothing is deleted
-    assert pact.backend.in_use == {CABLE: MACHINE}
-    assert pact.daily() is False
+    assert daemon.backend.in_use == {CABLE: MACHINE}
+    assert daemon.daily() is False
 
 
-def test_the_share_can_be_set(pact, world):
-    pact.save(renew_at=50)
+def test_the_share_can_be_set(daemon, world):
+    daemon.save(renew_at=50)
     world.day = 43  # 44 of 90 days have passed
-    assert pact.daily() is False
+    assert daemon.daily() is False
     world.day = 44.1
-    assert pact.daily() is True
+    assert daemon.daily() is True
 
 
-def test_with_a_small_share_a_day_old_certificate_is_due(pact, world):
-    pact.save(renew_at=0.5)  # issued a day ago: 1 of 90 days has passed
+def test_with_a_small_share_a_day_old_certificate_is_due(daemon, world):
+    daemon.save(renew_at=0.5)  # issued a day ago: 1 of 90 days has passed
     assert world.requests == 1
-    assert pact.daily() is True
+    assert daemon.daily() is True
     assert world.requests == 2
 
 
-def test_after_a_month_off_the_certificate_has_expired_and_is_renewed(pact, world):
-    pact.save()
+def test_after_a_month_off_the_certificate_has_expired_and_is_renewed(daemon, world):
+    daemon.save()
     world.day = 120
-    info = pact.info()
+    info = daemon.info()
     assert info.expired and info.overdue
-    assert pact.daily() is True
-    info = pact.info()
+    assert daemon.daily() is True
+    info = daemon.info()
     assert not (info.expired or info.overdue)
-    assert pact.backend.in_use == {CABLE: MACHINE}
+    assert daemon.backend.in_use == {CABLE: MACHINE}
 
 
-def test_saving_with_an_expired_certificate_requests_another(pact, world):
-    pact.save()
+def test_saving_with_an_expired_certificate_requests_another(daemon, world):
+    daemon.save()
     world.day = 120
-    pact.save(renew_at=20)
+    daemon.save(renew_at=20)
     assert world.requests == 2
 
 
-def test_an_administrator_can_renew_at_any_time(pact, world):
-    pact.save()
-    before = pact.used()
-    assert pact.service.renew(ROOT, due=False) is True
-    assert pact.used() != before
+def test_an_administrator_can_renew_at_any_time(daemon, world):
+    daemon.save()
+    before = daemon.used()
+    assert daemon.service.renew(ROOT, due=False) is True
+    assert daemon.used() != before
 
 
-def test_renewing_and_clearing_take_an_administrator(pact, world):
-    pact.save()
-    pact.allowed.remove(Right.ALL)
+def test_renewing_and_clearing_take_an_administrator(daemon, world):
+    daemon.save()
+    daemon.allowed.remove(Right.ALL)
     with pytest.raises(AccessDenied):
-        pact.service.renew(USER, due=False)
+        daemon.service.renew(USER, due=False)
     with pytest.raises(AccessDenied):
-        pact.service.clear_request(USER, "cable")
+        daemon.service.clear_request(USER, "cable")
     assert world.requests == 1
 
 
 # --- when it fails ----------------------------------------------------------------------------------------
 
 
-def test_a_failed_renewal_keeps_the_old_certificate(pact, world, caplog):
-    pact.save()
-    before = pact.used()
+def test_a_failed_renewal_keeps_the_old_certificate(daemon, world, caplog):
+    daemon.save()
+    before = daemon.used()
     world.day, world.outcome = 80, Outcome.REFUSED
     for _ in range(2):  # every day
         caplog.clear()
         with caplog.at_level(logging.ERROR), pytest.raises(CertificateRequestRefused):
-            pact.daily()
+            daemon.daily()
         assert "refused the certificate request: because" in caplog.text
-    assert pact.used() == before
-    assert pact.backend.in_use == {CABLE: MACHINE}
-    assert not pact.info().overdue
+    assert daemon.used() == before
+    assert daemon.backend.in_use == {CABLE: MACHINE}
+    assert not daemon.info().overdue
     world.day = 82.5  # more than 2 days after it was due
-    assert pact.info().overdue
+    assert daemon.info().overdue
 
 
-def test_an_expired_certificate_without_the_ca_is_explained(pact, world, caplog):
-    pact.save()
-    calls = len(pact.backend.calls)
+def test_an_expired_certificate_without_the_ca_is_explained(daemon, world, caplog):
+    daemon.save()
+    calls = len(daemon.backend.calls)
     world.day, world.reachable = 120, False
     with caplog.at_level(logging.ERROR), pytest.raises(EnrollmentFailed):
-        pact.daily()
+        daemon.daily()
     assert "has expired" in caplog.text and "another network" in caplog.text
-    assert not [call for call in pact.backend.calls[calls:] if call[0] in ("apply", "connect")]
+    assert not [call for call in daemon.backend.calls[calls:] if call[0] in ("apply", "connect")]
 
 
-def test_the_network_refuses_the_new_certificate(pact, world):
-    pact.save()
-    pact.save("wifi", WIFI)
-    before = pact.used()
+def test_the_network_refuses_the_new_certificate(daemon, world):
+    daemon.save()
+    daemon.save("wifi", WIFI)
+    before = daemon.used()
     world.day = 80
-    pact.backend.errors[CABLE, MACHINE] = AuthenticationFailed(interface="eno1", reason="rejected")
+    daemon.backend.errors[CABLE, MACHINE] = AuthenticationFailed(interface="eno1", reason="rejected")
     with pytest.raises(AuthenticationFailed):
-        pact.daily()
-    assert pact.used(CABLE) == before  # put back
-    assert pact.backend.in_use[CABLE] == MACHINE
-    assert pact.used(WIFI) != before  # the other profile uses the new one
-    info = pact.info()
+        daemon.daily()
+    assert daemon.used(CABLE) == before  # put back
+    assert daemon.backend.in_use[CABLE] == MACHINE
+    assert daemon.used(WIFI) != before  # the other profile uses the new one
+    info = daemon.info()
     assert info.refused == ("cable",)
     assert info.problem.field == "cable" and "rejected" in info.problem.message()
     assert info.previous_expires < info.expires
 
     # The next day, the same certificate is tried again, and no other is requested.
     with pytest.raises(AuthenticationFailed):
-        pact.daily()
+        daemon.daily()
     assert world.requests == 2
-    pact.backend.errors.clear()
-    assert pact.daily() is False
-    assert pact.used(CABLE) == pact.used(WIFI)
-    info = pact.info()
+    daemon.backend.errors.clear()
+    assert daemon.daily() is False
+    assert daemon.used(CABLE) == daemon.used(WIFI)
+    info = daemon.info()
     assert info.refused == () and info.problem is None
 
 
-def test_applying_by_hand_also_settles_a_refusal(pact, world):
-    pact.save()
+def test_applying_by_hand_also_settles_a_refusal(daemon, world):
+    daemon.save()
     world.day = 80
-    pact.backend.fail = True
+    daemon.backend.fail = True
     with pytest.raises(AuthenticationFailed):
-        pact.daily()
-    pact.backend.fail = False
-    assert pact.service.apply(ROOT, "cable") is True
-    assert pact.info().refused == ()
+        daemon.daily()
+    daemon.backend.fail = False
+    assert daemon.service.apply(ROOT, "cable") is True
+    assert daemon.info().refused == ()
 
 
-def test_a_certificate_that_fails_the_checks_stops_the_daily_requests(pact, world):
-    pact.save()
-    before = pact.used()
+def test_a_certificate_that_fails_the_checks_stops_the_daily_requests(daemon, world):
+    daemon.save()
+    before = daemon.used()
     world.day, world.names = 80, ("other.example.org",)
     with pytest.raises(CertificateRejected):
-        pact.daily()
+        daemon.daily()
     for _ in range(3):
         with pytest.raises(RenewalStopped):
-            pact.daily()
+            daemon.daily()
     assert world.requests == 2
-    assert pact.used() == before
-    assert "can't be used" in pact.info().problem.message()  # still says why
+    assert daemon.used() == before
+    assert "can't be used" in daemon.info().problem.message()  # still says why
     world.names = (FQDN,)
-    assert pact.service.renew(ROOT, due=False) is True
-    assert pact.used() != before
+    assert daemon.service.renew(ROOT, due=False) is True
+    assert daemon.used() != before
 
 
-def test_an_unclear_answer_stops_every_request_until_it_is_cleared(pact, world):
-    pact.save()
+def test_an_unclear_answer_stops_every_request_until_it_is_cleared(daemon, world):
+    daemon.save()
     world.day, world.outcome = 80, Outcome.UNCLEAR
     with pytest.raises(CertificateOutcomeUnknown):
-        pact.daily()
+        daemon.daily()
     world.outcome = Outcome.ISSUED
     for due in (True, False):
         with pytest.raises(CertificateRequestPending):
-            pact.service.renew(ROOT, due)
-    info = pact.info()
+            daemon.service.renew(ROOT, due)
+    info = daemon.info()
     assert info.requested and not info.request_id
     assert "because" in info.problem.message()
-    pact.service.clear_request(ROOT, "cable")
-    assert pact.info().requested == ""
-    assert pact.daily() is True
+    daemon.service.clear_request(ROOT, "cable")
+    assert daemon.info().requested == ""
+    assert daemon.daily() is True
     with pytest.raises(NoCertificateRequest):
-        pact.service.clear_request(ROOT, "cable")
+        daemon.service.clear_request(ROOT, "cable")
 
 
-def test_a_daemon_that_stopped_before_using_the_new_one_catches_up(pact, world, monkeypatch):
-    pact.save()
-    before = pact.used()
+def test_a_daemon_that_stopped_before_using_the_new_one_catches_up(daemon, world, monkeypatch):
+    daemon.save()
+    before = daemon.used()
     world.day = 80
     with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
-        patch.setattr(pact.profiles, "apply", lambda profile: (_ for _ in ()).throw(KeyboardInterrupt))
-        pact.daily()
-    assert pact.used() == before
-    assert pact.daily() is False  # not due
-    assert pact.used() != before
+        patch.setattr(daemon.profiles, "apply", lambda profile: (_ for _ in ()).throw(KeyboardInterrupt))
+        daemon.daily()
+    assert daemon.used() == before
+    assert daemon.daily() is False  # not due
+    assert daemon.used() != before
 
 
-def test_one_failing_certificate_does_not_stop_the_others(pact, world):
-    pact.save()
-    pact.save("wifi", WIFI, template="Other")
-    cable, wifi = pact.used(CABLE), pact.used(WIFI)
+def test_one_failing_certificate_does_not_stop_the_others(daemon, world):
+    daemon.save()
+    daemon.save("wifi", WIFI, template="Other")
+    cable, wifi = daemon.used(CABLE), daemon.used(WIFI)
     world.day = 80
     real, first = world.answer, []
 
@@ -528,62 +528,62 @@ def test_one_failing_certificate_does_not_stop_the_others(pact, world):
 
     world.answer = answer
     with pytest.raises(CertificateRequestRefused):
-        pact.daily()
-    assert pact.used(CABLE) == cable
-    assert pact.used(WIFI) != wifi
+        daemon.daily()
+    assert daemon.used(CABLE) == cable
+    assert daemon.used(WIFI) != wifi
     assert world.requests == 4
 
 
-def test_a_damaged_note_does_not_stop_anything(pact, world):
-    pact.save()
+def test_a_damaged_note_does_not_stop_anything(daemon, world):
+    daemon.save()
     (note,) = utils.CERTIFICATES_DIR.glob("*/renewal.json")
     for text in ("", "[]", '{"attempt": 1}', "{"):
         note.write_text(text)
-        assert pact.info().attempted == ""
+        assert daemon.info().attempted == ""
     world.day = 80
-    assert pact.daily() is True
+    assert daemon.daily() is True
 
 
-def test_other_profiles_are_left_alone(pact, pki, caplog):
+def test_other_profiles_are_left_alone(daemon, pki, caplog):
     certificate, key = pki.pair()
     settings = {"identity": "host/pc1", "client_cert": str(certificate), "private_key": str(key), "check_server": False}
-    pact.profiles.save(Profile(name="own", target=CABLE, scope=Scope.MACHINE, connector="certificate", settings=settings))
-    calls = len(pact.backend.calls)
-    assert pact.service.certificates(USER) == []
-    assert pact.daily() is False
-    assert len(pact.backend.calls) == calls
+    daemon.profiles.save(Profile(name="own", target=CABLE, scope=Scope.MACHINE, connector="certificate", settings=settings))
+    calls = len(daemon.backend.calls)
+    assert daemon.service.certificates(USER) == []
+    assert daemon.daily() is False
+    assert len(daemon.backend.calls) == calls
 
 
-def test_a_profile_is_not_for_users(pact, ca):
+def test_a_profile_is_not_for_users(daemon, ca):
     profile = Profile(name="me", target=CABLE, scope=Scope.USER, connector=EnrolledCertificateSSO.name, settings=settings_for(ca))
     with pytest.raises(InvalidProfile) as caught:
-        pact.profiles.save(profile)
+        daemon.profiles.save(profile)
     assert "scope" in [p.field for p in caught.value.problems]
-    assert pact.profiles.names() == []
+    assert daemon.profiles.names() == []
 
 
-def test_nothing_is_asked_while_a_change_is_made(pact, world):
+def test_nothing_is_asked_while_a_change_is_made(daemon, world):
     """The CA can take minutes, so other changes go on meanwhile."""
-    pact.save()
+    daemon.save()
     world.day = 80
     busy = []
     real = world.answer
 
     def answer():
-        busy.append(pact.service._changing.locked())
+        busy.append(daemon.service._changing.locked())
         return real()
 
     world.answer = answer
-    pact.daily()
+    daemon.daily()
     assert busy == [False]
-    assert pact.profiles.status("cable").state is State.CONNECTED
+    assert daemon.profiles.status("cable").state is State.CONNECTED
 
 
 # --- the machine's DNS name in Active Directory (#72) ---------------------------------------------------
 
 
 class FakeDnsHostName:
-    """What ``pact.enrollment.dns_name.DnsHostName`` would find and do."""
+    """What ``pardus_connector.enrollment.dns_name.DnsHostName`` would find and do."""
 
     def __init__(self, controller, found="pc1"):
         self.controller = controller
@@ -600,38 +600,38 @@ class FakeDnsHostName:
 
 
 @pytest.fixture
-def dns(pact, monkeypatch):
+def dns(daemon, monkeypatch):
     made = []
 
     def make(controller):
         made.append(FakeDnsHostName(controller))
         return made[-1]
 
-    monkeypatch.setattr(pact.service, "_dns_host_name", make)
+    monkeypatch.setattr(daemon.service, "_dns_host_name", make)
     return made
 
 
-def test_the_dns_name_needs_a_profile_that_names_a_controller(pact, dns):
+def test_the_dns_name_needs_a_profile_that_names_a_controller(daemon, dns):
     with pytest.raises(NoDomainController):
-        pact.service.dns_name(ROOT)
+        daemon.service.dns_name(ROOT)
     with pytest.raises(NoDomainController):
-        pact.service.fix_dns_name(ROOT)
+        daemon.service.fix_dns_name(ROOT)
     assert dns == []
 
 
-def test_the_dns_name_is_asked_of_the_profiles_controller(pact, world, dns):
-    pact.save()
-    pact.save("wifi", WIFI, controller="dc2.example.org")
-    assert pact.service.dns_name(ROOT) == DnsName("PC1$", "pc1", FQDN)
-    assert pact.service.fix_dns_name(ROOT) is True
+def test_the_dns_name_is_asked_of_the_profiles_controller(daemon, world, dns):
+    daemon.save()
+    daemon.save("wifi", WIFI, controller="dc2.example.org")
+    assert daemon.service.dns_name(ROOT) == DnsName("PC1$", "pc1", FQDN)
+    assert daemon.service.fix_dns_name(ROOT) is True
     assert dns[-1].fixes == 1
     assert {made.controller for made in dns} == {"dc1.example.org"}  # cable comes first by name
 
 
-def test_the_dns_name_takes_an_administrator(pact, dns):
-    pact.save()
-    pact.allowed.remove(Right.ALL)
-    for call in (pact.service.dns_name, pact.service.fix_dns_name):
+def test_the_dns_name_takes_an_administrator(daemon, dns):
+    daemon.save()
+    daemon.allowed.remove(Right.ALL)
+    for call in (daemon.service.dns_name, daemon.service.fix_dns_name):
         with pytest.raises(AccessDenied):
             call(USER)
     assert dns == []
@@ -641,128 +641,128 @@ def test_the_dns_name_takes_an_administrator(pact, dns):
 
 
 @pytest.fixture(params=["cable out", "another connection in use"])
-def untested(request, pact, world):
+def untested(request, daemon, world):
     """Renewed while the cable profile wasn't in use. Gives the certificate before and the new one."""
-    pact.save()
-    before = pact.used()
+    daemon.save()
+    before = daemon.used()
     world.day = 80
     if request.param == "cable out":
-        pact.backend.away.add(CABLE)
-        del pact.backend.in_use[CABLE]
+        daemon.backend.away.add(CABLE)
+        del daemon.backend.in_use[CABLE]
     else:  # a user is logged in with their own connection
-        pact.profiles.connects = lambda target, owner: False
-        pact.backend.in_use[CABLE] = "other"
-    assert pact.daily() is True
-    pact.profiles.connects = lambda target, owner: True
-    new = pact.used()
+        daemon.profiles.connects = lambda target, owner: False
+        daemon.backend.in_use[CABLE] = "other"
+    assert daemon.daily() is True
+    daemon.profiles.connects = lambda target, owner: True
+    new = daemon.used()
     assert new != before
-    assert pact.info().untested == ("cable",)
+    assert daemon.info().untested == ("cable",)
     return SimpleNamespace(before=before, new=new)
 
 
-def test_the_first_login_that_works_ends_it(pact, untested):
-    pact.backend.autoconnect(CABLE, MACHINE)  # the cable is plugged in, or the user logs out
-    pact.service.settle()
-    info = pact.info()
+def test_the_first_login_that_works_ends_it(daemon, untested):
+    daemon.backend.autoconnect(CABLE, MACHINE)  # the cable is plugged in, or the user logs out
+    daemon.service.settle()
+    info = daemon.info()
     assert (info.untested, info.refused) == ((), ())
-    assert pact.used() == untested.new
+    assert daemon.used() == untested.new
 
 
-def test_a_later_refusal_puts_the_one_before_back(pact, world, untested, caplog):
-    pact.backend.refused_files.add(untested.new)
-    pact.backend.autoconnect(CABLE, MACHINE)
+def test_a_later_refusal_puts_the_one_before_back(daemon, world, untested, caplog):
+    daemon.backend.refused_files.add(untested.new)
+    daemon.backend.autoconnect(CABLE, MACHINE)
     with caplog.at_level(logging.WARNING):
-        pact.service.settle()
+        daemon.service.settle()
     assert "refused the new certificate" in caplog.text and "goes back to the one it used before" in caplog.text
-    assert pact.used() == untested.before
-    assert pact.backend.in_use == {CABLE: MACHINE}
-    info = pact.info()
+    assert daemon.used() == untested.before
+    assert daemon.backend.in_use == {CABLE: MACHINE}
+    info = daemon.info()
     assert (info.untested, info.refused) == ((), ("cable",))
     assert info.problem.field == "cable" and "rejected" in info.problem.message()
     assert info.previous_expires < info.expires
 
-    calls = len(pact.backend.calls)
-    pact.service.settle()  # nothing more to do
-    assert len(pact.backend.calls) == calls
+    calls = len(daemon.backend.calls)
+    daemon.service.settle()  # nothing more to do
+    assert len(daemon.backend.calls) == calls
 
     # As after a refusal during the renewal, the next daily run tries the new one again.
     world.day = 81
     with pytest.raises(AuthenticationFailed):
-        pact.daily()
-    assert pact.used() == untested.before
-    pact.backend.refused_files.clear()
-    assert pact.daily() is False
-    assert pact.used() == untested.new
-    assert pact.info().refused == ()
+        daemon.daily()
+    assert daemon.used() == untested.before
+    daemon.backend.refused_files.clear()
+    assert daemon.daily() is False
+    assert daemon.used() == untested.new
+    assert daemon.info().refused == ()
 
 
-def test_no_answer_says_nothing_about_the_certificate(pact, untested):
-    pact.backend.errors[CABLE, MACHINE] = AuthenticationTimeout(interface="eno1", seconds=75)
-    pact.backend.autoconnect(CABLE, MACHINE)
-    pact.service.settle()
-    assert pact.used() == untested.new
-    assert pact.info().untested == ("cable",)  # still waiting for a login that tells
+def test_no_answer_says_nothing_about_the_certificate(daemon, untested):
+    daemon.backend.errors[CABLE, MACHINE] = AuthenticationTimeout(interface="eno1", seconds=75)
+    daemon.backend.autoconnect(CABLE, MACHINE)
+    daemon.service.settle()
+    assert daemon.used() == untested.new
+    assert daemon.info().untested == ("cable",)  # still waiting for a login that tells
 
 
-def test_an_expired_certificate_isnt_put_back(pact, world, untested, caplog):
+def test_an_expired_certificate_isnt_put_back(daemon, world, untested, caplog):
     world.day = 90  # the one before expired on day 89
-    pact.backend.refused_files.add(untested.new)
-    pact.backend.autoconnect(CABLE, MACHINE)
+    daemon.backend.refused_files.add(untested.new)
+    daemon.backend.autoconnect(CABLE, MACHINE)
     with caplog.at_level(logging.ERROR):
-        pact.service.settle()
+        daemon.service.settle()
     assert "there is no valid certificate it used before" in caplog.text
-    assert pact.used() == untested.new
-    info = pact.info()
+    assert daemon.used() == untested.new
+    info = daemon.info()
     assert (info.untested, info.refused) == ((), ())
     assert "rejected" in info.problem.message()
 
 
-def test_when_both_are_refused_nothing_is_tried_in_turn(pact, untested, caplog):
-    pact.backend.refused_files |= {untested.new, untested.before}
-    pact.backend.autoconnect(CABLE, MACHINE)
+def test_when_both_are_refused_nothing_is_tried_in_turn(daemon, untested, caplog):
+    daemon.backend.refused_files |= {untested.new, untested.before}
+    daemon.backend.autoconnect(CABLE, MACHINE)
     with caplog.at_level(logging.ERROR):
-        pact.service.settle()
+        daemon.service.settle()
     assert "doesn't log in with the certificate it used before either" in caplog.text
-    assert pact.used() == untested.new  # where the backend went back to (Q39), and where it stays
-    assert pact.info().untested == ()
-    calls = len(pact.backend.calls)
+    assert daemon.used() == untested.new  # where the backend went back to (Q39), and where it stays
+    assert daemon.info().untested == ()
+    calls = len(daemon.backend.calls)
     for _ in range(3):
-        pact.service.settle()
-    assert len(pact.backend.calls) == calls
+        daemon.service.settle()
+    assert len(daemon.backend.calls) == calls
 
 
-def test_it_is_remembered_across_a_restart(pact, untested):
-    restarted = Service(pact.profiles, Access(lambda caller, right: True), pact.service._switcher)
-    pact.backend.refused_files.add(untested.new)
-    pact.backend.autoconnect(CABLE, MACHINE)
+def test_it_is_remembered_across_a_restart(daemon, untested):
+    restarted = Service(daemon.profiles, Access(lambda caller, right: True), daemon.service._switcher)
+    daemon.backend.refused_files.add(untested.new)
+    daemon.backend.autoconnect(CABLE, MACHINE)
     restarted.settle()
-    assert pact.used() == untested.before
+    assert daemon.used() == untested.before
 
 
-def test_a_profile_that_is_deleted_is_forgotten(pact, untested):
-    pact.save("wifi", WIFI)  # shares the certificate
-    pact.service.delete(ROOT, "cable")
-    pact.service.settle()
-    (enrolled,) = pact.service._enrolled()
+def test_a_profile_that_is_deleted_is_forgotten(daemon, untested):
+    daemon.save("wifi", WIFI)  # shares the certificate
+    daemon.service.delete(ROOT, "cable")
+    daemon.service.settle()
+    (enrolled,) = daemon.service._enrolled()
     assert enrolled.certificate.untested() == ()
 
 
-def test_a_profile_that_logged_in_with_it_before_isnt_untested(pact):
-    pact.save()
-    pact.backend.away.add(CABLE)
-    del pact.backend.in_use[CABLE]
-    assert pact.daily() is False  # applied again, with the same certificate
-    assert pact.info().untested == ()
+def test_a_profile_that_logged_in_with_it_before_isnt_untested(daemon):
+    daemon.save()
+    daemon.backend.away.add(CABLE)
+    del daemon.backend.in_use[CABLE]
+    assert daemon.daily() is False  # applied again, with the same certificate
+    assert daemon.info().untested == ()
 
 
-def test_without_a_note_the_one_before_is_put_back(pact, untested, monkeypatch):
+def test_without_a_note_the_one_before_is_put_back(daemon, untested, monkeypatch):
     """As for a profile from a version before #73, which noted no certificate per profile."""
-    (enrolled,) = pact.service._enrolled()
+    (enrolled,) = daemon.service._enrolled()
     path = enrolled.certificate.store.directory / "renewal.json"
     record = json.loads(path.read_text())
     del record["worked"]
     path.write_text(json.dumps(record))
-    pact.backend.refused_files.add(untested.new)
-    pact.backend.autoconnect(CABLE, MACHINE)
-    pact.service.settle()
-    assert pact.used() == untested.before
+    daemon.backend.refused_files.add(untested.new)
+    daemon.backend.autoconnect(CABLE, MACHINE)
+    daemon.service.settle()
+    assert daemon.used() == untested.before

@@ -1,0 +1,1225 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR the pardus-connector authors
+# This file is distributed under the same license as the pardus-connector package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: pardus-connector 0.2.0\n"
+"Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
+"POT-Creation-Date: 2026-12-24 09:24+0300\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/pardus_connector/backends/utils.py
+msgid "not configured"
+msgstr ""
+
+#: src/pardus_connector/backends/utils.py
+msgid "disconnected"
+msgstr ""
+
+#: src/pardus_connector/backends/utils.py
+msgid "connecting"
+msgstr ""
+
+#: src/pardus_connector/backends/utils.py
+msgid "connected"
+msgstr ""
+
+#: src/pardus_connector/backends/utils.py
+msgid "failed"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "required, since the key is encrypted"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "leave it empty: the key isn't encrypted"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "wrong password"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "not a private key: use PEM or DER"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "the PKCS#12 file holds no private key"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "the PKCS#12 file holds no certificate"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+#, python-brace-format
+msgid "not valid until {date}"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+#, python-brace-format
+msgid "expired on {date}"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "not made for client authentication"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "can't be read"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "not a certificate: use PEM, DER or PKCS#12"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "leave it empty: the certificate file holds the key"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "the key in the certificate file doesn't match the certificate"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "required, since the certificate file holds no key"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "doesn't match the certificate"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "not issued by the expected CA"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+#, python-brace-format
+msgid "made for {names}, not for {name}"
+msgstr ""
+
+#: src/pardus_connector/certificates.py
+msgid "a part of the certificate can't be read"
+msgstr ""
+
+#: src/pardus_connector/cli/app.py
+msgid "Working; a login can take a minute or two…"
+msgstr ""
+
+#: src/pardus_connector/cli/app.py
+msgid "Stopped waiting. pardus-connector's service may still finish the change."
+msgstr ""
+
+#: src/pardus_connector/cli/app.py src/pardus_connector/cli/__main__.py
+#: src/pardus_connector/cli/utils.py
+#, python-brace-format
+msgid "Error: {message}"
+msgstr ""
+
+#: src/pardus_connector/cli/app.py
+#, python-brace-format
+msgid "{name} (cable)"
+msgstr ""
+
+#: src/pardus_connector/cli/app.py
+#, python-brace-format
+msgid "{name} (Wi-Fi)"
+msgstr ""
+
+#: src/pardus_connector/cli/app.py src/pardus_connector/cli/commands.py
+msgid "the machine"
+msgstr ""
+
+#: src/pardus_connector/cli/app.py
+msgid "any user"
+msgstr ""
+
+#: src/pardus_connector/cli/app.py
+msgid "unknown"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "[OPTIONS]"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "NAME"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "[NAME]"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Manage 802.1X network authentication."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "COMMAND [ARGUMENTS]..."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The language of this command's output. By default, the system's."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "List every profile and its status."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "There are no profiles."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "NETWORK"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "FOR"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "CONNECTOR"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "STATUS"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "{state} (broken file)"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Show the status of one profile, or of all."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "REASON"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Show a profile's settings, without its secrets."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Name: {name}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Network: {network}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "For: {owner}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Connector: {label} ({connector})"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "List the installed connectors, or one connector's settings."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "DESCRIPTION"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "secret"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "INTERFACE"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The cable network on this interface, such as eno1."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The Wi-Fi network with this name."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The profile is for the machine itself."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "USER"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The profile is for this user."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The profile is for every user without one of their own."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The way to authenticate; `pardus-connector connectors` lists them."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Read secrets from standard input, as SETTING=VALUE lines."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Create a profile and apply it. It is for you, unless you say for whom. In a terminal, you are asked for the settings that are missing."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "give the network with --wired or --wifi"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "give the connector with --connector: {names}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "there is already a profile named {name}; use `pardus-connector change`"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The profile is stored, and pardus-connector asks for its certificate again every day. `pardus-connector certificate` shows how that goes."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The profile is stored. Correct it with `pardus-connector change`, or remove it with `pardus-connector delete`."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Created profile {name} for {owner}."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Change the given settings of a profile and apply it. Everything else stays, stored secrets included."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "SETTING"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Remove an optional setting, such as server_name. Can be given more than once."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "nothing to change was given"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py src/pardus_connector/cli/settings.py
+#: src/pardus_connector/connectors/base.py src/pardus_connector/profiles.py
+msgid "unknown setting"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "a stored secret can only be replaced, not cleared: {name}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Changed profile {name}."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Profile {name} was already like this."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Apply a stored profile again."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Applied profile {name}."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Profile {name} is up to date."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Try to connect with a profile now."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Connected with profile {name}."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "The network of profile {name} isn't there: the cable is out, or the Wi-Fi network is out of range."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Delete a profile."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Delete without asking."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "nobody can be asked here; use --yes to delete the profile"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Nothing was deleted."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Deleted profile {name}."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Show the certificates that pardus-connector requested itself: when they expire, and how renewing them goes."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "[COMMAND] [ARGUMENTS]..."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "No profile uses a certificate that pardus-connector requests itself."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Renew the certificates now, and use the new ones. The old ones stay in use until then."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Renew only those that need it, as the daily run does."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The certificate was renewed."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "No certificate needs to be renewed yet."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "End a certificate request that got no clear answer, so that pardus-connector can make another. First look at the CA: if it issued a certificate for the request, revoke it."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "several requests are pending; give the profile of one: {names}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The request is over. pardus-connector requests another certificate in its daily run, or now with `pardus-connector certificate renew`."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Correct a known problem outside pardus-connector, after asking. Each needs an administrator."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Give this machine its full DNS name in Active Directory, where it has only its short name or none. The certificate's name is taken from there."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Correct it without asking."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Active Directory already has {name} as the DNS name of {account}. Nothing was changed."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "The DNS name of {account} in Active Directory is {found}, but must be {expected}."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "nobody can be asked here; use --yes to correct it"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Change it in Active Directory to {expected}?"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Nothing was changed."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Active Directory now has {expected} as the DNS name of {account}. Request the certificate with `pardus-connector certificate renew`."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Look for problems, and change nothing. Without a name, it checks the profiles you may change without an administrator's password."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "{name}: could not be checked"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "{name}: has problems"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "{name}: no problems found"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Warning: the network refused the last login with {name}. {what_to_do}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "You have no profiles to check."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Not checked, because that needs an administrator: {names}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Warning: {user} is in the group {group} without being an administrator, and can read every stored network password."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py src/pardus_connector/daemon/service.py
+#: src/pardus_connector/profiles.py
+#, python-brace-format
+msgid "no connector named {connector} is installed"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "users"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "give only one of --wired and --wifi"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py src/pardus_connector/daemon/wire.py
+#: src/pardus_connector/profiles.py
+msgid "not a valid interface or network name"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "give only one of --machine, --user and --any-user"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py src/pardus_connector/profiles.py
+msgid "not a valid user name"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Delete profile {name}, {network}, for {owner}?"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py src/pardus_connector/cli/settings.py
+msgid "yes"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py src/pardus_connector/cli/settings.py
+msgid "no"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Status: {status}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Certificate from {source}, for {profiles}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "  There is no certificate yet."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  Expired: {time}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "  If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the domain."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  Expires: {time}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  Renewal: from {time}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "it worked"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  Last attempt: {time}: {result}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  Request: waiting for approval at the CA, as number {request}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "  Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear`."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  Still using the certificate before it: {profiles}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  Not logged in with yet, as they weren't in use: {profiles}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Warning: the certificate for {profiles} expired on {time} and wasn't renewed; see `pardus-connector certificate`."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Warning: renewing the certificate for {profiles} is overdue; it expires on {time}. See `pardus-connector certificate`."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Warning: the new certificate didn't work for {profiles}, so the old one is still used there; it expires on {time}."
+msgstr ""
+
+#: src/pardus_connector/cli/__main__.py
+msgid "--language must be auto, en or tr"
+msgstr ""
+
+#: src/pardus_connector/cli/__main__.py
+msgid "Aborted."
+msgstr ""
+
+#: src/pardus_connector/cli/__main__.py src/pardus_connector/cli/utils.py
+#, python-brace-format
+msgid "Try '{command} {option}' for help."
+msgstr ""
+
+#: src/pardus_connector/cli/__main__.py src/pardus_connector/cli/utils.py
+#, python-brace-format
+msgid "No such option: {name}"
+msgstr ""
+
+#: src/pardus_connector/cli/__main__.py
+#, python-brace-format
+msgid "Did you mean {options}?"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py
+msgid "too many arguments"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py src/pardus_connector/cli/utils.py
+msgid "Options"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py
+#, python-brace-format
+msgid "The connectors' options are missing here: {reason}"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py
+#, python-brace-format
+msgid "Settings of {connector}"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
+#: src/pardus_connector/daemon/wire.py src/pardus_connector/profiles.py
+msgid "required"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py
+#, python-brace-format
+msgid "default: {default}"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
+msgid "must be yes or no"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
+msgid "must be a number"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
+#: src/pardus_connector/daemon/wire.py src/pardus_connector/profiles.py
+#, python-brace-format
+msgid "must be one of: {choices}"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py
+msgid "--secrets-stdin and the --ask options can't be used together"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py
+msgid "--secrets-stdin is for scripts; in a terminal, use the --ask options"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py
+msgid "nobody can be asked for a secret here; use --secrets-stdin"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py
+#, python-brace-format
+msgid "line {line} of standard input must be SETTING=VALUE, once for each of: {names}"
+msgstr ""
+
+#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
+msgid "can't hold control characters, or start or end with a space"
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "Usage:"
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "Commands"
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "Show this message and exit."
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "Missing command."
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "Missing argument"
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "No such command {name!r}."
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "Option {name!r} does not take a value."
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "Option {name!r} requires an argument."
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+#, python-brace-format
+msgid "Error: {e.message}"
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "TEXT"
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "NUMBER"
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "YES|NO"
+msgstr ""
+
+#: src/pardus_connector/cli/utils.py
+msgid "FILE"
+msgstr ""
+
+#: src/pardus_connector/connectors/base.py
+msgid "must be text"
+msgstr ""
+
+#: src/pardus_connector/connectors/base.py
+msgid "must be an existing file"
+msgstr ""
+
+#: src/pardus_connector/connectors/certificate.py
+msgid "Certificate"
+msgstr ""
+
+#: src/pardus_connector/connectors/certificate.py
+#: src/pardus_connector/connectors/enrolled.py
+msgid "Identity"
+msgstr ""
+
+#: src/pardus_connector/connectors/certificate.py
+msgid "The name the certificate is used with, such as host/pc1.example.org for a machine or user@example.org for a user."
+msgstr ""
+
+#: src/pardus_connector/connectors/certificate.py
+msgid "Client certificate"
+msgstr ""
+
+#: src/pardus_connector/connectors/certificate.py
+msgid "A PEM or DER certificate, or a PKCS#12 file (.p12, .pfx) that holds the certificate and its key."
+msgstr ""
+
+#: src/pardus_connector/connectors/certificate.py
+msgid "Private key"
+msgstr ""
+
+#: src/pardus_connector/connectors/certificate.py
+msgid "The certificate's private key, in PEM or DER. Leave it empty when the certificate file holds the key."
+msgstr ""
+
+#: src/pardus_connector/connectors/certificate.py
+msgid "Key password"
+msgstr ""
+
+#: src/pardus_connector/connectors/certificate.py
+msgid "The password of an encrypted private key or PKCS#12 file. Leave it empty if there is none."
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "Certificate requested by pardus-connector"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "CA host"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "The host name of the server that issues the certificate, such as ca1.example.org."
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "CA name"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "The CA's own name, as Active Directory Certificate Services shows it."
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "Certificate template"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "The template's name, not its display name. It must allow client authentication."
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "Domain controller"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "The host name of a domain controller, such as dc1.example.org."
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "Issuing CA's certificate"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "The certificate of the CA that issues the machine's certificate, in PEM or DER."
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "The name to log in with. Leave it empty for host/ and the machine's full name."
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "Key size"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "The size of the RSA key, in bits."
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "Renew after"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+#, python-brace-format
+msgid "is no longer a setting: use {name} instead"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+#, python-brace-format
+msgid "must be a host name, such as {example}"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "must be one line, without spaces at its start or end"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+#, python-brace-format
+msgid "must be {min} to {max}, and a multiple of 8"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "must be more than 0 and less than 100"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "not a certificate: use PEM or DER"
+msgstr ""
+
+#: src/pardus_connector/connectors/none.py
+msgid "No authentication"
+msgstr ""
+
+#: src/pardus_connector/connectors/password.py
+msgid "Username and password"
+msgstr ""
+
+#: src/pardus_connector/connectors/password.py
+#, python-brace-format
+msgid "If your password changed, enter the new one with `pardus-connector change {profile} --ask-password`."
+msgstr ""
+
+#: src/pardus_connector/connectors/password.py
+msgid "Method"
+msgstr ""
+
+#: src/pardus_connector/connectors/password.py
+msgid "How the username and password are sent: PEAP with MSCHAPv2 (the usual choice with Active Directory), TTLS with PAP, or TTLS with MSCHAPv2."
+msgstr ""
+
+#: src/pardus_connector/connectors/password.py
+msgid "Username"
+msgstr ""
+
+#: src/pardus_connector/connectors/password.py
+msgid "The name to log in with, such as user@example.org or DOMAIN\\user."
+msgstr ""
+
+#: src/pardus_connector/connectors/password.py
+msgid "Password"
+msgstr ""
+
+#: src/pardus_connector/connectors/password.py
+msgid "Anonymous identity"
+msgstr ""
+
+#: src/pardus_connector/connectors/password.py
+msgid "Sent unencrypted instead of the username, before the encrypted tunnel is set up. Leave it empty to send the username."
+msgstr ""
+
+#: src/pardus_connector/connectors/server.py
+msgid "CA certificate"
+msgstr ""
+
+#: src/pardus_connector/connectors/server.py
+msgid "The certificate of the authority that signed the RADIUS server's certificate."
+msgstr ""
+
+#: src/pardus_connector/connectors/server.py
+msgid "Server name"
+msgstr ""
+
+#: src/pardus_connector/connectors/server.py
+msgid "The RADIUS server's name as written in its certificate, such as radius.example.org."
+msgstr ""
+
+#: src/pardus_connector/connectors/server.py
+msgid "Check the server"
+msgstr ""
+
+#: src/pardus_connector/connectors/server.py
+msgid "Check the RADIUS server's certificate. Without this check, a fake access point or switch can pose as the network and capture a password."
+msgstr ""
+
+#: src/pardus_connector/connectors/server.py
+msgid "required to check the RADIUS server's certificate"
+msgstr ""
+
+#: src/pardus_connector/daemon/service.py
+#, python-brace-format
+msgid "you can have only one cable profile, and you already have {other}"
+msgstr ""
+
+#: src/pardus_connector/daemon/service.py
+#, python-brace-format
+msgid "you can have only one Wi-Fi profile, and you already have {other}"
+msgstr ""
+
+#: src/pardus_connector/daemon/service.py
+#, python-brace-format
+msgid "user {user} can have only one cable profile, and already has {other}"
+msgstr ""
+
+#: src/pardus_connector/daemon/service.py
+#, python-brace-format
+msgid "user {user} can have only one Wi-Fi profile, and already has {other}"
+msgstr ""
+
+#: src/pardus_connector/daemon/service.py
+msgid "doesn't take a file"
+msgstr ""
+
+#: src/pardus_connector/daemon/service.py
+msgid "must be a regular file"
+msgstr ""
+
+#: src/pardus_connector/daemon/service.py
+#, python-brace-format
+msgid "must be at most {max} KiB"
+msgstr ""
+
+#: src/pardus_connector/daemon/service.py src/pardus_connector/profiles.py
+msgid "must be a readable file"
+msgstr ""
+
+#: src/pardus_connector/daemon/wire.py src/pardus_connector/profiles.py
+msgid "give exactly one of wired or wifi"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+msgid "pardus-connector failed"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "802.1X authentication failed on {interface}: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "802.1X authentication on {interface} got no answer within {seconds} seconds"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+msgid "you are not allowed to do this"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "only {user} can create a profile for {user}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+msgid "too many requests are waiting; try again when they are done"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "pardus-connector's service can't be reached: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "PyGObject can't be loaded ({reason}); on Pardus it is in the package python3-gi"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+msgid "something went wrong in pardus-connector's service; its log has the details"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{command} failed with exit status {status}: {output}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "could not back up {path}, so it was not changed: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the certificate requested from {source} on {requested} is still pending, so no other is requested"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+msgid "no certificate request is pending"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the answer from {source} isn't a certificate"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the new certificate with serial number {serial} can't be used: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{path} can't be read, or holds no CA certificate"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{path} holds no key of this machine's computer account; the machine must be joined to the domain"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "no certificate was requested: the DNS name of {account} in Active Directory is {found}, but must be {expected}. An administrator can correct it with `pardus-connector fix dns-hostname`"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+msgid "no profile with a certificate that pardus-connector requests itself names a domain controller to ask"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{controller} has no computer account named {account}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the computer account {account} doesn't have this machine's name, {name}, so pardus-connector doesn't change its DNS name"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory is {found}, not this machine's short name, so pardus-connector doesn't change it: a domain administrator must set it to {expected}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory couldn't be changed to {expected}: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the DNS name of {account} in Active Directory is still {found} after the change, not {expected}. Try again later: the domain controllers may not have caught up yet"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{source} couldn't be asked for the certificate: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{source} refused the certificate request: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the certificate request is waiting for approval at {source}, as number {request}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "it isn't known whether {source} issued a certificate, so no other is requested until an administrator has looked: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the last certificate from {source} couldn't be used, so no other is requested until an administrator renews it with `pardus-connector certificate renew`"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+msgid "pardus-connector has no certificate for this profile yet"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "there is no profile named {name}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "profile {name} can't be used as it is"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+#, python-brace-format
+msgid "must be 1 to {max} letters, digits, '.', '_' or '-', starting with a letter or digit"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+msgid "not supported by this connector"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+msgid "only a user profile has a user"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+msgid "NetworkManager here doesn't let a user's connection use a private key only root can read; use a username and password profile instead"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+#, python-brace-format
+msgid "this network already has a machine profile: {other}"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+#, python-brace-format
+msgid "this network already has a profile for any user: {other}"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+#, python-brace-format
+msgid "this network already has a profile for user {user}: {other}"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+msgid "must be a regular file that only root can change"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+#, python-brace-format
+msgid "can't be read: {reason}"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+#, python-brace-format
+msgid "unknown section [{section}]"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+msgid "the [profile] section is missing"
+msgstr ""
+
+#: src/pardus_connector/profiles.py
+msgid "a secret can't be kept in a profile file"
+msgstr ""

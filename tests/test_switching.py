@@ -8,23 +8,23 @@ from types import SimpleNamespace
 import pytest
 from fakes import Dummy, FakeBackend
 
-from pact import utils
-from pact.backends import Owner, State, Status, Target
-from pact.connectors import Scope
-from pact.connectors.none import NoAuth
-from pact.daemon import utils as daemon_utils
-from pact.daemon.access import Access, Caller, Right
-from pact.daemon.screen import Person, Screen, Session, person_at
-from pact.daemon.service import Service
-from pact.daemon.switching import Switcher, Worker
-from pact.errors import (
+from pardus_connector import utils
+from pardus_connector.backends import Owner, State, Status, Target
+from pardus_connector.connectors import Scope
+from pardus_connector.connectors.none import NoAuth
+from pardus_connector.daemon import utils as daemon_utils
+from pardus_connector.daemon.access import Access, Caller, Right
+from pardus_connector.daemon.screen import Person, Screen, Session, person_at
+from pardus_connector.daemon.service import Service
+from pardus_connector.daemon.switching import Switcher, Worker
+from pardus_connector.errors import (
     AccessDenied,
     AuthenticationFailed,
     AuthenticationTimeout,
     CommandFailed,
     InvalidProfile,
 )
-from pact.profiles import Profile, Profiles
+from pardus_connector.profiles import Profile, Profiles
 
 CABLE = Target.wired("eno1")
 WIFI = Target.wifi("Corp")
@@ -183,7 +183,7 @@ WHAT_TO_DO = "Give {profile} a new password."
 
 
 def test_a_refusal_logs_what_the_user_can_do(daemon, monkeypatch, caplog):
-    """Q68, Q70, #81: pact has no window to ask with, so it says what to do."""
+    """Q68, Q70, #81: pardus-connector has no window to ask with, so it says what to do."""
     monkeypatch.setattr(Dummy, "after_refusal", WHAT_TO_DO)
     daemon.add(MACHINE, ALICE)
     daemon.backend.errors[CABLE, ALICE] = REFUSED
@@ -519,7 +519,7 @@ def test_a_user_on_another_wifi_network_is_left_alone(daemon):
     assert daemon.backend.logins == []
 
 
-def test_a_profile_that_isnt_pacts_is_replaced_on_a_cable(daemon):
+def test_a_profile_that_isnt_ours_is_replaced_on_a_cable(daemon):
     """Pardus's default profile takes a cable over when nothing else works."""
     daemon.add(ALICE, targets=[CABLE])
     daemon.backend.in_use[CABLE] = "other"

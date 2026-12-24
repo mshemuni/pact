@@ -13,19 +13,19 @@ from types import SimpleNamespace
 import pytest
 from fakes import Dummy, FakeBackend, MachineOnly, extra_acl
 
-from pact import utils
-from pact.backends import Owner, State, Status, Target
-from pact.connectors import Scope
-from pact.connectors.none import NoAuth
-from pact.daemon import access
-from pact.daemon import utils as daemon_utils
-from pact.daemon.access import Access, Caller, Right
-from pact.daemon.journal import JournalFormatter
-from pact.daemon.screen import Screen, Session
-from pact.daemon.service import OpenFile, Service
-from pact.daemon.switching import Switcher
-from pact.errors import AccessDenied, AuthenticationFailed, CommandFailed, InvalidProfile, OnlyTheirOwn, ProfileNotFound
-from pact.profiles import Profile, Profiles
+from pardus_connector import utils
+from pardus_connector.backends import Owner, State, Status, Target
+from pardus_connector.connectors import Scope
+from pardus_connector.connectors.none import NoAuth
+from pardus_connector.daemon import access
+from pardus_connector.daemon import utils as daemon_utils
+from pardus_connector.daemon.access import Access, Caller, Right
+from pardus_connector.daemon.journal import JournalFormatter
+from pardus_connector.daemon.screen import Screen, Session
+from pardus_connector.daemon.service import OpenFile, Service
+from pardus_connector.daemon.switching import Switcher
+from pardus_connector.errors import AccessDenied, AuthenticationFailed, CommandFailed, InvalidProfile, OnlyTheirOwn, ProfileNotFound
+from pardus_connector.profiles import Profile, Profiles
 
 PASSWORD = "s3cret-pass"
 STORED = "st0red-s3cret"
@@ -660,7 +660,7 @@ def test_a_path_that_is_already_in_the_stored_profile(service, profiles, opened)
 
 
 def test_the_path_of_another_profile_is_refused(service, opened):
-    """Alice may not use the machine's key, even though its path looks like one of pact's."""
+    """Alice may not use the machine's key, even though its path looks like one of pardus-connector's."""
     service.save(ALICE, make(), {"ca_cert": opened()})
     path = service.read(ALICE, "office").settings["ca_cert"]
     (problem,) = service.check(ALICE, make(name="home", target=WIFI, ca_cert=path), {})
@@ -704,7 +704,7 @@ def test_a_file_for_a_setting_that_takes_none(service, opened):
 
 
 def test_no_file_is_read_for_someone_who_may_not_save(service, monkeypatch, opened):
-    monkeypatch.setattr("pact.daemon.service._read", lambda fd: pytest.fail("read"))
+    monkeypatch.setattr("pardus_connector.daemon.service._read", lambda fd: pytest.fail("read"))
     for action in (service.check, service.save):
         with pytest.raises(AccessDenied):
             action(ALICE, make(user="bob"), {"ca_cert": opened()})
@@ -755,7 +755,7 @@ def test_a_stored_secret_need_not_be_given_again(service, backend):
 @pytest.mark.parametrize(("action", "verb"), [("save", "save"), ("apply", "apply"), ("delete", "delete")])
 def test_every_change_names_the_account_that_asked_for_it(service, profiles, caplog, action, verb):
     profiles.save(make())
-    caplog.set_level(logging.INFO, logger="pact.daemon")
+    caplog.set_level(logging.INFO, logger="pardus_connector.daemon")
     do(service, action, ALICE, make())
     assert f"alice (user ID 1000): {verb} profile 'office'" in caplog.text
 
@@ -763,7 +763,7 @@ def test_every_change_names_the_account_that_asked_for_it(service, profiles, cap
 def test_a_refusal_is_logged_too(service, caplog):
     with pytest.raises(AccessDenied):
         service.save(BOB, make(scope=Scope.MACHINE, user=None), {})
-    assert "refused bob (user ID 1001): tr.org.pardus.pact.all-profiles" in caplog.text
+    assert "refused bob (user ID 1001): tr.org.pardus.connector.all-profiles" in caplog.text
 
 
 def test_changes_run_one_at_a_time_and_status_answers_meanwhile(service, profiles, backend):
@@ -838,8 +838,8 @@ def test_connectors_are_listed_by_name(service):
 
 
 def test_a_client_cant_forge_a_log_line():
-    record = logging.LogRecord("pact.x", logging.WARNING, "", 0, "refused %s", ("a\n<3>pact: ş\x1b[1m",), None)
-    assert JournalFormatter().format(record) == "<4>pact.x: refused a\\n<3>pact: ş\\x1b[1m"
+    record = logging.LogRecord("pardus-connector.x", logging.WARNING, "", 0, "refused %s", ("a\n<3>pardus-connector: ş\x1b[1m",), None)
+    assert JournalFormatter().format(record) == "<4>pardus-connector.x: refused a\\n<3>pardus-connector: ş\\x1b[1m"
 
 
 def test_every_line_of_a_traceback_has_its_priority():
@@ -847,7 +847,7 @@ def test_every_line_of_a_traceback_has_its_priority():
         raise RuntimeError("x")
     except RuntimeError as error:
         info = (type(error), error, error.__traceback__)
-    lines = JournalFormatter().format(logging.LogRecord("pact.x", logging.ERROR, "", 0, "failed", (), info)).split("\n")
+    lines = JournalFormatter().format(logging.LogRecord("pardus-connector.x", logging.ERROR, "", 0, "failed", (), info)).split("\n")
     assert len(lines) > 3
     assert all(line.startswith("<3>") for line in lines)
 
@@ -861,7 +861,7 @@ def test_unknown_accounts(monkeypatch):
 def test_the_daemon_module_is_packaged():
     """setuptools finds packages by their __init__.py."""
     root = Path(__file__).parents[1]
-    assert (root / "src/pact/daemon/__init__.py").is_file()
+    assert (root / "src/pardus_connector/daemon/__init__.py").is_file()
     assert tomllib.loads((root / "pyproject.toml").read_text())["tool"]["setuptools"]["packages"]["find"]["where"] == ["src"]
 
 

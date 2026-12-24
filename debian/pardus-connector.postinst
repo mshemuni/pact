@@ -1,0 +1,18 @@
+#!/bin/sh
+# Installed for the first time, pardus-connector takes over what pact 0.1.0 left: that was its name until 0.2.0 (#100).
+set -e
+
+if [ "$1" = "configure" ] && dpkg --compare-versions "$2" lt "0.2.0~"; then
+	# Upgrading pact leaves its daemon running, and it must not use its files while they are moved. The
+	# connections stay up without it. On a PC without pact there is nothing to stop, and nothing to take over.
+	if [ -d /run/systemd/system ]; then
+		deb-systemd-invoke stop pact-renew.timer pact-renew.service pact.service >/dev/null 2>&1 || true
+		# If systemd was reloaded since pact's units were deleted, the timer counts as failed, and stays so.
+		systemctl reset-failed pact-renew.timer pact-renew.service pact.service >/dev/null 2>&1 || true
+	fi
+	python3 -I -B -m pardus_connector.upgrade
+fi
+
+#DEBHELPER#
+
+exit 0

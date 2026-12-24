@@ -1,12 +1,12 @@
-# pact — design & todo
+# pardus-connector — design & todo
 
-**pact** (Pardus Connectivity) manages 802.1X network authentication on Linux (Pardus).
+**pardus-connector** (called `pact`, for Pardus Connectivity, until 0.2.0) manages 802.1X network authentication on Linux (Pardus).
 
 - Repository: https://github.com/mshemuni/pardus-connector (`mshemuni/pact` until 2026-12-24)
 - License: AGPL-3.0
 - Language: Python ≥ 3.12
 - Target: Pardus 25 (Debian 13)
-- Distribution: `.deb` packages only (no PyPI). Working name `pact`.
+- Distribution: `.deb` packages only (no PyPI).
 
 Items marked **Decided** were decided by the user. Where a decision is Claude's reading of an answer rather than the user's own words, it says *(Claude's reading of the answer)*. Items marked **Proposed** are Claude's suggestions and are **not decided**: the main choices among them are listed under [Open questions](#open-questions), and any Proposed item still needs the user's yes before it is built.
 
@@ -15,7 +15,7 @@ Items marked **Decided** were decided by the user. Where a decision is Claude's 
 ## 1. Scope
 
 ### 1.1 Front ends — Decided
-pact has three user interfaces:
+pardus-connector has three user interfaces:
 
 | Interface | Library | Why |
 |---|---|---|
@@ -35,10 +35,10 @@ That means **plain GTK 4 without libadwaita** *(Claude's reading of the answer)*
 
 **Proposed (#58's implementation, Claude's choices), the CLI:**
 - Commands: `list`, `status`, `show`, `connectors`, `create`, `change`, `apply`, `connect`, `delete` and `check`. Exit codes: 0 for success, 1 for a failure or a problem found, 2 for wrong usage. The `netdev` warning (Q54) doesn't change the exit code.
-- A field `server_name` becomes the option `--server-name`. A field with the name of one of pact's own options, such as `user`, becomes `--setting-user`.
+- A field `server_name` becomes the option `--server-name`. A field with the name of one of pardus-connector's own options, such as `user`, becomes `--setting-user`.
 - A secret is never an argument. `--ask-<field>` asks for it, and `--secrets-stdin` reads `SETTING=VALUE` lines for scripts. An error never repeats an extra argument or an input line, because it may be a secret typed in the wrong place.
 - In a terminal, `create` and `change` also ask for settings that the daemon finds missing, such as the password of an encrypted key.
-- In a text console or over SSH, where no window can ask for a password, `pact` starts polkit's own terminal agent (`pkttyagent`, in `polkitd`), as `systemctl` does.
+- In a text console or over SSH, where no window can ask for a password, `pardus-connector` starts polkit's own terminal agent (`pkttyagent`, in `polkitd`), as `systemctl` does.
 - Control characters in names are shown as escapes: any user can choose a network name, and it must not control an administrator's terminal.
 - Ctrl+C stops waiting; the daemon may still finish the change.
 - `check` without a name covers the caller's own profiles, and every profile for `root`.
@@ -47,7 +47,7 @@ That means **plain GTK 4 without libadwaita** *(Claude's reading of the answer)*
 
 | # | Mode | Machine auth | User auth | EAP method (Proposed) |
 |---|------|:---:|:---:|---|
-| 1 | No authentication (no cert, no login) | — | — | none: pact removes its own 802.1X settings from the interface (wired or Wi-Fi) |
+| 1 | No authentication (no cert, no login) | — | — | none: pardus-connector removes its own 802.1X settings from the interface (wired or Wi-Fi) |
 | 2 | Login (username + password) | yes | yes | PEAP-MSCHAPv2 or EAP-TTLS/PAP |
 | 3 | Certificate | yes | yes | EAP-TLS |
 | 4 | LDAP (directory: RADIUS, Active Directory, …) | yes | yes | PEAP-MSCHAPv2 or EAP-TTLS/PAP (see 1.5) |
@@ -57,10 +57,10 @@ That means **plain GTK 4 without libadwaita** *(Claude's reading of the answer)*
 - **User auth**: the logged-in person authenticates.
 
 ### 1.3 Extensibility — Decided
-Authentication methods are **connectors**. There is an abstract base connector, and pact ships concrete ones (`UserPassword`, `DirectoryService`, `SingleSignOn`, …). Other developers can write new connectors without changing pact itself.
+Authentication methods are **connectors**. There is an abstract base connector, and pardus-connector ships concrete ones (`UserPassword`, `DirectoryService`, `SingleSignOn`, …). Other developers can write new connectors without changing pardus-connector itself.
 
 ### 1.4 Existing code
-**Decided:** pact's base classes are designed around the existing code, which is known to work.
+**Decided:** pardus-connector's base classes are designed around the existing code, which is known to work.
 
 The existing code is a pilot package, `pardus-8021x` 0.3.0 ("Pardus NAC"), running at one organization on Pardus 25. Its files are kept locally in `data/`, which git ignores because they contain that organization's internal settings.
 
@@ -92,24 +92,24 @@ What it does:
   - renewal window, key size, autoconnect and the Wi-Fi settings.
 - **Messages** are in Turkish (Q27).
 
-**Proposed: what pact takes from it:**
+**Proposed: what pardus-connector takes from it:**
 - It is the reference implementation of a machine `EnrolledCertificateSSO` with an **AD CS (RPC)** enrollment source (1.6), on both wired and Wi-Fi.
-- **Decided (Q23):** pact replaces `certipy-ad` with its **own AD CS RPC client**, built on `python3-impacket` (RPC transport, endpoint mapper, Kerberos from `kinit -k`) and `python3-cryptography` (key and CSR). certipy defines the MS-ICPR request calls itself on top of impacket, in a few hundred lines, and its code is MIT-licensed, so pact can follow it, keeping certipy's copyright notice on adapted parts. certipy targets impacket 0.13, while the Pardus repository has 0.12, so the parts pact uses must be checked against 0.12. This drops the venv, the bundled wheels and the penetration-testing dependencies.
-- Its certificate store (generation directories, atomic `current` switch, `pending` marker, no automatic retry after an unclear result) becomes pact's store for every certificate-based connector.
-- Its validation list becomes pact's check before any certificate is activated.
+- **Decided (Q23):** pardus-connector replaces `certipy-ad` with its **own AD CS RPC client**, built on `python3-impacket` (RPC transport, endpoint mapper, Kerberos from `kinit -k`) and `python3-cryptography` (key and CSR). certipy defines the MS-ICPR request calls itself on top of impacket, in a few hundred lines, and its code is MIT-licensed, so pardus-connector can follow it, keeping certipy's copyright notice on adapted parts. certipy targets impacket 0.13, while the Pardus repository has 0.12, so the parts pardus-connector uses must be checked against 0.12. This drops the venv, the bundled wheels and the penetration-testing dependencies.
+- Its certificate store (generation directories, atomic `current` switch, `pending` marker, no automatic retry after an unclear result) becomes pardus-connector's store for every certificate-based connector.
+- Its validation list becomes pardus-connector's check before any certificate is activated.
 - Its `check` / `apply` / `status` / `import-pfx` split becomes the shape of the CLI: a read-only check, and an `apply` that can safely run again.
 - Deterministic NetworkManager profile UUIDs keep repeated `apply` runs from creating duplicates.
 - Its INI fields become the settings that the AD CS source and the Certificate connector declare (2.3).
 - Nothing organization-specific lives in code. Names, fingerprints and paths come only from configuration; the pilot hard-codes some of them for `wifi-pilot`.
 - It confirms the point in 1.5: on an SSSD join, machine auth works without the machine password by using an enrolled certificate.
 
-**Pilot machines — Decided (Q28):** fresh installs only. pact doesn't import the pilot's settings, certificate store or NetworkManager profiles.
+**Pilot machines — Decided (Q28):** fresh installs only. pardus-connector doesn't import the pilot's settings, certificate store or NetworkManager profiles.
 
 **Proposed (not decided):**
-- pact's package declares `Conflicts: pardus-8021x`, so the two can't be installed together. The pilot's renewal timer and pact would otherwise both manage certificates and profiles.
+- pardus-connector's package declares `Conflicts: pardus-8021x`, so the two can't be installed together. The pilot's renewal timer and pardus-connector would otherwise both manage certificates and profiles.
 - `check` warns if the pilot's NetworkManager profiles are still present, because two 802.1X profiles on one interface compete. It suggests removing them, asking yes/no as in Q31.
 
-**Short `dNSHostName` — Decided (Q26):** pact keeps the repair, since it works. *How* it is done is decided (Q30, below). *When* it runs is decided (Q31, below).
+**Short `dNSHostName` — Decided (Q26):** pardus-connector keeps the repair, since it works. *How* it is done is decided (Q30, below). *When* it runs is decided (Q31, below).
 - Why it's needed: the AD CS machine template builds the certificate's DNS name from the computer object's `dNSHostName`. A short value produces a short-name certificate, which can't be used (1.4).
 - Why the machine may do it itself: AD lets every computer account change its own `dNSHostName` ("Validated write to DNS host name"), as long as the domain part matches the AD domain or an allowed DNS suffix. That's why the pilot can fix it with the machine keytab and no admin rights.
 - Without access to the CA there is no other way. The certificate name comes from AD, so the value in AD has to be fixed. Changing the template needs CA admin rights, and letting the request supply its own name is a known AD CS weakness (ESC1).
@@ -119,21 +119,21 @@ What it does:
 - With a ticket cache it may change `dNSHostName`, and it keeps the `host/` service principal names consistent with it.
 - It only changes the machine password if that password is older than its lifetime (30 days by default).
 
-**Prevention — Decided (Q32):** pact can't prevent a short `dNSHostName`. pact runs after Ahenk, and Ahenk is what joins the machine to the domain. The fix (Q30) handles it. **Decided (Q33):** no change is proposed to the Ahenk project.
+**Prevention — Decided (Q32):** pardus-connector can't prevent a short `dNSHostName`. pardus-connector runs after Ahenk, and Ahenk is what joins the machine to the domain. The fix (Q30) handles it. **Decided (Q33):** no change is proposed to the Ahenk project.
 
-**When — Decided (Q31):** never automatically. When pact finds a short `dNSHostName`, it reports it and **asks yes/no** before fixing it.
+**When — Decided (Q31):** never automatically. When pardus-connector finds a short `dNSHostName`, it reports it and **asks yes/no** before fixing it.
 
 **Proposed (not decided):**
-- Where a person can answer (the CLI in a terminal, the TUI, the GUI), pact asks, defaulting to *no*.
-- Where nobody can answer (the daemon's renewal timer, a CLI without a terminal), pact never fixes it. It logs the problem and suggests `pact fix dns-hostname` (the Q25 pattern).
-- `pact fix dns-hostname` asks yes/no too.
+- Where a person can answer (the CLI in a terminal, the TUI, the GUI), pardus-connector asks, defaulting to *no*.
+- Where nobody can answer (the daemon's renewal timer, a CLI without a terminal), pardus-connector never fixes it. It logs the problem and suggests `pardus-connector fix dns-hostname` (the Q25 pattern).
+- `pardus-connector fix dns-hostname` asks yes/no too.
 - The pilot's `repair_short_dns` setting is dropped, since it only existed to allow the automatic fix.
 - Keep the pilot's wait-and-re-read for AD replication after the change.
 
-**Proposed (#72's implementation, `pact.enrollment.dns_name`, `pact fix dns-hostname`):**
+**Proposed (#72's implementation, `pardus_connector.enrollment.dns_name`, `pardus-connector fix dns-hostname`):**
 - The command shows the name AD has and the one it must have, then asks yes/no, defaulting to *no*. Without a terminal it changes nothing unless `--yes` is given. If the name is already right, it says so and changes nothing.
 - The daemon does the work, for an administrator (`all-profiles`). It asks the domain controller of the first `enrolled-certificate` profile by name; without such a profile it refuses (`NoDomainController`).
-- Only a missing or a short `dNSHostName` is changed. A name that is neither the short nor the full name may have been set on purpose, so pact leaves it to a domain administrator. pact also refuses when the computer account's name isn't the machine's short name.
+- Only a missing or a short `dNSHostName` is changed. A name that is neither the short nor the full name may have been set on purpose, so pardus-connector leaves it to a domain administrator. pardus-connector also refuses when the computer account's name isn't the machine's short name.
 - Before adcli runs, `/etc/krb5.keytab` is backed up (1.10). adcli gets `--domain`, `--domain-controller` (the same controller that is read), `--login-ccache` and `--host-fqdn`, and `--computer-password-lifetime=36500`, so that it doesn't change the machine password at the same time.
 - Afterwards the name is read again at that controller, up to 6 times, 5 seconds apart. Success is reported only when the value is right.
 - The `DnsHostNameWrong` message names the command, so the daily run's log suggests it.
@@ -154,73 +154,73 @@ What it does:
 
 **Machine credentials — Decided (Q12):** both sources are supported, chosen per profile *(Claude's reading of the answer)*:
 - (a) the Active Directory computer account of a domain-joined device;
-- (b) a machine username and password configured in pact.
+- (b) a machine username and password configured in pardus-connector.
 
 **Machine credentials — Proposed:**
 - (b) is stored so that only root can read it.
-- For (a), the computer account password changes automatically: by default SSSD changes it every 30 days and winbind every 7. pact reads it from the system when it applies the profile and stores the current value in its root-only NetworkManager profile (Q38). After a password change, the stored copy is out of date until pact updates the profile. Proposed: every `apply`, including the daily timer, compares the two and updates the profile; the `DirectoryService` connector issue must make sure authentication doesn't fail in between.
+- For (a), the computer account password changes automatically: by default SSSD changes it every 30 days and winbind every 7. pardus-connector reads it from the system when it applies the profile and stores the current value in its root-only NetworkManager profile (Q38). After a password change, the stored copy is out of date until pardus-connector updates the profile. Proposed: every `apply`, including the daily timer, compares the two and updates the profile; the `DirectoryService` connector issue must make sure authentication doesn't fail in between.
 - PEAP-MSCHAPv2 and EAP-TTLS/PAP need the password itself, not Kerberos keys.
   - Samba's `secrets.tdb` holds the password for winbind joins. It also holds it for SSSD joins when `ad_update_samba_machine_account_password = true` keeps Samba's copy updated.
   - A plain SSSD join keeps only Kerberos keys in `/etc/krb5.keytab`. At most its RC4 key (equal to the NT hash) works, for PEAP only, and many domains have RC4 turned off.
 
-**Join setups — Decided (Q22):** pact supports both **SSSD** (the main case) and **Samba winbind**.
+**Join setups — Decided (Q22):** pardus-connector supports both **SSSD** (the main case) and **Samba winbind**.
 
 **Join setups — Proposed:**
-- *winbind*: pact reads the machine password from Samba's `secrets.tdb` using Samba's own Python module (`python3-tdb`, in Debian 13).
+- *winbind*: pardus-connector reads the machine password from Samba's `secrets.tdb` using Samba's own Python module (`python3-tdb`, in Debian 13).
 - *SSSD*: works only if Samba's copy of the password exists and stays current, which needs two things:
   - the join stores it: `adcli join --add-samba-data`, or `adcli update --add-samba-data` afterwards;
   - `ad_update_samba_machine_account_password = true` in `sssd.conf` keeps it updated when SSSD changes the password.
 
-  pact checks both. If either is missing, it logs it and raises an error that says what to change (1.9).
+  pardus-connector checks both. If either is missing, it logs it and raises an error that says what to change (1.9).
 - Pardus Domain Joiner, Pardus's own join tool, supports both SSSD and winbind joins. Its source doesn't mention `--add-samba-data` or `ad_update_samba_machine_account_password`, so its SSSD joins most likely lack Samba's copy of the password.
-- The machines pact targets are joined with **Ahenk** (the Lider Ahenk agent), not Pardus Domain Joiner. Ahenk joins with `realm join` (SSSD + adcli) and writes `sssd.conf` from its own template, which doesn't set `ad_update_samba_machine_account_password`. Re-registering through Ahenk rewrites `sssd.conf`, so a fix made there can be undone later.
+- The machines pardus-connector targets are joined with **Ahenk** (the Lider Ahenk agent), not Pardus Domain Joiner. Ahenk joins with `realm join` (SSSD + adcli) and writes `sssd.conf` from its own template, which doesn't set `ad_update_samba_machine_account_password`. Re-registering through Ahenk rewrites `sssd.conf`, so a fix made there can be undone later.
 
 **Missing Samba password copy — Decided (Q25):** not a blocker:
 - Certificate-based machine auth needs only the keytab; the existing code works this way (1.4).
-- When the computer-account *password* option meets a join without Samba's copy, pact **reports it** (log + error, 1.9) and **suggests a fix subcommand**, every time it finds the problem.
+- When the computer-account *password* option meets a join without Samba's copy, pardus-connector **reports it** (log + error, 1.9) and **suggests a fix subcommand**, every time it finds the problem.
 - The subcommand fixes it: it sets `ad_update_samba_machine_account_password = true` in the domain's section of `sssd.conf` and runs `adcli update --add-samba-data`. It backs up `sssd.conf`, `secrets.tdb` and the keytab first (1.10).
 
 **Proposed:** this becomes the general pattern for known, fixable problems:
 1. `check` (and every `apply`) detects the problem.
 2. The error names the exact command that fixes it.
-3. A root-only `pact fix <problem>` subcommand does the fix and verifies it.
-4. Where a person is present, pact may offer to run the fix right away, asking yes/no first, as decided for the `dNSHostName` fix (Q31).
+3. A root-only `pardus-connector fix <problem>` subcommand does the fix and verifies it.
+4. Where a person is present, pardus-connector may offer to run the fix right away, asking yes/no first, as decided for the `dNSHostName` fix (Q31).
 
 Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits the same pattern.
-- No RC4-key fallback, since many domains are turning RC4 off. On a plain SSSD join, machine auth should use an enrolled machine certificate instead (1.6): pact's own AD CS RPC client (Q23) gets it with the machine's Kerberos keytab, so no password is needed.
+- No RC4-key fallback, since many domains are turning RC4 off. On a plain SSSD join, machine auth should use an enrolled machine certificate instead (1.6): pardus-connector's own AD CS RPC client (Q23) gets it with the machine's Kerberos keytab, so no password is needed.
 
 ### 1.6 Single sign-on mode
-**Decided:** SSO means pact gets the network credentials without the user typing them. There are two kinds:
+**Decided:** SSO means pardus-connector gets the network credentials without the user typing them. There are two kinds:
 1. **Domain login**: a domain user logs in through Kerberos/SSSD, and that login is used for 802.1X.
 2. **Enrolled certificate**: a certificate obtained automatically from Active Directory Certificate Services (AD CS), or through SCEP or EST.
 
 **Proposed:**
 - *Domain login* is user-only, because a machine has no login. Machine SSO is the enrolled-certificate kind.
-- *Domain login*: no common EAP method accepts a Kerberos ticket, so the ticket can't be handed to the supplicant directly. There are two ways around that. **Decided (Q14):** pact supports both, plus an automatic choice between them:
-  - **password**: a PAM hook passes the login password to the pact daemon, which uses it for PEAP-MSCHAPv2 or EAP-TTLS, as in LDAP mode. It is stored in pact's root-only NetworkManager profile while the user is logged in (Q38). Removing it at logout is Proposed.
+- *Domain login*: no common EAP method accepts a Kerberos ticket, so the ticket can't be handed to the supplicant directly. There are two ways around that. **Decided (Q14):** pardus-connector supports both, plus an automatic choice between them:
+  - **password**: a PAM hook passes the login password to the pardus-connector daemon, which uses it for PEAP-MSCHAPv2 or EAP-TTLS, as in LDAP mode. It is stored in pardus-connector's root-only NetworkManager profile while the user is logged in (Q38). Removing it at logout is Proposed.
   - **certificate**: the Kerberos login is used to enroll a user certificate from AD CS, and then EAP-TLS is used. No password is handled.
   - **auto**: the certificate way where AD CS is available, the password way otherwise.
 - *Domain login*, further proposals:
   - Each profile has a setting `password` / `certificate` / `auto`, defaulting to `auto`. `auto` uses the certificate way when the profile has an AD CS enrollment source and enrollment succeeds, and falls back to the password way otherwise.
   - The PAM hook (e.g. `pam_exec` with `expose_authtok`) hands the password only to the daemon, over its local API. The daemon accepts it only from root and never logs it. The only place it is written is that root-only profile (Q38).
-  - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking. pact's own RPC client (Q23) can use the user's ticket just as it uses the machine's; `certmonger-session` (1.8) is the other option.
+  - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking. pardus-connector's own RPC client (Q23) can use the user's ticket just as it uses the machine's; `certmonger-session` (1.8) is the other option.
 - *Enrolled certificate*: works for machine and user, then EAP-TLS, as in Certificate mode. Certificates must be renewed before they expire. AD CS can be reached two ways: over RPC (MS-ICPR), which every AD CS offers and which the existing code uses (1.4), or through the optional CEP/CES web services, which is all `cepces` speaks.
 - **As approved in #61, #62 and #63**, by accepting the drafted defaults *(Claude's reading of the answer)*:
   - ~~renewal starts 30 days before expiry, adjustable, or when a third of a short lifetime is left~~: replaced by #75, below;
-  - for the first request, the PC must already reach the domain and the CA; pact reports it if it can't;
-  - with an expired certificate on a blocked 802.1X port, pact says so and keeps trying daily;
+  - for the first request, the PC must already reach the domain and the CA; pardus-connector reports it if it can't;
+  - with an expired certificate on a blocked 802.1X port, pardus-connector says so and keeps trying daily;
   - machine certificates only for now; user certificates get their own issue.
 - **When to renew — Decided (2026-12-22, #75):** once a set share of the certificate's lifetime has passed, by default 90%, adjustable.
 - **Proposed (#75's implementation):**
   - the setting is `renew_at`, in percent: more than 0 and less than 100, decimals allowed (such as `0.5`); renewal is due once `start + renew_at% × (end − start)` has passed;
   - profiles that share a certificate renew it at the smallest `renew_at` among them;
   - a profile that still has `renew_days` is refused with a message that names `renew_at`; there is no migration.
-- **Proposed (#61's implementation):** the certificate store, `pact.certificate_store`, in `/var/lib/pact/certificates/`:
+- **Proposed (#61's implementation):** the certificate store, `pardus_connector.certificate_store`, in `/var/lib/pardus-connector/certificates/`:
   - The key is stored before the request is sent, in the request's own directory. `begin()` writes the `pending` marker, `finish()` checks the CA's certificate and switches, and `cancel()` ends a request without a certificate and deletes its key.
   - The certificate must be signed directly by one of the CAs in the issuing CA's file, and that CA must be valid today. Revocation isn't checked.
-  - If pact stops after the certificate arrived, it goes on with the stored one. The request stays pending if the CA's answer isn't a certificate, or if the issuing CA's file can't be read.
+  - If pardus-connector stops after the certificate arrived, it goes on with the stored one. The request stays pending if the CA's answer isn't a certificate, or if the issuing CA's file can't be read.
   - Certificates that failed a check go to `rejected/`. No certificate is ever deleted, and `previous` points to the one used before.
-- **Proposed (#62's implementation):** the enrollment sources, `pact.enrollment`, with AD CS as the first:
+- **Proposed (#62's implementation):** the enrollment sources, `pardus_connector.enrollment`, with AD CS as the first:
   - `EnrollmentSource.enroll()` holds the steps that every source shares; a source only says how to log in, request and fetch.
   - The settings are the domain controller, the CA's host and name, the template, the issuing CA's file and the key size (2048 to 8192 bits). The computer account and the domain come from the machine's keytab, and the full name from the host name and that domain.
   - The tools are `klist`, `kinit`, `kvno` and `ldapsearch`. `kvno` gets the ticket for the CA, because Samba's Kerberos server refuses the way impacket asks for one.
@@ -228,23 +228,23 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - A request that waits for approval is asked about again by the next `enroll()`, at the same CA only. Asking may fail without harm.
   - The request holds only the machine's name as its subject, and no other names: the template takes those from AD.
   - The conversation with the CA may take 100 seconds, as in the pilot, and each tool 25.
-- **Proposed (#63's implementation):** the connector `enrolled-certificate` (`pact.connectors.enrolled`) and the renewal (`pact.enrollment.machine`, `Service.renew()`):
-  - Profiles share a certificate when their CA's host, CA's name and template are the same. Each such combination has its own store, `/var/lib/pact/certificates/<id>/`, so asking another CA never touches the certificate in use. Where the other settings differ, renewal uses those of the first profile by name, and the smallest `renew_at` (#75).
+- **Proposed (#63's implementation):** the connector `enrolled-certificate` (`pardus_connector.connectors.enrolled`) and the renewal (`pardus_connector.enrollment.machine`, `Service.renew()`):
+  - Profiles share a certificate when their CA's host, CA's name and template are the same. Each such combination has its own store, `/var/lib/pardus-connector/certificates/<id>/`, so asking another CA never touches the certificate in use. Where the other settings differ, renewal uses those of the first profile by name, and the smallest `renew_at` (#75).
   - Applying a profile requests a certificate only if there is none or it has expired. A new profile whose request fails stays stored, and the daily run goes on with it.
   - The identity is `host/<full name>` unless the profile says otherwise.
-  - The daily run (`system/pact-renew.timer`, with a random delay of up to an hour) calls `pact certificate renew --due`. It renews what is due and then applies every profile that uses such a certificate, so a profile that missed a new certificate gets it the next day. Other changes don't wait while the CA is asked.
+  - The daily run (`system/pardus-connector-renew.timer`, with a random delay of up to an hour) calls `pardus-connector certificate renew --due`. It renews what is due and then applies every profile that uses such a certificate, so a profile that missed a new certificate gets it the next day. Other changes don't wait while the CA is asked.
   - If a network refuses the new certificate, that profile goes back to the old one (Q39). The next daily run tries the same new certificate again and requests no other. Each try takes the network down until the old one is back.
-  - After a certificate that failed pact's own checks, the daily run requests no other until an administrator runs `pact certificate renew`. Otherwise the CA would issue an unusable certificate every day.
-  - Renewal is overdue two days after it was due, or at the end if that comes first. `pact check` warns then, without failing.
-  - Everyone may see `pact certificate`. Renewing and clearing a request take an administrator.
+  - After a certificate that failed pardus-connector's own checks, the daily run requests no other until an administrator runs `pardus-connector certificate renew`. Otherwise the CA would issue an unusable certificate every day.
+  - Renewal is overdue two days after it was due, or at the end if that comes first. `pardus-connector check` warns then, without failing.
+  - Everyone may see `pardus-connector certificate`. Renewing and clearing a request take an administrator.
   - ~~Known limit: a profile that isn't in use when the new certificate comes gets it untested, so the old one isn't put back if the network refuses it later~~: solved by #73, below.
-- **Proposed (#73's implementation):** a later refusal of a new certificate (`Service.settle()`, `pact.enrollment.machine`):
+- **Proposed (#73's implementation):** a later refusal of a new certificate (`Service.settle()`, `pardus_connector.enrollment.machine`):
   - `renewal.json` also notes which profiles got the current certificate without a login (`untested`), and the certificate each profile last logged in with (`worked`). Both survive restarts of the daemon and the PC. A profile without that note, such as one from before #73, goes back to the certificate before the current one.
   - A profile is untested when, after it is applied, it isn't connected. The first time it is seen connected, that ends.
-  - Each time the daemon looks at the networks (on every NetworkManager event, so also for logins NetworkManager starts by itself), it looks at the untested profiles. A refused login puts the profile back on the last certificate it logged in with, if that one is still valid, connects with it if it should be in use, and logs why. It then counts as refused, as during the renewal: `pact certificate` and `pact check` show it, and the next daily run tries the new one again.
+  - Each time the daemon looks at the networks (on every NetworkManager event, so also for logins NetworkManager starts by itself), it looks at the untested profiles. A refused login puts the profile back on the last certificate it logged in with, if that one is still valid, connects with it if it should be in use, and logs why. It then counts as refused, as during the renewal: `pardus-connector certificate` and `pardus-connector check` show it, and the next daily run tries the new one again.
   - Only a refusal of this machine counts: not a network that doesn't answer, and not this machine refusing the server's certificate. The reason is read from wpa_supplicant's messages after NetworkManager's signal, so the daemon is woken again once it is known.
-  - No loops: if there is no valid certificate to go back to, or the old one is refused too, pact logs it and stops following the profile. With the old one refused too, the backend goes back to the new one (Q39), and it stays there.
-  - `pact certificate` lists the profiles that haven't logged in with the current certificate yet.
+  - No loops: if there is no valid certificate to go back to, or the old one is refused too, pardus-connector logs it and stops following the profile. With the old one refused too, the backend goes back to the new one (Q39), and it stays there.
+  - `pardus-connector certificate` lists the profiles that haven't logged in with the current certificate yet.
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
   - `DomainLoginSSO` extends `DirectoryService`
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
@@ -252,16 +252,16 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
 ### 1.7 Network types
 **Decided:** both **wired** and **wireless**.
 
-**Scope — Decided (Q17):** pact is **not a network manager**; it only handles **802.1X**. Open and WPA-Personal Wi-Fi, and every other network setting, stay with NetworkManager. "No authentication" means pact removes its own 802.1X settings and leaves the connection to NetworkManager.
+**Scope — Decided (Q17):** pardus-connector is **not a network manager**; it only handles **802.1X**. Open and WPA-Personal Wi-Fi, and every other network setting, stay with NetworkManager. "No authentication" means pardus-connector removes its own 802.1X settings and leaves the connection to NetworkManager.
 
 **Proposed:**
-- *Wired*: 802.1X settings on an Ethernet connection (plain `wpa_supplicant` uses its wired driver). A profile binds to an interface. When authentication fails or times out, a switch may block the port or move it to a guest VLAN / MAC-based bypass (MAB). pact doesn't fall back to an unauthenticated link; see 1.9.
+- *Wired*: 802.1X settings on an Ethernet connection (plain `wpa_supplicant` uses its wired driver). A profile binds to an interface. When authentication fails or times out, a switch may block the port or move it to a guest VLAN / MAC-based bypass (MAB). pardus-connector doesn't fall back to an unauthenticated link; see 1.9.
 - *Wireless*: WPA2-Enterprise and WPA3-Enterprise. A profile binds to an SSID. The supplicant handles roaming between access points.
 - A device can use both at once (e.g. a docked laptop). Each interface gets its own profile, and machine/user switching applies to all of them.
-- Profiles that pact creates use automatic IP settings (DHCP/SLAAC), as the pilot does. Anything else (static IP, routes, bonding) is configured in NetworkManager, not in pact.
+- Profiles that pardus-connector creates use automatic IP settings (DHCP/SLAAC), as the pilot does. Anything else (static IP, routes, bonding) is configured in NetworkManager, not in pardus-connector.
 
 ### 1.8 Reuse existing tools
-**Decided (Q15):** don't reinvent the wheel. If a service or package already does a job, pact uses it instead of building its own.
+**Decided (Q15):** don't reinvent the wheel. If a service or package already does a job, pardus-connector uses it instead of building its own.
 
 **Decided (Q23): where dependencies come from,** in this order:
 1. **The Pardus repositories only.** For Pardus 25 that means `yirmibes` (Pardus's own packages) and `yirmibes-deb` (Debian 13 packages, at the same versions).
@@ -280,58 +280,58 @@ What exists (checked 2026-12-18). Every package below is in Pardus 25's `yirmibe
 | EST enrollment | libest's `estclient` | `libest-utils` 3.2.0 |
 | Join Pardus to AD | Pardus Domain Joiner (`pardus-lib-domain-joiner`, GPL-3.0), with a GUI and a CLI | Pardus 25 repository. Joins with SSSD (realmd/adcli) or winbind. |
 | Join Pardus to AD (used by the target machines) | Ahenk, the Lider Ahenk agent (LGPL-3.0) | Not in the Pardus 25 repositories (`yirmibes`, `yirmibes-deb`). Joins with `realm join` (SSSD + adcli). |
-| AD CS enrollment over RPC | pact's own client (Q23), on `python3-impacket` 0.12 and `python3-cryptography` 43 | `python3-impacket` 0.12.0. The existing code's `certipy-ad` is **not used**: it isn't in the Pardus repositories and needs impacket 0.13 and cryptography 42. |
-| AD CS enrollment over CEP/CES web services | cepces, a certmonger helper | Not in the Pardus repositories. **Not needed:** every AD CS answers over RPC, which pact's own client covers. |
+| AD CS enrollment over RPC | pardus-connector's own client (Q23), on `python3-impacket` 0.12 and `python3-cryptography` 43 | `python3-impacket` 0.12.0. The existing code's `certipy-ad` is **not used**: it isn't in the Pardus repositories and needs impacket 0.13 and cryptography 42. |
+| AD CS enrollment over CEP/CES web services | cepces, a certmonger helper | Not in the Pardus repositories. **Not needed:** every AD CS answers over RPC, which pardus-connector's own client covers. |
 | Kerberos and LDAP from the machine account | `klist`, `kinit`, `kvno`, `ldapsearch` with GSSAPI | `krb5-user` 1.21.3, `ldap-utils` 2.6.10, `libsasl2-modules-gssapi-mit`; `python3-gssapi` 1.9.0 |
 | Certificate checks | python cryptography, `openssl` | `python3-cryptography` 43.0.0, `openssl` |
 | CLI | Click | `python3-click` 8.1.8 (PyPI: 8.5.1) |
-| TUI | Textual | `python3-textual` 2.1.2 (PyPI: 8.2.8). pact uses this one (Q24). |
+| TUI | Textual | `python3-textual` 2.1.2 (PyPI: 8.2.8). pardus-connector uses this one (Q24). |
 | GUI | GTK 4 through PyGObject | `python3-gi` 3.50, `gir1.2-gtk-4.0` 4.18 |
 
 Notes:
-- `libpardus`, a Pardus GTK helper library, isn't in the Pardus 25 repository, was last changed in 2024 and has no license, so pact doesn't use it.
-- certmonger has no EST helper, so for EST pact drives `estclient`. Renewal can still go through certmonger by wrapping `estclient` as a certmonger CA helper.
+- `libpardus`, a Pardus GTK helper library, isn't in the Pardus 25 repository, was last changed in 2024 and has no license, so pardus-connector doesn't use it.
+- certmonger has no EST helper, so for EST pardus-connector drives `estclient`. Renewal can still go through certmonger by wrapping `estclient` as a certmonger CA helper.
 - certmonger has a per-user session mode (`certmonger-session`) that runs as the logged-in user. It may allow enrolling a *user* certificate with the user's own Kerberos ticket (the certificate way in 1.6). This needs testing.
 
 ### 1.9 Failures
-**Decided (Q16):** when 802.1X fails or the switch doesn't answer, pact **logs it and raises an error**. It never quietly keeps the link up without 802.1X.
+**Decided (Q16):** when 802.1X fails or the switch doesn't answer, pardus-connector **logs it and raises an error**. It never quietly keeps the link up without 802.1X.
 
 **Proposed:**
 - The same rule applies to wireless.
 - Logs go to the systemd journal. The daemon's output under systemd lands there automatically, so nothing new is needed (1.8). An entry names the interface, profile, connector, EAP method and the reason NetworkManager or wpa_supplicant gives. It never contains a password, key or other secret.
-- Errors are exception classes under one base class, `PactError`, for example `AuthenticationFailed` and `AuthenticationTimeout`. The daemon passes them on to the clients: the CLI prints the message and exits with a non-zero status; the TUI and GUI show it.
+- Errors are exception classes under one base class, `PardusConnectorError`, for example `AuthenticationFailed` and `AuthenticationTimeout`. The daemon passes them on to the clients: the CLI prints the message and exits with a non-zero status; the TUI and GUI show it.
 
 ### 1.10 Changing the system
 **Decided:**
-1. pact avoids changing system files by hand as much as possible; it uses the system's own tools.
+1. pardus-connector avoids changing system files by hand as much as possible; it uses the system's own tools.
 2. Network changes go through **`nmcli`**.
-3. Whenever a system file is going to be modified, pact first makes a **backup copy**.
+3. Whenever a system file is going to be modified, pardus-connector first makes a **backup copy**.
 
-**Secrets — Decided (Q38):** secrets (passwords, a private key's password) are **stored in pact's NetworkManager profile**, a root-only file, as NetworkManager does by default for system profiles. That covers machine auth at boot and the domain-login password alike. They never appear in `nmcli` arguments, which every local user can read. Instead pact writes them by feeding `nmcli connection edit` on its standard input. Checked on Pardus 25.2 (#29): it works for every printable character tried. pact refuses control characters, which the editor takes as editing keys, and reads each secret back, because the editor doesn't report every problem.
+**Secrets — Decided (Q38):** secrets (passwords, a private key's password) are **stored in pardus-connector's NetworkManager profile**, a root-only file, as NetworkManager does by default for system profiles. That covers machine auth at boot and the domain-login password alike. They never appear in `nmcli` arguments, which every local user can read. Instead pardus-connector writes them by feeding `nmcli connection edit` on its standard input. Checked on Pardus 25.2 (#29): it works for every printable character tried. pardus-connector refuses control characters, which the editor takes as editing keys, and reads each secret back, because the editor doesn't report every problem.
 
-**Who else can read them (found 2026-12-21):** the file is root-only, but NetworkManager itself shows a system profile's secrets to anyone allowed to change system profiles. Debian's rule allows that, without a password, to logged-in members of the groups `sudo` and `netdev`. Ordinary and domain users aren't in them unless someone adds them. Seen in Debian's packaging source and on a Pardus 23 machine. Pardus 25.2 ships the same rule (read there in #29, not tried with a logged-in user). **Decided (Q54):** pact accepts this. Ordinary users stay out of `netdev`, and `check` warns when someone is in it without being an administrator. pact doesn't change the rule, which covers every system connection.
+**Who else can read them (found 2026-12-21):** the file is root-only, but NetworkManager itself shows a system profile's secrets to anyone allowed to change system profiles. Debian's rule allows that, without a password, to logged-in members of the groups `sudo` and `netdev`. Ordinary and domain users aren't in them unless someone adds them. Seen in Debian's packaging source and on a Pardus 23 machine. Pardus 25.2 ships the same rule (read there in #29, not tried with a logged-in user). **Decided (Q54):** pardus-connector accepts this. Ordinary users stay out of `netdev`, and `check` warns when someone is in it without being an administrator. pardus-connector doesn't change the rule, which covers every system connection.
 
 **Proposed (not decided):**
-- Rule 3 applies whether pact edits a file itself or runs a tool that changes it. pact backs up the files it knows the tool will touch, for example:
+- Rule 3 applies whether pardus-connector edits a file itself or runs a tool that changes it. pardus-connector backs up the files it knows the tool will touch, for example:
   - `pam-auth-update` changes `/etc/pam.d/common-*`;
   - `adcli update` can change `/etc/krb5.keytab`, and with `--add-samba-data` also Samba's `secrets.tdb`;
   - `nmcli` writes profiles under `/etc/NetworkManager/system-connections/`.
-- **Backup location — Decided (Q40): `/var/backups/pact`**, Debian's usual place for backups. Each change gets `/var/backups/pact/<date-time>/<original path>`.
+- **Backup location — Decided (Q40): `/var/backups/pardus-connector`**, Debian's usual place for backups. Each change gets `/var/backups/pardus-connector/<date-time>/<original path>`.
   - **Decided (Q47):** backups are kept, and only root can read them. Some hold secrets (keytab, `secrets.tdb`, NetworkManager profiles, private keys). Q47 asked about profiles' copied files; applying the answer to every backup is *(Claude's reading of the answer)*.
   - **Decided (Q60):** backups are kept indefinitely, with no limit on their number, also those of an ordinary user's changes.
   - Proposed: owner and permissions are kept inside that root-only directory, and each change is logged with its backup path.
-- **Failed change — Decided (Q39): re-apply the previous settings.** When a changed profile fails to connect, pact puts the previous settings back through `nmcli`, then logs it and raises the error (Q16). The machine stays on its last working 802.1X profile and can still be reached. `nmcli device checkpoint`, which the pilot's install guide uses for manual testing, isn't used: it waits for someone to confirm the change and otherwise rolls it back.
-  - Proposed: pact reads the profile's current settings, secrets included, before changing it. That is the same read `apply` does to compare. On a first `apply` there is no earlier pact profile to go back to. Removing the new one would leave the link without 802.1X (Q16), so pact keeps it and only logs and raises the error.
-- Where no tool exists, pact edits the file with a format-aware writer (never `sed`), after the backup, and checks the result with the owner's checker where one exists. Example: no tool sets `ad_update_samba_machine_account_password` (Q25), so pact writes it into `sssd.conf`, runs `sssctl config-check` (`sssd-tools`, in the Pardus repositories), then restarts SSSD.
+- **Failed change — Decided (Q39): re-apply the previous settings.** When a changed profile fails to connect, pardus-connector puts the previous settings back through `nmcli`, then logs it and raises the error (Q16). The machine stays on its last working 802.1X profile and can still be reached. `nmcli device checkpoint`, which the pilot's install guide uses for manual testing, isn't used: it waits for someone to confirm the change and otherwise rolls it back.
+  - Proposed: pardus-connector reads the profile's current settings, secrets included, before changing it. That is the same read `apply` does to compare. On a first `apply` there is no earlier pardus-connector profile to go back to. Removing the new one would leave the link without 802.1X (Q16), so pardus-connector keeps it and only logs and raises the error.
+- Where no tool exists, pardus-connector edits the file with a format-aware writer (never `sed`), after the backup, and checks the result with the owner's checker where one exists. Example: no tool sets `ad_update_samba_machine_account_password` (Q25), so pardus-connector writes it into `sssd.conf`, runs `sssctl config-check` (`sssd-tools`, in the Pardus repositories), then restarts SSSD.
 - `nmcli` output is read in its terse, script-friendly form (`-t` / `-g`), as the pilot does.
-- Files installed by pact's own package (systemd units, D-Bus and polkit policies, the `pam-auth-update` profile) are managed by dpkg, not edited at run time.
+- Files installed by pardus-connector's own package (systemd units, D-Bus and polkit policies, the `pam-auth-update` profile) are managed by dpkg, not edited at run time.
 
 ---
 
 ## 2. Architecture
 
 **Decided (Q6):** the architecture in this section:
-- pact doesn't reimplement 802.1X (2.1);
+- pardus-connector doesn't reimplement 802.1X (2.1);
 - auth connectors and supplicant backends are separate plugin points (2.2);
 - connectors describe their own settings (2.3);
 - a root daemon serves thin CLI, TUI and GUI clients (2.4);
@@ -340,7 +340,7 @@ Notes:
 Still **not decided**: the interface sketches in 2.2 and the file names in 2.5 (Proposed, to be settled when the issues are written; the flat layout is decided, Q36), and the D-Bus details in 2.4. The connector and backend issues are #17 and #18.
 
 ### 2.1 Don't reimplement 802.1X
-Linux already has a supplicant (`wpa_supplicant`) that runs the EAP exchange, usually managed by NetworkManager. Pardus uses NetworkManager. pact **configures and controls** the supplicant; it does not speak EAP itself.
+Linux already has a supplicant (`wpa_supplicant`) that runs the EAP exchange, usually managed by NetworkManager. Pardus uses NetworkManager. pardus-connector **configures and controls** the supplicant; it does not speak EAP itself.
 
 ### 2.2 Two plugin points
 
@@ -377,47 +377,48 @@ So:
 - the **CLI, TUI and GUI are thin clients** that talk to the daemon through the same API, over **D-Bus** (Decided, Q7).
 
 **D-Bus — Proposed (not decided):**
-- The daemon is on the **system bus** as `tr.org.pardus.pact`, following Pardus's `tr.org.pardus.<app>` naming. The name changes with the final package name (Q19).
-- It runs as a systemd service of `Type=dbus`, with a D-Bus activation file, so a client call starts it if it isn't running. It also starts at boot (Decided, below). Its D-Bus policy file ships in the `pact` package.
+- The daemon is on the **system bus** as `tr.org.pardus.connector`, following Pardus's `tr.org.pardus.<app>` naming. The name is Proposed (#100): the package's name without the repeated `pardus`, which the prefix has already.
+- It runs as a systemd service of `Type=dbus`, with a D-Bus activation file, so a client call starts it if it isn't running. It also starts at boot (Decided, below). Its D-Bus policy file ships in the `pardus-connector` package.
 - **What an ordinary user may do — Decided (Q51):** without an administrator's password, they see every status and create, change, delete and connect their own user profiles. Machine profiles, any-user profiles and other users' profiles need an administrator.
   - **Decided (Q69):** a profile for a named user is created only by that user, never by an administrator or `root`, also not with a password (#80). See 2.6.
 - **Authorization through polkit** (`polkitd` 126, in the Pardus repositories) enforces that:
-  - whatever Q51 leaves to an administrator, and `pact fix`, needs admin authentication (`auth_admin_keep`);
+  - whatever Q51 leaves to an administrator, and `pardus-connector fix`, needs admin authentication (`auth_admin_keep`);
   - a profile is the caller's own when its account has the caller's user ID, taken from the bus, never from what the client says;
   - the PAM hook's password handoff is accepted only from a root caller, checked through the bus.
-  - The policy file follows Pardus's naming: `tr.org.pardus.pact.policy`.
+  - The policy file follows Pardus's naming: `tr.org.pardus.connector.policy`.
 - **Failed logins — Decided (Q58):** the daemon follows NetworkManager's state changes and remembers the last 802.1X result, so status can say "failed". Asking NetworkManager afterwards is too late: on Pardus 25 it clears the reason as soon as a connection fails (#29).
-  - **Decided:** the daemon therefore starts at boot, not only when a client calls it. Otherwise it would miss a login that fails before anyone opens pact.
+  - **Decided:** the daemon therefore starts at boot, not only when a client calls it. Otherwise it would miss a login that fails before anyone opens pardus-connector.
   - **Decided:** logins NetworkManager starts by itself count too, not only those from `apply`.
   - Proposed: a refusal and no answer are told apart as `apply` does, by wpa_supplicant's messages in the journal.
   - Proposed: results are kept in memory. After the daemon restarts, a profile has none until its next login. Changing a profile forgets its last result.
 - **Files an ordinary user picks** (certificate, private key): the client opens the file as that user and passes the open file to the daemon, never a path. The daemon runs as root, so given a path it would copy files the user can't read, such as another user's private key.
   - **Decided (Q66), option (a):** the daemon doesn't protect itself against PyGObject versions that leave every file a client sends open (3.50.2, and by their source 3.52 to 3.56). Pardus 25 has 3.50.0, which doesn't (#65). This is looked at again when Pardus gets such a version: `test_no_file_stays_open` fails with it.
-- Errors travel as D-Bus error names such as `tr.org.pardus.pact.Error.AuthenticationFailed`, carrying their values, so clients translate them (3.5).
+- Errors travel as D-Bus error names such as `tr.org.pardus.connector.Error.AuthenticationFailed`, carrying their values, so clients translate them (3.5).
 - **Proposed (#37's implementation, Claude's choices):**
-  - Interface `tr.org.pardus.pact` at `/tr/org/pardus/pact`: `ListConnectors`, `ListProfiles`, `GetStatus`, `ReadProfile`, `CheckProfile`, `SaveProfile`, `ApplyProfile` and `DeleteProfile`, and since #41 `Connect` and the signal `LoginFailed`. A profile travels as a dictionary with the profile file's own words (`wired`, `scope`, `connector`, …), and files as open files by setting. Front ends use `pact.client.Client`, not D-Bus itself.
+  - Interface `tr.org.pardus.connector` at `/tr/org/pardus/connector`: `ListConnectors`, `ListProfiles`, `GetStatus`, `ReadProfile`, `CheckProfile`, `SaveProfile`, `ApplyProfile` and `DeleteProfile`, and since #41 `Connect` and the signal `LoginFailed`. A profile travels as a dictionary with the profile file's own words (`wired`, `scope`, `connector`, …), and files as open files by setting. Front ends use `pardus_connector.client.Client`, not D-Bus itself.
   - The daemon starts before NetworkManager, so it also sees a login that fails at once at boot, such as one with a wrong key password.
   - One user can have 16 requests waiting; root has no limit. A password prompt closes after 5 minutes. A client waits up to 15 minutes for an answer.
   - A profile whose file can't be read belongs to nobody, so changing or deleting it needs an administrator.
   - An account the system doesn't know keeps the name it was given. Since #80 nobody can create a profile for one, because it has no user ID that could be the caller's, but a stored one can still be changed. A comma can't be part of an account's name, because `nmcli` would make two users of it.
   - Saving a profile for another network or person removes its old connection, once the new one works. If it doesn't work, everything stays as it was.
-  - The daemon reads `/etc/pact/pact.ini` when it starts, so a new cable prefix needs `systemctl restart pact`.
+  - The daemon reads `/etc/pardus-connector/pardus-connector.ini` when it starts, so a new cable prefix needs `systemctl restart pardus-connector`.
   - The system files are in `system/`; the package installs them.
-- **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pact needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
+- **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pardus-connector needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
 
 ### 2.5 Package layout
-**Decided (Q36): flat.** Packages sit directly under `pact/`, with no `core/` level. The file names inside are a sketch (Proposed).
+**Decided (Q36): flat.** Packages sit directly under `pardus_connector/`, with no `core/` level. The file names inside are a sketch (Proposed).
 ```
-pact/
+pardus_connector/
   utils.py
   connectors/     base.py, none.py, password.py, certificate.py, directory_service.py, sso.py
   backends/       base.py, networkmanager.py, logins.py (failed logins), supplicant.py
   profiles.py     machine/user profiles, scope
-  certificates.py, certificate_store.py   checks on certificates; the ones pact requested itself
+  certificates.py, certificate_store.py   checks on certificates; the ones pardus-connector requested itself
   daemon/         root service + API: access.py (who may do what), service.py, bus.py, wire.py,
                   screen.py (who is at the screen), switching.py
   client.py       how the CLI, TUI and GUI talk to the daemon
-  cli/            the command `pact`: commands.py, settings.py (options from the connectors' fields),
+  upgrade.py      takes over what `pact` 0.1.0 left; only the package's `postinst` runs it
+  cli/            the command `pardus-connector`: commands.py, settings.py (options from the connectors' fields),
                   app.py (client, language, printing), agent.py (password prompt in a terminal)
   tui/
   gui/
@@ -429,32 +430,32 @@ A profile ties one target (a wired interface or a Wi-Fi SSID) to one connector a
 
 The answers below were given by approving the drafted issues with the defaults proposed for Q41–Q44 ("Yes, create them", 2026-12-18) *(Claude's reading of the answer)*.
 
-- **Storage — Decided (Q43):** one INI file per profile in `/etc/pact/profiles/`, root-only (`0600`), read and written with `configparser`. The pilot used INI, the standard library reads and writes it, and an admin or a management tool can deploy a profile as a plain file. Changing or deleting a file backs it up first (1.10).
-- **Secrets — Decided (Q44):** a profile's secrets live only in its NetworkManager profile (Q38). pact's own files never hold them. A later `apply`, such as the daily run, reuses the stored ones. If someone deletes the NetworkManager profile, the secret must be entered again.
-- **Files — Decided (Q42):** files a profile refers to (CA certificate, client certificate, private key) are copied into a root-only directory under `/var/lib/pact/` when the profile is applied, and NetworkManager uses the copies, so nobody can swap or delete them behind pact's back.
-- **NetworkManager profiles — Decided (Q45):** every pact profile gets its own NetworkManager profile, with its own settings and secrets: a target's machine profile and each of its user profiles. Switching between machine and user only changes which one is active, so no secret is ever overwritten. This changes #18's backend, which kept one NetworkManager profile per target: its profile ID and name now include the scope and, for a user profile, the user.
+- **Storage — Decided (Q43):** one INI file per profile in `/etc/pardus-connector/profiles/`, root-only (`0600`), read and written with `configparser`. The pilot used INI, the standard library reads and writes it, and an admin or a management tool can deploy a profile as a plain file. Changing or deleting a file backs it up first (1.10).
+- **Secrets — Decided (Q44):** a profile's secrets live only in its NetworkManager profile (Q38). pardus-connector's own files never hold them. A later `apply`, such as the daily run, reuses the stored ones. If someone deletes the NetworkManager profile, the secret must be entered again.
+- **Files — Decided (Q42):** files a profile refers to (CA certificate, client certificate, private key) are copied into a root-only directory under `/var/lib/pardus-connector/` when the profile is applied, and NetworkManager uses the copies, so nobody can swap or delete them behind pardus-connector's back.
+- **NetworkManager profiles — Decided (Q45):** every pardus-connector profile gets its own NetworkManager profile, with its own settings and secrets: a target's machine profile and each of its user profiles. Switching between machine and user only changes which one is active, so no secret is ever overwritten. This changes #18's backend, which kept one NetworkManager profile per target: its profile ID and name now include the scope and, for a user profile, the user.
 - **Who a user profile is for — Decided (Q46):** one named account, or any user, which covers everyone without a profile of their own (e.g. domain-login SSO later). A target has at most one machine profile, one profile per named user and one any-user profile. The account can be a local or a domain one, since most users are probably domain users (Q48) *(Claude's reading of the answers)*.
   - **Decided (Q60):** one cable profile and one Wi-Fi profile per user, whatever the interface or SSID. So a user can't keep their own login for two Wi-Fi networks. Solved in #51.
   - **Decided (Q62, Q63):** there is no exception. Nobody gets a second one, also not from an administrator, and `root` is a user like any other. This replaces the first answer to Q62, which let an administrator give a user more. Solved in #54.
   - Proposed (#54's implementation, as drafted in the issue): accounts the system doesn't know, such as when the domain can't be reached, are compared by name. Whoever already has several keeps them and can change or delete them. Applying a stored profile never fails because of the limit.
-  - **Decided:** any other type of connection, such as a hotspot, is managed by NetworkManager itself, not by pact. A user may have those as well.
+  - **Decided:** any other type of connection, such as a hotspot, is managed by NetworkManager itself, not by pardus-connector. A user may have those as well.
   - **Decided (Q64):** an administrator doesn't set up profiles for users. Each user creates their own, with an administrator walking them through the steps or the UI helping. An administrator never makes a profile that uses the administrator's own certificate or files and expects a user to use it. So a user profile stays its user's to change and delete, as today. Root isn't used on the PCs: they are managed through Active Directory.
-  - **Decided (Q68):** after a user's password changed and the network refuses the old one, a tray icon could open a window that asks for the new password. pact has no tray icon (Q10), so it logs that the user must log in again.
-  - **Decided (Q70), option (c):** a new login doesn't bring a new password to a `user-password` profile, whose password the user typed in. So the log and the error also say to enter it with `pact change <profile> --ask-password` or in the GUI, and the GUI, once the user opens it, shows the failed profile and asks for the password. #81; the GUI part waits for the GUI.
-    - **Decided (#81, approved as drafted in the issue):** when a user profile's login is refused, the daemon's log says what to do, and `pact status` and `pact check` show the same next to it. Only a refusal counts: a network that doesn't answer gets no password hint, and neither does a machine profile. For a domain-login profile it will say to log in again, once that connector exists.
-    - Proposed (#81's implementation, Claude's choices): each connector says what to do in its own `after_refusal` text, so a domain-login connector brings its own. `GetStatus` and `ListProfiles` now tell a refusal from no answer, and `ListConnectors` carries `after_refusal`. `pact check` shows it as a warning, which doesn't change its exit status, as its certificate warnings don't. The `LoginFailed` error itself is unchanged.
+  - **Decided (Q68):** after a user's password changed and the network refuses the old one, a tray icon could open a window that asks for the new password. pardus-connector has no tray icon (Q10), so it logs that the user must log in again.
+  - **Decided (Q70), option (c):** a new login doesn't bring a new password to a `user-password` profile, whose password the user typed in. So the log and the error also say to enter it with `pardus-connector change <profile> --ask-password` or in the GUI, and the GUI, once the user opens it, shows the failed profile and asks for the password. #81; the GUI part waits for the GUI.
+    - **Decided (#81, approved as drafted in the issue):** when a user profile's login is refused, the daemon's log says what to do, and `pardus-connector status` and `pardus-connector check` show the same next to it. Only a refusal counts: a network that doesn't answer gets no password hint, and neither does a machine profile. For a domain-login profile it will say to log in again, once that connector exists.
+    - Proposed (#81's implementation, Claude's choices): each connector says what to do in its own `after_refusal` text, so a domain-login connector brings its own. `GetStatus` and `ListProfiles` now tell a refusal from no answer, and `ListConnectors` carries `after_refusal`. `pardus-connector check` shows it as a warning, which doesn't change its exit status, as its certificate warnings don't. The `LoginFailed` error itself is unchanged.
     - **Decided (Q72), option (a):** the text doesn't mention the GUI until the GUI exists. Then `after_refusal` names it too.
   - **Decided (Q69):** only the logged-in user can create a profile for themselves. An administrator, `root` included, can't create one for another named user. Machine and any-user profiles are still an administrator's (Q51). #80
-  - **Decided (#80, approved as drafted in the issue):** changing a profile so that it is for another named user counts as creating, and is refused the same way. "Logged in" means what it means for one's own profiles (`own-profiles`): at the screen without a password, or remotely with one's own password. Changing and deleting a user's existing profile stay as they were. The error names the user: "only alice can create a profile for alice". Profile files put into `/etc/pact/profiles/` by hand aren't covered (Q43).
+  - **Decided (#80, approved as drafted in the issue):** changing a profile so that it is for another named user counts as creating, and is refused the same way. "Logged in" means what it means for one's own profiles (`own-profiles`): at the screen without a password, or remotely with one's own password. Changing and deleting a user's existing profile stay as they were. The error names the user: "only alice can create a profile for alice". Profile files put into `/etc/pardus-connector/profiles/` by hand aren't covered (Q43).
   - **Decided (2026-12-22, after the #90 test):** so moving another user's profile to oneself needs both: the administrator right, to change someone else's profile, and being the new owner. Only a user who is also an administrator can take someone else's profile. The user decided to keep it that way.
-  - Proposed (#80's implementation, Claude's choices): the daemon refuses before polkit is asked, so no password prompt comes up for something no password allows, and checks again when it is the change's turn. The error is an `AccessDenied`, as `OnlyTheirOwn`. `pact check` refuses such a profile too, as it needs the same rights as saving.
+  - Proposed (#80's implementation, Claude's choices): the daemon refuses before polkit is asked, so no password prompt comes up for something no password allows, and checks again when it is the change's turn. The error is an `AccessDenied`, as `OnlyTheirOwn`. `pardus-connector check` refuses such a profile too, as it needs the same rights as saving.
 - **Replaced copies — Decided (Q47):** when a copied file is replaced or its profile is deleted, the old copy is backed up and the backup is kept, readable only by root (1.10).
 - **Secrets in a profile file — Decided (Q49):** a profile file with a secret written into it is refused until the secret is removed. Chosen by Claude; the user left it open ("Use common sense"). Using the secret would break Q44, and ignoring it would leave a password lying in the file. The NetworkManager profile isn't touched, so the machine stays connected.
 - **Connection names — Decided (Q50):** Wi-Fi uses the SSID, and cable uses the organization's prefix. **Decided (Q52):** they name the connection as users see it: the SSID, or `<prefix>-<interface>` such as `<prefix>-eno1`. The profile file still names the interface (`wired = eno1`). **Decided (Q55):** the name also says who the connection is for: the machine name for machine authentication, never a user name, and the user name for user authentication. So `Corp (pc1)` and `<prefix>-eno1 (pc1)` for the machine `pc1`, `Corp (alice)` and `<prefix>-eno1 (alice)` for the user `alice`.
-  - As approved in #36: the prefix is a setting, `cable_prefix` under `[connections]` in pact's system-wide settings file `/etc/pact/pact.ini`, not part of the code, because nothing organization-specific lives in code (1.4). Without one, pact uses `pact`. The file is optional and holds no secrets. Whatever is wrong with it is logged and the default is used, so a bad setting never keeps a machine off the network.
+  - As approved in #36: the prefix is a setting, `cable_prefix` under `[connections]` in pardus-connector's system-wide settings file `/etc/pardus-connector/pardus-connector.ini`, not part of the code, because nothing organization-specific lives in code (1.4). Without one, pardus-connector uses `pardus-connector`. The file is optional and holds no secrets. Whatever is wrong with it is logged and the default is used, so a bad setting never keeps a machine off the network.
   - As approved in #36: an any-user profile, which has no user name, adds `(users)`.
   - As approved in #40: the machine name is the short host name (`pc1`, not `pc1.example.org`), as the system gives it. Without a usable one, such as `localhost`, it is `machine`, so a missing name never keeps a machine off the network.
-  - pact finds its NetworkManager profiles by UUID, never by name, so a new prefix or machine name renames them at the next `apply`, without reconnecting.
+  - pardus-connector finds its NetworkManager profiles by UUID, never by name, so a new prefix or machine name renames them at the next `apply`, without reconnecting.
 - **Unsafe profile files — Decided (Q53):** a profile file that someone other than root could change is refused.
 - **As approved in #37:** a named user's NetworkManager profile is limited to that user (`connection.permissions`). Without it, any logged-in user can connect with it and be on the network as that person. NetworkManager then also lets that user read and change the profile directly, their own password included. Checked on Pardus 25: another user can't see, connect or change it.
   - **Decided (Q59, changed 2026-12-21):** no user may read a private key, also not the one of their own profile. Public certificates may be read. #50 is closed as not planned. Today every copy is readable only by root (Q42), so private keys already follow this.
@@ -462,33 +463,33 @@ The answers below were given by approving the drafted issues with the defaults p
     - NetworkManager versions with the fix for CVE-2025-9615 check that a private connection's user can access its certificates and keys. A user's certificate profile is therefore expected to stop working there. Pardus 25 has 1.52.1, without the fix.
     - Found in NetworkManager's source while working on #83 (its NEWS and the commits of the fix on `nm-1-52`): the fix is in 1.52.2, 1.54.3, 1.56 and 1.58. At every activation of a connection whose `connection.permissions` names a user, NetworkManager reads `ca-cert`, `client-cert`, `private-key` and their `phase2-` versions through `nm-daemon-helper read-file-as-user`, as that user. If one can't be read, the device fails with `CONFIG_FAILED` and the journal says "could not read files for private connection … owned by user …". A blob isn't read. So the CA certificate must be readable by the user too, and a named user's password profile that checks the server would fail as well. Debian's security tracker marks trixie "ignored" for this CVE.
     - **Decided (2026-12-22, option (a) of three: readable, refused, or a blob):** a named user can read the public certificates of their own profile, such as its CA certificate, so their password profile that checks the server keeps working where NetworkManager checks. Private keys stay readable only by root *(Claude's reading of "User can read public certificates": "their own profile" is from Q59)*. #90, on #50's plan without the keys.
-      - Proposed (#90's implementation, Claude's choices, on the issue as drafted, which the user said to start): each copy that isn't from a `private` field, such as the CA certificate, gets an ACL entry that lets the profile's user read it, set with `setfacl` (package `acl`, which Pardus 25 installs through `colord` and `libsane1`; pact's package should still depend on it, #70). The profile's directory of copies lets that user pass but not list it. `/var/lib/pact` (`StateDirectoryMode=0711`) and `/var/lib/pact/files` let anyone pass but not list; everything in them is still root-only. Root still owns every copy. Who may read is set at every save and apply, before NetworkManager uses the copies, so older copies get it at the next apply without reconnecting, and a profile given to someone else is theirs alone. When the previous settings are put back (Q39), so is who may read. An account the system doesn't know gets nothing, and pact logs it. If `setfacl` fails, pact logs it and goes on, as NetworkManager without the check doesn't need it. Backups keep the ACL that `cp` copies, but `/var/backups/pact` is root-only (`0700`), so nobody else gets to them (Q47).
-  - **Decided (Q65):** pact's package gets no version limit on NetworkManager. A limit wouldn't catch a fix that Debian or Pardus backports to an older version, it would hold back a security fix that protects every user, and it would block upgrades. Instead, where NetworkManager has the check, pact refuses a named user's certificate profile with an error that says why and suggests a password profile. Machine, any-user and password profiles keep working. #83
-    - Proposed (#83): pact tests for the check itself, not the version number. If the test can't tell, pact goes on as today and logs it.
-    - Proposed (#83's implementation, Claude's choices): pact asks NetworkManager's helper whether it knows `read-file-as-user`, without arguments, so it reads no file and nothing on the network changes: exit status 2 means it does, 1 that it doesn't, anything else or no helper that it can't tell. The test is cheap, so it runs each time it is needed, and nothing is remembered. The helper on disk is the one the next start of NetworkManager uses, so an update that the running NetworkManager doesn't have yet counts too. Connector fields that hold a private key, or may, are marked `private`: the certificate connector's `client_cert` (a PKCS#12 file holds the key too) and `private_key`. Each of them that a named user's profile sets gets a problem, on check, save and apply, so `pact check` lists stored profiles that are affected. The throwaway connection the issue mentioned isn't needed.
+      - Proposed (#90's implementation, Claude's choices, on the issue as drafted, which the user said to start): each copy that isn't from a `private` field, such as the CA certificate, gets an ACL entry that lets the profile's user read it, set with `setfacl` (package `acl`, which Pardus 25 installs through `colord` and `libsane1`; pardus-connector's package should still depend on it, #70). The profile's directory of copies lets that user pass but not list it. `/var/lib/pardus-connector` (`StateDirectoryMode=0711`) and `/var/lib/pardus-connector/files` let anyone pass but not list; everything in them is still root-only. Root still owns every copy. Who may read is set at every save and apply, before NetworkManager uses the copies, so older copies get it at the next apply without reconnecting, and a profile given to someone else is theirs alone. When the previous settings are put back (Q39), so is who may read. An account the system doesn't know gets nothing, and pardus-connector logs it. If `setfacl` fails, pardus-connector logs it and goes on, as NetworkManager without the check doesn't need it. Backups keep the ACL that `cp` copies, but `/var/backups/pardus-connector` is root-only (`0700`), so nobody else gets to them (Q47).
+  - **Decided (Q65):** pardus-connector's package gets no version limit on NetworkManager. A limit wouldn't catch a fix that Debian or Pardus backports to an older version, it would hold back a security fix that protects every user, and it would block upgrades. Instead, where NetworkManager has the check, pardus-connector refuses a named user's certificate profile with an error that says why and suggests a password profile. Machine, any-user and password profiles keep working. #83
+    - Proposed (#83): pardus-connector tests for the check itself, not the version number. If the test can't tell, pardus-connector goes on as today and logs it.
+    - Proposed (#83's implementation, Claude's choices): pardus-connector asks NetworkManager's helper whether it knows `read-file-as-user`, without arguments, so it reads no file and nothing on the network changes: exit status 2 means it does, 1 that it doesn't, anything else or no helper that it can't tell. The test is cheap, so it runs each time it is needed, and nothing is remembered. The helper on disk is the one the next start of NetworkManager uses, so an update that the running NetworkManager doesn't have yet counts too. Connector fields that hold a private key, or may, are marked `private`: the certificate connector's `client_cert` (a PKCS#12 file holds the key too) and `private_key`. Each of them that a named user's profile sets gets a problem, on check, save and apply, so `pardus-connector check` lists stored profiles that are affected. The throwaway connection the issue mentioned isn't needed.
     - To check later: a certificate held in the NetworkManager connection itself (a blob) instead of a file. `nmcli` can't set one, but the D-Bus API can. It might keep the key root-only and still work with the fix.
-- **When the network refuses the user — Decided (Q56):** pact goes back to the machine connection. That connection is authenticated too, so this isn't the fallback Q16 rules out.
-  - As approved in #41: pact logs the error and announces it on the bus, for the front ends to show. Without a machine profile for that network there is nothing to go back to, so Q16 applies: pact logs and raises the error, and the PC stays off that network.
-  - As approved in #41: pact doesn't try a refused user again until they log in again, their profile changes or they ask for it, because repeating an expired password can lock a domain account.
-  - **Measured on Pardus 25.2 (2026-12-21):** `connection.auth-retries` 1 alone isn't enough. wpa_supplicant repeats a refused password after 60 seconds, within pact's 75-second limit, so the RADIUS server got it twice. With a 45-second limit for user profiles it gets it once. That was on cable. On Wi-Fi, 45 seconds are not short enough: the access point got the password twice, 14 seconds apart.
-  - **Decided (Q61):** pact gives up on a user's login at the first refusal, as wpa_supplicant's messages in the journal show it, instead of waiting the 45 seconds. They stay as the upper limit for a network that doesn't answer. The machine's own logins keep 75 seconds and NetworkManager's retries.
+- **When the network refuses the user — Decided (Q56):** pardus-connector goes back to the machine connection. That connection is authenticated too, so this isn't the fallback Q16 rules out.
+  - As approved in #41: pardus-connector logs the error and announces it on the bus, for the front ends to show. Without a machine profile for that network there is nothing to go back to, so Q16 applies: pardus-connector logs and raises the error, and the PC stays off that network.
+  - As approved in #41: pardus-connector doesn't try a refused user again until they log in again, their profile changes or they ask for it, because repeating an expired password can lock a domain account.
+  - **Measured on Pardus 25.2 (2026-12-21):** `connection.auth-retries` 1 alone isn't enough. wpa_supplicant repeats a refused password after 60 seconds, within pardus-connector's 75-second limit, so the RADIUS server got it twice. With a 45-second limit for user profiles it gets it once. That was on cable. On Wi-Fi, 45 seconds are not short enough: the access point got the password twice, 14 seconds apart.
+  - **Decided (Q61):** pardus-connector gives up on a user's login at the first refusal, as wpa_supplicant's messages in the journal show it, instead of waiting the 45 seconds. They stay as the upper limit for a network that doesn't answer. The machine's own logins keep 75 seconds and NetworkManager's retries.
   - **Measured with #48 (Pardus 25.2):** the password is sent once, on cable and on Wi-Fi, and the PC is back on the machine's connection about 5 seconds after the login started.
-  - Proposed (#48's implementation, Claude's choices): the backend follows the journal with `journalctl --follow` while a user's login runs, and ends the login with `nmcli connection down`. NetworkManager then sees no failed login, so the backend notes the result for the status itself. If the journal can't be followed, pact waits the 45 seconds and logs why.
+  - Proposed (#48's implementation, Claude's choices): the backend follows the journal with `journalctl --follow` while a user's login runs, and ends the login with `nmcli connection down`. NetworkManager then sees no failed login, so the backend notes the result for the status itself. If the journal can't be followed, pardus-connector waits the 45 seconds and logs why.
 - **Two people logged in at once — Decided (Q57):** the connection follows the person at the screen. If Alice locks the screen and Bob logs in, Bob's connection is used, and Alice's again when she returns. The network drops for a moment each time.
-- **Switching back at logout (found 2026-12-21):** NetworkManager leaves a connection up at logout when root started it, even one limited to that user, so pact must switch back itself (`nm-manager.c`, 1.52).
+- **Switching back at logout (found 2026-12-21):** NetworkManager leaves a connection up at logout when root started it, even one limited to that user, so pardus-connector must switch back itself (`nm-manager.c`, 1.52).
 - **Switching — as approved in #41:** the daemon works out which connection each network should use whenever something may have changed, and when it starts, and switches only if it is the wrong one. Nobody at the screen: the machine's. Someone with their own profile: theirs. Someone without one: the any-user profile, or else the machine's. User profiles keep autoconnect off, so without the daemon the machine's connection is used. Changing the machine's profile while a user is connected doesn't disconnect them: the new settings are tried when they are next used, and the old ones aren't put back then.
 - **Proposed (#41's implementation, Claude's choices):**
   - The daemon listens to NetworkManager's and logind's D-Bus signals instead of running `nmcli monitor`, whose text is made for people.
   - While the login screen or an empty console is in front, whoever was there before still counts as long as they are logged in, because some desktops lock the screen that way. logind doesn't tell when they log out then, so the daemon looks every 5 seconds. After a daemon start with nobody in front, the latest login counts.
   - A login that nobody answered may be tried again once the cable or Wi-Fi network has been away, as another port may answer. A refusal may not. A cable pulled out during a login is neither.
-  - Failed logins are kept in `/run/pact/failed-logins.json` until the PC restarts, so a daemon that restarts or keeps crashing doesn't repeat a password. A try counts as refused until its result is there.
-  - On a cable, the person's profile replaces any other connection, also one that isn't pact's. On Wi-Fi, pact never takes the card from another network.
-  - Without a machine profile, the user's connection is taken down when they leave, and NetworkManager decides what follows. That can be Pardus's own default cable profile, which has no 802.1X; pact itself never connects it.
+  - Failed logins are kept in `/run/pardus-connector/failed-logins.json` until the PC restarts, so a daemon that restarts or keeps crashing doesn't repeat a password. A try counts as refused until its result is there.
+  - On a cable, the person's profile replaces any other connection, also one that isn't pardus-connector's. On Wi-Fi, pardus-connector never takes the card from another network.
+  - Without a machine profile, the user's connection is taken down when they leave, and NetworkManager decides what follows. That can be Pardus's own default cable profile, which has no 802.1X; pardus-connector itself never connects it.
   - Changes run one at a time. In each round, networks that go back to the machine's connection come first, but a logout during a login that nobody answers waits for it, up to 45 seconds.
   - An administrator's `Connect` with another profile is a try: afterwards the right connection for whoever is at the screen comes back.
 - **Proposed (#28's implementation):**
   - File layout: a `[profile]` section with `wired = <interface>` or `wifi = <SSID>`, `scope`, `user` (user profiles; left out for any user) and `connector`, and a `[settings]` section with the connector's settings by field name. Booleans are written `yes`/`no`. `%` is plain text, and keys keep their case.
-  - A copy is named after its content's hash (`/var/lib/pact/files/<profile>/<field>-<hash>.<ext>`), so applying the same file again changes nothing, and a failed change can go back to the old copy. `save` writes the copies' paths into the profile, so the original files may go. The connector checks the copy, so what is checked is what NetworkManager uses.
+  - A copy is named after its content's hash (`/var/lib/pardus-connector/files/<profile>/<field>-<hash>.<ext>`), so applying the same file again changes nothing, and a failed change can go back to the old copy. `save` writes the copies' paths into the profile, so the original files may go. The connector checks the copy, so what is checked is what NetworkManager uses.
   - A connector's secret field gets back the stored secret with the same `EapSettings` name (`password`, `private_key_password`). A secret field with another name must be given at every `apply`.
   - Read errors never quote the file's content.
   - If the backend fails on a profile it already had, the old profile file and copies are put back, as the backend puts its old settings back (Q39). A new profile is kept.
@@ -510,7 +511,7 @@ The answers below were given by approving the drafted issues with the defaults p
 - A subpackage's `Fixer` and `Checker` **subclass the parent package's** `Fixer` and `Checker`.
 
 ```python
-# pact/utils.py
+# pardus_connector/utils.py
 TIMEOUT = 30
 
 class Fixer:
@@ -521,8 +522,8 @@ class Checker:
     @staticmethod
     def is_ip(value) -> bool: ...
 
-# pact/connectors/utils.py
-from pact.utils import Checker as _Checker, Fixer as _Fixer
+# pardus_connector/connectors/utils.py
+from pardus_connector.utils import Checker as _Checker, Fixer as _Fixer
 
 class Fixer(_Fixer):          # inherits number(), adds its own
     @staticmethod
@@ -542,7 +543,7 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
 **Decided:**
 - `Fixer` raises `ValueError` when a value can't be fixed. It never silently returns an unfixed value. *(Claude's reading of the answer)*
 - `Checker` never raises. Wrong input returns `False`. *(Claude's reading of the answer)*
-- **`Fixer.number` was only an example (2026-12-18)**, and pact may never need it, so it isn't implemented. If it is ever needed, Q5's answer gives its behavior:
+- **`Fixer.number` was only an example (2026-12-18)**, and pardus-connector may never need it, so it isn't implemented. If it is ever needed, Q5's answer gives its behavior:
   - `bool` → `0` / `1`
   - `int` / `float` → unchanged
   - `str` → stripped, parsed as `int`, otherwise as `float`
@@ -556,35 +557,42 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
 - `requires-python = ">=3.12"`. Development uses Python 3.12.
 - **Distribution: `.deb` packages only, no PyPI (Q20).** This replaces the PyPI plan from Q9.
 - **License — Decided (Q35): `AGPL-3.0-or-later`**, the GNU AGPL v3 in `LICENSE` or any later version. `pyproject.toml` states it as its SPDX `license`. The Debian copyright file and any per-file headers will say the same.
-- **Working name (Q19):** `pact` *(Claude's reading of the answer)*, for the package, the import package and the command, for now. The final name is chosen later. Renaming the import package changes every import: that's mechanical, but the work grows with the code.
+- **Name — Decided (Q74, Q75):** `pardus-connector`, for everything: the Debian packages, the command, the import package (`pardus_connector`), the D-Bus name, polkit actions, systemd units, folders, the gettext domain and the connectors' entry-point group (`pardus_connector.connectors`). Until 0.2.0 it had the working name `pact` (Q19). The rename and upgrading from `pact` are below (#100).
 - The TUI uses Debian 13's own Textual (`python3-textual` 2.1.2) and is written against its API (Q24).
 - Every runtime dependency comes from the Pardus repositories, at the version they ship (Q23, Q24). Bundled wheels are a last resort (1.8).
-- `src/` layout: `src/pact/…` (Q9; Claude's reading of "we want PyPI"). It still helps without PyPI: tests run against the installed package, so a file missing from the package is caught before it ships.
+- `src/` layout: `src/pardus_connector/…` (Q9; Claude's reading of "we want PyPI"). It still helps without PyPI: tests run against the installed package, so a file missing from the package is caught before it ships.
 
 **Constraints found (2026-12-18):**
-- The name `pact` is free in Debian 13 and in the Pardus 25 repository: no package, no `/usr/bin/pact`, no Python module of that name.
-- `pact-python`, a contract-testing tool on PyPI, also installs an import package called `pact`. It isn't packaged in Debian, so it only matters in a development venv: don't install it there.
+- The name `pardus-connector` is free in Debian 13 and in the Pardus 25 repository (checked 2026-12-24): no package of that name in either, and in Debian 13 no file or directory `pardus-connector` or `pardus_connector`.
 
 **Proposed:**
 - Pardus 25's system Python is 3.13 and the `.deb` always runs on it. Development uses 3.12, so tests run on both.
 - `pyproject.toml`; tests with `pytest` in `tests/`.
 - Packaging uses Debian's standard Python tooling (a `debian/` directory with `dh-python` / `pybuild`) rather than custom scripts (1.8).
 - Split into binary packages, so a machine that only needs the daemon and CLI doesn't pull in GTK:
-  - `pact`: the daemon, the CLI, the connectors and the system files: systemd service, D-Bus policy, and the PAM hook as a `pam-auth-update` profile (Debian's standard way to add to the PAM stack);
-  - `pact-tui`: adds the TUI; depends on `python3-textual`;
-  - `pact-gui`: adds the GUI; depends on `python3-gi` and `gir1.2-gtk-4.0`.
-- The `pact` package (#70), as Claude made it: a native package (`3.0 (native)`, version from `pyproject.toml`), Section `net`. It depends on `acl`, because #90 calls `setfacl`; Pardus 25 already has it through `colord` and `libsane1`. The build runs every test and needs `acl`, `dbus-daemon`, `python3-gi` and `python3-impacket` for them. It makes the Turkish `.mo` file and the shell completion for bash, zsh and fish. `pact.service` and `pact-renew.timer` are enabled and started, and restarted after an upgrade; `pact-renew.service` only runs from the timer. Purging finds pact's connections from the profiles left in `/etc/pact/profiles`, as `profile_uuid` names them, because pact's code is gone by then, backs up each connection's file to `/var/backups/pact` and deletes it with `nmcli`. Without a running NetworkManager they stay, with a message. `pact` has no manual page yet (a lintian warning).
+  - `pardus-connector`: the daemon, the CLI, the connectors and the system files: systemd service, D-Bus policy, and the PAM hook as a `pam-auth-update` profile (Debian's standard way to add to the PAM stack);
+  - `pardus-connector-tui`: adds the TUI; depends on `python3-textual`;
+  - `pardus-connector-gui`: adds the GUI; depends on `python3-gi` and `gir1.2-gtk-4.0`.
+- The `pardus-connector` package (#70), as Claude made it: a native package (`3.0 (native)`, version from `pyproject.toml`), Section `net`. It depends on `acl`, because #90 calls `setfacl`; Pardus 25 already has it through `colord` and `libsane1`. The build runs every test and needs `acl`, `dbus-daemon`, `python3-gi` and `python3-impacket` for them. It makes the Turkish `.mo` file and the shell completion for bash, zsh and fish. `pardus-connector.service` and `pardus-connector-renew.timer` are enabled and started, and restarted after an upgrade; `pardus-connector-renew.service` only runs from the timer. Purging finds pardus-connector's connections from the profiles left in `/etc/pardus-connector/profiles`, as `profile_uuid` names them, because pardus-connector's code is gone by then, backs up each connection's file to `/var/backups/pardus-connector` and deletes it with `nmcli`. Without a running NetworkManager they stay, with a message. `pardus-connector` has no manual page yet (a lintian warning).
+- **The rename from `pact`, and upgrading (#100)** — Proposed (#100's implementation, Claude's choices, on the issue as drafted, which the user said to start):
+  - Names: `tr.org.pardus.connector` on D-Bus and in polkit, `PardusConnectorError`, and `pardus-connector` as the default cable prefix, which was `pact`. The version is 0.2.0, so that an empty package `pact` 0.2.0 counts as an upgrade. There is no command `pact` any more.
+  - NetworkManager's connections keep their UUIDs, so the text that `profile_uuid` makes them from still starts with `pact/`. Changing it would lose every connection.
+  - Packages: `pardus-connector` has `Breaks` and `Replaces: pact (<< 0.2.0~)`. The transitional `pact` (section `oldlibs`) only depends on it, so `apt upgrade` moves a PC over by itself where both come from a repository.
+  - Installed for the first time, `postinst` stops `pact`'s units and runs `pardus_connector.upgrade`: it backs up every file, renames the directories, rewrites the paths in the profiles, and gives the NetworkManager connections their new name and paths without restarting them. Every step can be repeated. If one fails, the installation stops with the reason, and `dpkg --configure -a` goes on from there.
+  - `/var/lib/pact` stays as a link to the new directory, until `pardus-connector` is purged. **Measured on Debian 13 (2026-12-24):** wpa_supplicant keeps the paths it got when the connection was activated, and opens the files again after a login that failed. Without the link every later login then failed too, while NetworkManager still showed the connection as active; with it the next one succeeded. Connections that couldn't be changed, because their profile can't be read or NetworkManager wasn't running, also work through it until the next `apply`.
+  - Purging `pact` 0.1.0 after installing only the new package's file runs `pact`'s own script, which deletes that link. The README says to reboot or reconnect before that.
+  - Not taken over, as the README says: an administrator's own polkit rules for `tr.org.pardus.pact.*`, changes to `pact.service`, and a disabled `pact-renew.timer`.
 - CI (GitHub Actions) runs the tests inside a Debian 13 container with those system packages, builds the `.deb` files and attaches them to a GitHub release. Getting them into the Pardus repository is a separate step.
   - Proposed (#71's implementation, Claude's choices): one workflow, `.github/workflows/ci.yml`, on every pull request, on `main` and on `v*` tags. Three jobs: Python 3.13 in a Debian 13 container with the system's packages (`python3-gi`, `python3-impacket`, …) in a venv that sees them, run as an ordinary user, plus `msgfmt --check` on `po/tr.po`; Python 3.12 on GitHub's Ubuntu 24.04, whose own Python is 3.12, in a venv as `CONTRIBUTING.md` describes, with `python3-dev` added for that Python's headers; and the package, built as an ordinary user in a Debian 13 container, checked by `lintian --fail-on error`, installed with `apt` there and run once. `.github/no_skips.py` fails a test job if pytest skipped anything. The package job also checks that `debian/changelog` has `pyproject.toml`'s version. A `v*` tag runs a fourth job that needs the other three, checks that the tag names the package's version, and attaches the `.deb` to a new GitHub release with `gh`; only that job may write. Actions are GitHub's own, pinned to a commit.
 - In a development venv, a constraints file pins Debian 13's versions. PyGObject compiles under pip and needs system development packages (GObject introspection and cairo headers), so the GUI may be easier to develop in a Debian 13 / Pardus 25 VM or container.
 
 ### 3.5 Languages
-**Decided (Q27):** pact speaks **English and Turkish**, and the language can be set. It picks the language in this order:
-1. **Settings:** the language set in pact's settings.
+**Decided (Q27):** pardus-connector speaks **English and Turkish**, and the language can be set. It picks the language in this order:
+1. **Settings:** the language set in pardus-connector's settings.
 2. **Locale:** the system locale, if it is English or Turkish.
 3. **English**, otherwise.
 
-**Decided (2026-12-24):** the user confirmed this order. A language set by hand is `tr` or `en`; otherwise pact uses the locale's language if it is Turkish or English, and English if it is neither. The locale part and the CLI's `--language` are in the code already (#24, #58); the setting in the settings files is not.
+**Decided (2026-12-24):** the user confirmed this order. A language set by hand is `tr` or `en`; otherwise pardus-connector uses the locale's language if it is Turkish or English, and English if it is neither. The locale part and the CLI's `--language` are in the code already (#24, #58); the setting in the settings files is not.
 
 **Proposed:**
 - English source strings with a Turkish translation, through gettext: Python's standard `gettext` module, `.po` files in `po/`, and compiled `.mo` files installed under `/usr/share/locale/`. Pardus apps and GTK use the same mechanism, and it needs no extra dependency (`gettext` is only needed at build time and is in the Pardus repositories).
@@ -592,7 +600,7 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
 - The locale is read the standard way: the first supported language found in `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG`, using only the language part (`tr_TR.UTF-8` → `tr`).
 - The daemon runs as root with the system locale, while each user may use another language. So the daemon sends errors to clients as a code plus values, and each client shows them in its own language.
 - **Decided (Q29): logs are always in English,** whatever the settings or locale. Admins read, search and share the journal, and one language keeps that simple.
-- **Connector texts — Decided (Q41):** field labels, help texts and `validate()` problems are English source texts marked for gettext. Each connector names its gettext domain (`pact` for pact's own), so a third-party `.deb` ships its own translations. Each client translates them into its user's language. A `Problem` becomes a template plus values, like `PactError`, so values are never part of the text to translate. Decided by approving the drafted issues (2.6) *(Claude's reading of the answer)*. The issue is #24.
+- **Connector texts — Decided (Q41):** field labels, help texts and `validate()` problems are English source texts marked for gettext. Each connector names its gettext domain (`pardus-connector` for pardus-connector's own), so a third-party `.deb` ships its own translations. Each client translates them into its user's language. A `Problem` becomes a template plus values, like `PardusConnectorError`, so values are never part of the text to translate. Decided by approving the drafted issues (2.6) *(Claude's reading of the answer)*. The issue is #24.
 
 ---
 
@@ -626,12 +634,12 @@ If the tests fail, stop and report instead of merging.
 - [x] Answer the open questions
 - [x] Create the first GitHub issues:
   - [x] #6 Ignore `.idea/` in `.gitignore` (the line is commented out at the moment)
-  - [x] #7 Project scaffolding: `pyproject.toml`, `src/pact/`, pytest, a smoke test
+  - [x] #7 Project scaffolding: `pyproject.toml`, `src/pardus_connector/`, pytest, a smoke test
   - [x] #8 Document the package and `utils.py` convention in `CONTRIBUTING.md`
-  - [x] #9 Root `pact/utils.py`: base `Fixer` and `Checker`, empty for now (`Fixer.number` dropped: only an example)
+  - [x] #9 Root `pardus_connector/utils.py`: base `Fixer` and `Checker`, empty for now (`Fixer.number` dropped: only an example)
 - [x] Create the next issues:
-  - [x] #15 `PactError` exception classes
-  - [x] #16 Back up system files before pact changes them (needs #15)
+  - [x] #15 `PardusConnectorError` exception classes
+  - [x] #16 Back up system files before pardus-connector changes them (needs #15)
   - [x] #17 Auth connector base class and `EapSettings`
   - [x] #18 Supplicant backend base class and NetworkManager backend (`nmcli`) (needs #15, #16, #17)
 - [x] Create the next issues:
@@ -639,7 +647,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #25 `NoAuth` connector (needs #24)
   - [x] #26 `UserPassword` connector (PEAP and TTLS) (needs #24)
   - [x] #27 `Certificate` connector (EAP-TLS) and certificate checks (needs #24)
-  - [x] #28 Profiles: store pact's profiles and apply them
+  - [x] #28 Profiles: store pardus-connector's profiles and apply them
   - [x] #29 Check the NetworkManager backend on Pardus 25
 - [x] Create the next issues:
   - [x] #36 Connection names: the SSID for Wi-Fi, a prefix for cable
@@ -651,7 +659,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #51 Limit ordinary users to one cable and one Wi-Fi profile
   - [x] #54 Apply the profile limit to administrators too
 - [x] Create the next issue:
-  - [x] #58 CLI: the `pact` command
+  - [x] #58 CLI: the `pardus-connector` command
   - [x] #60 CLI: a clear message when PyGObject is missing, and venv setup docs
   - [x] #65 Development venv: PyGObject 3.50.2 leaks open files
 - [ ] Solve the next issues:
@@ -659,9 +667,9 @@ If the tests fail, stop and report instead of merging.
   - [x] #62 AD CS client: request a machine certificate over RPC
   - [ ] #63 Enrolled certificate connector, with automatic renewal (works with a real AD CS and network; the daily timer still has to renew by itself on a real PC)
 - [ ] Solve the next issues:
-  - [x] #70 Debian package: install pact on Pardus 25 (installs the timer that the last test of #63 needs)
+  - [x] #70 Debian package: install pardus-connector on Pardus 25 (installs the timer that the last test of #63 needs)
   - [x] #71 CI: run every test on Debian 13 and build the package (the package part needs #70)
-  - [ ] #72 `pact fix dns-hostname`: correct a short `dNSHostName` in Active Directory (written, with fake tools; the test of `adcli` on a pilot machine is still needed)
+  - [ ] #72 `pardus-connector fix dns-hostname`: correct a short `dNSHostName` in Active Directory (written, with fake tools; the test of `adcli` on a pilot machine is still needed)
   - [x] #80 Only a user can create a profile for themselves (Q69)
   - [x] #81 Tell the user how to give a password profile its new password (Q70)
   - [x] #83 Refuse a named user's certificate profile where NetworkManager checks file access (Q65)
@@ -675,25 +683,25 @@ If the tests fail, stop and report instead of merging.
 - [x] Abstract supplicant backend base class + NetworkManager backend (#18)
 - [x] Machine / user profiles and identity switching on login and logout, going back to the machine connection when the network refuses the user (#41)
 - [x] Daemon and its D-Bus API: bus name, polkit actions, error names, and what an ordinary (domain) user may do (#37)
-- [x] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pact's system-wide settings file to hold the prefix (#36)
+- [x] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pardus-connector's system-wide settings file to hold the prefix (#36)
 - [x] Connectors: `NoAuth` (#25), `UserPassword` (#26), `Certificate` (#27)
 - [ ] Connectors: `DirectoryService`, `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
 - [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
 - [x] Choose the final package and import names: `pardus-connector` (Q74), for everything (Q75)
-- [ ] Rename pact to `pardus-connector` (#100)
-- [ ] Debian packaging (`debian/`, `dh-python`), split into `pact` (#70), `pact-tui` and `pact-gui`
+- [x] Rename pact to `pardus-connector`, and upgrade from `pact` 0.1.0 (#100)
+- [ ] Debian packaging (`debian/`, `dh-python`), split into `pardus-connector` (#70), `pardus-connector-tui` and `pardus-connector-gui`
 - [ ] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`) (#70), PAM hook through `pam-auth-update`
 - [ ] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases (#71)
 - [x] Check which runtime dependencies are packaged in Debian 13 (results in 1.8)
-- [ ] Test user certificate enrollment with the user's Kerberos ticket (pact's RPC client, or `certmonger-session`)
+- [ ] Test user certificate enrollment with the user's Kerberos ticket (pardus-connector's RPC client, or `certmonger-session`)
 - [x] Certificate store from the existing code: generation directories, atomic `current` switch, `pending` marker, validation before activation (#61)
 - [x] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code) (#62)
-- [ ] `pact fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25), short `dNSHostName` (Q26) (#72)
+- [ ] `pardus-connector fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25), short `dNSHostName` (Q26) (#72)
 - [ ] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix, on a pilot machine (#72)
-- [x] Logging to the journal (#37) and the `PactError` exception classes (#15)
+- [x] Logging to the journal (#37) and the `PardusConnectorError` exception classes (#15)
 - [x] Translations: gettext setup, Turkish `.po` file, language resolution, errors as code + values (#24)
-- [ ] The language setting in pact's settings files, system-wide and per user (3.5) (#101)
+- [ ] The language setting in pardus-connector's settings files, system-wide and per user (3.5) (#101)
 - [x] CLI, including a `check` that warns when someone who isn't an administrator is in the group `netdev` (Q54) (#58)
 - [ ] TUI
 - [ ] GUI (it shows a refused password profile and asks for the new password, Q70; then the `user-password` connector's `after_refusal` text names the GUI too, Q72)
@@ -714,8 +722,9 @@ The next number is Q78.
 
 ## History
 
-Newest first.
+Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-24**: Wrote #100: pact is now `pardus-connector`, version 0.2.0, and takes over what `pact` 0.1.0 left. The choices Claude made are marked Proposed in 3.4. 1138 tests pass on Python 3.12 (one skipped there for lack of impacket), and all 1153 in the package build on Debian 13 (Python 3.13), whose package passes lintian. Upgrading was tried with the released `pact_0.1.0_all.deb` and a local apt repository, on throwaway copies of the VMs with a test 802.1X switch. On Pardus 25.2, a plain `apt upgrade` of 296 packages with a user's profile connected: the connection stayed up as the same active connection, with no event on the interface and no new login at the switch; files and ACLs were the same; the user could use the profile as before, and it connected after a reboot. On Debian 13, also: the machine's profile in use, with an encrypted key; installing only the new file, then purging `pact` with its own script, which changed nothing of the new package; an upgrade that failed halfway, during which the network stayed up and logging in worked, finished by `dpkg --configure -a`; a profile with a mistake in it; NetworkManager stopped during the upgrade; and purging `pardus-connector`, which kept only the backups. The Pardus run found a bug that the runs on Debian hadn't: when another package reloads systemd in the middle of the upgrade, `pact-renew.timer` was left as a failed unit. `postinst` now clears that, tried on both. Recorded in 2.4, 2.5 and 3.4.
 - **2026-12-24**: Answered Q76 and Q77. Q76: the language is kept in the system-wide settings file and in a user's own, and the user's overrides it. Q77: the GitHub repository is renamed to `pardus-connector` too; it was renamed the same day, with the user's go-ahead, and the local clone points to it. Created #101 for the language setting; the parts Claude chose are marked Proposed there. Recorded in 3.5.
 - **2026-12-24**: Answered Q73, Q74 and Q75. Q73: the language is set by hand with `--language` or in a settings file. Q74: pact is renamed `pardus-connector`. Q75: the rename covers everything: Debian packages, command, Python import name, D-Bus name, polkit actions, systemd units, folders, gettext domain, and the connectors' entry-point group; upgrading from `pact` 0.1.0 moves the old files. Opened Q76 (which settings file holds the language) and Q77 (renaming the GitHub repository). Created #100 for the rename; how upgrading works is proposed there. Recorded in 3.5.
 - **2026-12-24**: The user decided to rename pact to a Pardus name (`pardus-*`), and asked for suggestions; opened Q74 (the name) and Q75 (what it changes). The user confirmed the language order of Q27: a language set by hand (`tr` or `en`), else the locale's if Turkish or English, else English. Recorded in 3.5. Opened Q73 (where the language is set by hand). From today, the open issues' tests on real machines (#63, #72, #73) can't be done until further notice.

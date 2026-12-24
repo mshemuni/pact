@@ -14,10 +14,10 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
-from pact import utils
-from pact.certificate_store import CertificateStore
-from pact.certificates import Part, check_enrolled_certificate, load_issuers
-from pact.errors import (
+from pardus_connector import utils
+from pardus_connector.certificate_store import CertificateStore
+from pardus_connector.certificates import Part, check_enrolled_certificate, load_issuers
+from pardus_connector.errors import (
     CertificateRejected,
     CertificateRequestPending,
     CertificateUnreadable,
@@ -54,7 +54,7 @@ def serial(certificate):
 
 
 def test_default_directory():
-    assert str(utils.CERTIFICATES_DIR) == "/var/lib/pact/certificates"
+    assert str(utils.CERTIFICATES_DIR) == "/var/lib/pardus-connector/certificates"
     assert CertificateStore().directory == utils.CERTIFICATES_DIR
 
 
@@ -145,7 +145,7 @@ def reject(pki, ca, store, certificate_of, issuer=None):
     return aside.reason
 
 
-def test_a_key_that_pact_didnt_make(pki, ca, store):
+def test_a_key_we_didnt_make(pki, ca, store):
     assert reject(pki, ca, store, lambda key: ca.issue(pki.key())) == "key: doesn't match the certificate"
 
 
@@ -315,7 +315,7 @@ def test_two_requests_at_once(pki, store):
 
 def test_another_process_waits_for_the_lock(pki, store):
     script = (
-        "import sys; from pact.certificate_store import CertificateStore\n"
+        "import sys; from pardus_connector.certificate_store import CertificateStore\n"
         "store = CertificateStore(sys.argv[1])\n"
         "with store._locked():\n"
         "    print('locked', flush=True); sys.stdin.read()\n"

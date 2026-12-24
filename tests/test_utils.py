@@ -1,6 +1,6 @@
 import pytest
 
-from pact.utils import Checker, Fixer
+from pardus_connector.utils import Checker, Fixer
 
 
 @pytest.mark.parametrize("cls", [Fixer, Checker])
@@ -81,7 +81,7 @@ def test_is_profile_name():
 
 
 def test_is_cable_prefix():
-    for good in ("pact", "CORP", "a.b_c-1", "-", "x" * 32):
+    for good in ("pardus-connector", "CORP", "a.b_c-1", "-", "x" * 32):
         assert Checker.is_cable_prefix(good) is True, good
     for bad in ("", "a b", "a/b", "ö", "x\n", "x" * 33, None, 5):
         assert Checker.is_cable_prefix(bad) is False, bad

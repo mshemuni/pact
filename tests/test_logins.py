@@ -1,18 +1,18 @@
-"""Tests for how pact knows that a login failed (Q58), with the signals NetworkManager 1.52 sent on Pardus 25."""
+"""Tests for how a failed login is noticed (Q58), with the signals NetworkManager 1.52 sent on Pardus 25."""
 
 from types import SimpleNamespace
 
 import pytest
 
-from pact.backends import logins as logins_module
-from pact.backends import utils
-from pact.backends.logins import Logins, LoginWatcher
+from pardus_connector.backends import logins as logins_module
+from pardus_connector.backends import utils
+from pardus_connector.backends.logins import Logins, LoginWatcher
 
 NM = "org.freedesktop.NetworkManager"
 DEVICE = f"{NM}.Device"
 ACTIVE = f"{NM}.Connection.Active"
 ENO1 = "/org/freedesktop/NetworkManager/Devices/2"
-PACT = "4b215f7f-5041-561c-9faf-f2c0b004f83f"
+OURS = "4b215f7f-5041-561c-9faf-f2c0b004f83f"
 DEFAULT = "c06cdc02-49c1-3f48-86cc-6eca72bd5310"  # Pardus's own cable profile
 
 REFUSED = """\
@@ -93,17 +93,17 @@ def nm(watcher, clock):
 def test_no_answer(nm, logins, journal, clock):
     started = clock.now
     journal.text = NO_ANSWER
-    nm.connect(PACT)
-    assert logins.failure(PACT) is None
+    nm.connect(OURS)
+    assert logins.failure(OURS) is None
     nm.fail()
-    assert logins.failure(PACT) == f"no answer within {utils.AUTH_TIMEOUT} seconds"
+    assert logins.failure(OURS) == f"no answer within {utils.AUTH_TIMEOUT} seconds"
     assert journal.since == started  # only this login's messages count
 
 
 def test_a_timer_that_ends_slightly_early_is_no_answer_too(nm, logins):
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.fail(seconds=74.8)
-    assert logins.failure(PACT) == f"no answer within {utils.AUTH_TIMEOUT} seconds"
+    assert logins.failure(OURS) == f"no answer within {utils.AUTH_TIMEOUT} seconds"
 
 
 @pytest.mark.parametrize(
@@ -116,92 +116,92 @@ def test_a_timer_that_ends_slightly_early_is_no_answer_too(nm, logins):
 )
 def test_a_refusal(nm, logins, journal, text, reason, refused):
     journal.text = text
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.fail()
-    assert logins.failure(PACT) == reason
-    assert logins.refused(PACT) is refused
+    assert logins.failure(OURS) == reason
+    assert logins.refused(OURS) is refused
 
 
 def test_a_refusal_wakes_the_daemon_again_once_it_is_known(logins, clock, journal):
     woken = []
     watcher = LoginWatcher(logins, supplicant_log=lambda since: journal.text, in_background=lambda work: work(),
-                           changed=lambda: woken.append(logins.refused(PACT)))  # fmt: skip
+                           changed=lambda: woken.append(logins.refused(OURS)))  # fmt: skip
     nm = NetworkManager(watcher, clock)
     journal.text = REFUSED
-    nm.connect(PACT)
+    nm.connect(OURS)
     woken.clear()
     nm.fail()
     assert True in woken  # after the reason was read from the journal (#73)
 
 
 def test_a_wrong_stored_secret_fails_at_once(nm, logins):
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.fail(seconds=0.3)
-    assert logins.failure(PACT) == "Secrets were required, but not provided"
+    assert logins.failure(OURS) == "Secrets were required, but not provided"
 
 
 def test_the_supplicants_own_failures(nm, logins):
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.fail(reason=11)
-    assert logins.failure(PACT) == "802.1X supplicant took too long to authenticate"
+    assert logins.failure(OURS) == "802.1X supplicant took too long to authenticate"
 
 
 def test_a_login_that_works_clears_the_failure(nm, logins):
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.fail()
-    nm.connect(PACT)
-    assert logins.failure(PACT) is not None  # not yet
+    nm.connect(OURS)
+    assert logins.failure(OURS) is not None  # not yet
     nm.watcher.state_changed(ENO1, 70, 50, 0)  # 802.1X is done; only the address is missing
-    assert logins.failure(PACT) is None
+    assert logins.failure(OURS) is None
 
 
 def test_the_profile_that_takes_over_doesnt_clear_it(nm, logins):
     """Pardus's default cable profile connects by itself after a failure (#29)."""
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.fail()
     nm.connect(DEFAULT)
     nm.succeed()
-    assert logins.failure(PACT) is not None
+    assert logins.failure(OURS) is not None
     assert logins.failure(DEFAULT) is None
 
 
 @pytest.mark.parametrize("reason", [40, 39, 5])  # the cable was pulled, the user disconnected, no address
 def test_other_ends_of_a_connection_are_no_failed_login(nm, logins, reason):
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.watcher.state_changed(ENO1, 20 if reason == 40 else 120, 50, reason)
-    assert logins.failure(PACT) is None
+    assert logins.failure(OURS) is None
 
 
 def test_a_failure_long_after_the_login_worked(nm, logins, journal):
     """The switch asks again after an hour, and the password has expired."""
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.succeed()
     nm.clock.now += 3600
     journal.text = REFUSED
     nm.watcher.state_changed(ENO1, 60, 100, 8)
     nm.watcher.state_changed(ENO1, 120, 60, 7)
-    assert logins.failure(PACT) == "the login was refused"
+    assert logins.failure(OURS) == "the login was refused"
 
 
 def test_a_login_that_was_already_running_when_the_daemon_started(watcher, logins, journal, clock):
     active = "/org/freedesktop/NetworkManager/ActiveConnection/1"
     watcher.snapshot({
         ENO1: {DEVICE: {"Interface": "eno1", "ActiveConnection": active}},
-        active: {ACTIVE: {"Uuid": PACT}},
+        active: {ACTIVE: {"Uuid": OURS}},
     })  # fmt: skip
     journal.text = REFUSED
     watcher.state_changed(ENO1, 120, 60, 7)
-    assert logins.failure(PACT) == "the login was refused"
+    assert logins.failure(OURS) == "the login was refused"
     assert journal.since == clock.now - utils.AUTH_TIMEOUT
 
 
 def test_a_new_network_manager_forgets_the_old_objects_but_not_the_results(nm, logins):
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.fail()
     nm.connect(DEFAULT)
     nm.watcher.reset()
     nm.watcher.state_changed(ENO1, 120, 60, 7)
-    assert logins.failure(PACT) is not None
+    assert logins.failure(OURS) is not None
     assert logins.failure(DEFAULT) is None
 
 
@@ -210,21 +210,21 @@ def test_a_reason_that_comes_late_doesnt_replace_a_newer_result(logins, clock):
     later = []
     watcher = LoginWatcher(logins, supplicant_log=lambda since: REFUSED, in_background=later.append)
     nm = NetworkManager(watcher, clock)
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.fail()
-    assert logins.failure(PACT) == ""  # failed, but why isn't known yet
-    nm.connect(PACT)
+    assert logins.failure(OURS) == ""  # failed, but why isn't known yet
+    nm.connect(OURS)
     nm.succeed()
     for work in later:
         work()
-    assert logins.failure(PACT) is None
+    assert logins.failure(OURS) is None
 
 
 def test_a_failure_is_logged_without_any_secret(nm, journal, caplog):
     journal.text = REFUSED
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.fail()
-    assert f"802.1X on eno1 with profile {PACT} failed: the login was refused" in caplog.text
+    assert f"802.1X on eno1 with profile {OURS} failed: the login was refused" in caplog.text
 
 
 def test_unknown_objects_are_ignored(watcher, logins):
@@ -241,7 +241,7 @@ def test_whoever_waits_for_a_change_is_told(logins, clock):
     changes = []
     watcher = LoginWatcher(logins, supplicant_log=lambda since: "", in_background=lambda work: work(), changed=lambda: changes.append(1))
     nm = NetworkManager(watcher, clock)
-    nm.connect(PACT)
+    nm.connect(OURS)
     assert changes == []
     nm.succeed()
     assert len(changes) == 1
@@ -253,6 +253,6 @@ def test_whoever_waits_for_a_change_is_told(logins, clock):
 
 
 def test_a_users_shorter_timeout_is_no_answer_too(nm, logins):
-    nm.connect(PACT)
+    nm.connect(OURS)
     nm.fail(seconds=45)
-    assert logins.failure(PACT) == "no answer within 45 seconds"
+    assert logins.failure(OURS) == "no answer within 45 seconds"

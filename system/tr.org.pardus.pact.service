@@ -1,7 +1,0 @@
-# Starts pact's daemon when a client calls it and it isn't running.
-# It goes to /usr/share/dbus-1/system-services/tr.org.pardus.pact.service.
-[D-BUS Service]
-Name=tr.org.pardus.pact
-Exec=/bin/false
-User=root
-SystemdService=pact.service

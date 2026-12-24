@@ -1,0 +1,15 @@
+#!/bin/sh
+# This package is empty: pact 0.1.0 became pardus-connector (#100), which has taken its files over by now.
+# The old units went with pact's own files. This forgets that they were enabled.
+set -e
+
+if [ "$1" = "configure" ] && dpkg --compare-versions "$2" lt-nl "0.2.0~"; then
+	deb-systemd-helper purge pact-renew.timer pact.service >/dev/null || true
+	if [ -d /run/systemd/system ]; then
+		systemctl --system daemon-reload >/dev/null || true
+	fi
+fi
+
+#DEBHELPER#
+
+exit 0

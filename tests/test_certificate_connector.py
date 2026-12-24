@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
-from pact.connectors import EapMethod, Scope, discover
-from pact.connectors.certificate import Certificate
+from pardus_connector.connectors import EapMethod, Scope, discover
+from pardus_connector.connectors.certificate import Certificate
 
 KEY_PASSWORD = "k3y-s3cret"
 
@@ -127,11 +127,11 @@ def test_problems_translate(pki, server, monkeypatch, tmp_path):
     import shutil
     import subprocess
 
-    from pact import utils
+    from pardus_connector import utils
 
     if shutil.which("msgfmt") is None:
         pytest.skip("needs msgfmt (gettext)")
-    mo = tmp_path / "locale" / "tr" / "LC_MESSAGES" / "pact.mo"
+    mo = tmp_path / "locale" / "tr" / "LC_MESSAGES" / "pardus-connector.mo"
     mo.parent.mkdir(parents=True)
     subprocess.run(["msgfmt", "-o", str(mo), str(Path(__file__).parents[1] / "po" / "tr.po")], check=True)
     monkeypatch.setattr(utils, "LOCALE_DIR", tmp_path / "locale")

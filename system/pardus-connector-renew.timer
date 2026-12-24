@@ -1,0 +1,14 @@
+# Every day, and soon after the PC starts if it was off then.
+# It goes to /usr/lib/systemd/system/pardus-connector-renew.timer.
+[Unit]
+Description=pardus-connector: renew the machine's certificates every day
+Documentation=https://github.com/mshemuni/pardus-connector
+
+[Timer]
+OnCalendar=daily
+Persistent=yes
+# So that not every PC asks the CA at once: at midnight, or when everyone comes to work.
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target
