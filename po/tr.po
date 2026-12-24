@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.2.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-22 13:10+0300\n"
+"POT-Creation-Date: 2026-12-24 11:02+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -120,7 +120,8 @@ msgstr "Çalışıyor; oturum açma bir iki dakika sürebilir…"
 msgid "Stopped waiting. pardus-connector's service may still finish the change."
 msgstr "Bekleme bırakıldı. pardus-connector servisi değişikliği yine de tamamlayabilir."
 
-#: src/pardus_connector/cli/app.py src/pardus_connector/cli/__main__.py src/pardus_connector/cli/utils.py
+#: src/pardus_connector/cli/app.py src/pardus_connector/cli/__main__.py
+#: src/pardus_connector/cli/utils.py
 #, python-brace-format
 msgid "Error: {message}"
 msgstr "Hata: {message}"
@@ -515,7 +516,8 @@ msgstr "Yönetici gerektirdiği için denetlenmedi: {names}"
 msgid "Warning: {user} is in the group {group} without being an administrator, and can read every stored network password."
 msgstr "Uyarı: {user}, yönetici olmadığı halde {group} grubunda ve kayıtlı tüm ağ parolalarını okuyabilir."
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/daemon/service.py src/pardus_connector/profiles.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/daemon/service.py
+#: src/pardus_connector/profiles.py
 #, python-brace-format
 msgid "no connector named {connector} is installed"
 msgstr "{connector} adında bir bağlayıcı kurulu değil"
@@ -528,7 +530,8 @@ msgstr "kullanıcılar"
 msgid "give only one of --wired and --wifi"
 msgstr "--wired ve --wifi seçeneklerinden yalnızca birini verin"
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/daemon/wire.py src/pardus_connector/profiles.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/daemon/wire.py
+#: src/pardus_connector/profiles.py
 msgid "not a valid interface or network name"
 msgstr "geçerli bir arayüz ya da ağ adı değil"
 
@@ -670,8 +673,8 @@ msgstr "Bağlayıcıların seçenekleri burada eksik: {reason}"
 msgid "Settings of {connector}"
 msgstr "{connector} ayarları"
 
-#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py src/pardus_connector/daemon/wire.py
-#: src/pardus_connector/profiles.py
+#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
+#: src/pardus_connector/daemon/wire.py src/pardus_connector/profiles.py
 msgid "required"
 msgstr "zorunlu"
 
@@ -688,8 +691,8 @@ msgstr "evet ya da hayır olmalı"
 msgid "must be a number"
 msgstr "sayı olmalı"
 
-#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py src/pardus_connector/daemon/wire.py
-#: src/pardus_connector/profiles.py
+#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
+#: src/pardus_connector/daemon/wire.py src/pardus_connector/profiles.py
 #, python-brace-format
 msgid "must be one of: {choices}"
 msgstr "şunlardan biri olmalı: {choices}"
@@ -780,7 +783,8 @@ msgstr "var olan bir dosya olmalı"
 msgid "Certificate"
 msgstr "Sertifika"
 
-#: src/pardus_connector/connectors/certificate.py src/pardus_connector/connectors/enrolled.py
+#: src/pardus_connector/connectors/certificate.py
+#: src/pardus_connector/connectors/enrolled.py
 msgid "Identity"
 msgstr "Kimlik"
 
@@ -1126,6 +1130,11 @@ msgstr "{account} hesabının Active Directory'deki DNS adı {expected} olarak d
 #, python-brace-format
 msgid "the DNS name of {account} in Active Directory is still {found} after the change, not {expected}. Try again later: the domain controllers may not have caught up yet"
 msgstr "değişiklikten sonra {account} hesabının Active Directory'deki DNS adı hâlâ {found}, {expected} değil. Daha sonra yeniden deneyin: etki alanı denetleyicileri henüz eşitlenmemiş olabilir"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Active Directory now has {expected} as the DNS name of {account}, but these service principal names are missing and couldn't be added: {names}. A domain administrator must add them. Reason: {reason}"
+msgstr "{account} hesabının Active Directory'deki DNS adı artık {expected}, ancak şu hizmet sorumlusu adları (SPN) eksik ve eklenemedi: {names}. Bunları bir etki alanı yöneticisi eklemelidir. Neden: {reason}"
 
 #: src/pardus_connector/errors.py
 #, python-brace-format
