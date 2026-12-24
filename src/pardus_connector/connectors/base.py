@@ -1,0 +1,257 @@
+"""The auth connector base class and the EAP settings a connector produces (todo.md 2.2).
+
+A connector knows one way to authenticate and turns its settings into
+``EapSettings``. It never touches NetworkManager: a backend applies the result.
+"""
+
+import importlib.metadata
+import logging
+from abc import ABC, abstractmethod
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import ClassVar
+
+from pardus_connector import utils
+from pardus_connector.connectors.utils import (
+    ENTRY_POINT_GROUP,
+    INNER_METHODS,
+    Checker,
+    EapMethod,
+    FieldKind,
+    InnerMethod,
+    Scope,
+)
+from pardus_connector.i18n import N_, translate
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Field:
+    """One setting a connector declares. The CLI, TUI and GUI build their forms from these (2.3).
+
+    ``label`` and ``help`` are English source texts, marked with ``N_()``.
+    Each client translates them into its user's language, in the connector's
+    gettext domain (Q41). A ``secret`` field's value is never logged or shown back.
+
+    A ``private`` file field holds a private key, or may, such as a PKCS#12
+    file. Its copy stays readable only by root (Q59), so NetworkManager
+    versions that check a user's access refuse it in a named user's
+    connection (CVE-2025-9615, #83).
+    """
+
+    name: str
+    kind: FieldKind
+    label: str
+    help: str = ""
+    required: bool = True
+    secret: bool = False
+    private: bool = False
+    default: object = None
+    choices: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "kind", FieldKind(self.kind))
+        if (self.kind is FieldKind.CHOICE) != bool(self.choices):
+            raise ValueError(f"field {self.name!r}: choices are given if and only if the kind is 'choice'")
+        if self.private and self.kind is not FieldKind.FILE:
+            raise ValueError(f"field {self.name!r}: only a file can be private")
+
+
+@dataclass(frozen=True)
+class Problem:
+    """Something wrong with one setting.
+
+    ``template`` is an English source text marked with ``N_()``, in gettext
+    ``domain``. ``values`` fill in its ``{name}`` placeholders and are never
+    translated. Neither ever contains the setting's value, which may be a secret.
+    Each client shows it in its user's language with ``message(language)`` (Q41).
+    """
+
+    field: str
+    template: str
+    values: Mapping[str, object] = field(default_factory=dict, hash=False)
+    domain: str = utils.TEXT_DOMAIN
+
+    def message(self, language: str | None = None) -> str:
+        """The message in ``language`` (``"en"``, ``"tr"``, …); English when ``None``."""
+        return translate(self.template, language, self.domain, self.values)
+
+
+@dataclass(frozen=True)
+class EapSettings:
+    """What a backend needs to set up 802.1X, independent of NetworkManager.
+
+    The RADIUS server's certificate is checked against ``ca_cert`` and
+    ``server_name``. Leaving them out needs ``check_server=False``: turning the
+    check off must be an explicit, visible choice (todo.md 1.5).
+
+    Secrets are left out of ``repr``, so they can't leak into logs.
+    """
+
+    method: EapMethod
+    identity: str
+    inner_method: InnerMethod | None = None
+    anonymous_identity: str | None = None
+    password: str | None = field(default=None, repr=False)
+    client_cert: Path | None = None
+    private_key: Path | None = None
+    private_key_password: str | None = field(default=None, repr=False)
+    ca_cert: Path | None = None
+    server_name: str | None = None
+    check_server: bool = True
+
+    def __post_init__(self) -> None:
+        # Accept plain strings, as connectors read them from settings.
+        object.__setattr__(self, "method", EapMethod(self.method))
+        if self.inner_method is not None:
+            object.__setattr__(self, "inner_method", InnerMethod(self.inner_method))
+        for name in ("client_cert", "private_key", "ca_cert"):
+            value = getattr(self, name)
+            if isinstance(value, str):
+                object.__setattr__(self, name, Path(value))
+
+        if not self.identity:
+            raise ValueError("an identity is required")
+        if self.method is EapMethod.TLS:
+            if self.client_cert is None or self.private_key is None:
+                raise ValueError("TLS needs a client certificate and a private key")
+            if self.inner_method is not None or self.password is not None:
+                raise ValueError("TLS takes no inner method and no password")
+        else:
+            if self.inner_method not in INNER_METHODS[self.method]:
+                allowed = ", ".join(sorted(INNER_METHODS[self.method]))
+                raise ValueError(f"{self.method.upper()} needs one of these inner methods: {allowed}")
+            if not self.password:
+                raise ValueError(f"{self.method.upper()} needs a password")
+        if self.check_server and (self.ca_cert is None or not self.server_name):
+            raise ValueError(
+                "checking the RADIUS server needs a CA certificate and a server name; "
+                "set check_server=False to turn the check off"
+            )
+
+
+class Connector(ABC):
+    """Base class of every auth connector (todo.md 1.3, 2.2).
+
+    A subclass sets ``name``, ``label``, ``scopes`` and ``fields``, and
+    implements ``build``. It may extend ``validate`` with its own checks by
+    calling ``super().validate(settings)`` first, and reports its own
+    problems with ``self.problem()``.
+
+    Its texts (``label``, field labels and help, problem templates) are
+    English, marked with ``N_()``. A connector from another package sets
+    ``domain`` to its own gettext domain and ships its own translations (Q41).
+
+    To be found, a connector is listed in the ``pardus_connector.connectors`` entry-point
+    group, under its ``name``.
+    """
+
+    name: ClassVar[str]  # stable id, e.g. "user-password"
+    label: ClassVar[str]  # shown in the front ends; English, marked with N_()
+    scopes: ClassVar[frozenset[Scope]]
+    fields: ClassVar[tuple[Field, ...]] = ()
+    # What a user can do when the network refuses their profile, such as give a new password (#81). English,
+    # marked with N_(), with {profile} for the profile's name. Empty when there is nothing to tell.
+    after_refusal: ClassVar[str] = ""
+    domain: ClassVar[str] = utils.TEXT_DOMAIN  # gettext domain of the texts above
+
+    def __init__(self) -> None:
+        cls = type(self)
+        for attribute in ("name", "label", "scopes"):
+            if not getattr(cls, attribute, None):
+                raise TypeError(f"{cls.__name__} must set {attribute!r}")
+        names = [f.name for f in cls.fields]
+        if len(names) != len(set(names)):
+            raise TypeError(f"{cls.__name__} declares a field name twice")
+
+    def validate(self, settings: Mapping[str, object]) -> list[Problem]:
+        """Return every problem found, at most one per field (Q37). An empty list means valid."""
+        problems = []
+        declared = {f.name for f in self.fields}
+        for key in settings:
+            if key not in declared:
+                problems.append(Problem(key, N_("unknown setting")))
+        for f in self.fields:
+            problem = self._check_field(f, settings.get(f.name))
+            if problem:
+                problems.append(problem)
+        return problems
+
+    def problem(self, field_name: str, template: str, **values: object) -> Problem:
+        """A problem with one of this connector's settings, in this connector's gettext domain."""
+        return Problem(field_name, template, values, type(self).domain)
+
+    def with_defaults(self, settings: Mapping[str, object]) -> dict[str, object]:
+        """Every declared field's value, with its ``default`` where the value is missing or blank.
+
+        Settings that aren't declared are left out. For ``build``, which gets
+        only settings that ``validate`` accepted.
+        """
+        return {f.name: f.default if self.is_missing(settings.get(f.name)) else settings[f.name] for f in self.fields}
+
+    @staticmethod
+    def is_missing(value: object) -> bool:
+        """``True`` for a value that counts as not given: ``None``, or blank text."""
+        return value is None or (Checker.is_text(value) and not value.strip())
+
+    @staticmethod
+    def _check_field(f: Field, value: object) -> Problem | None:
+        """The base checks, whose texts are pardus-connector's own."""
+        if Connector.is_missing(value):
+            return Problem(f.name, N_("required")) if f.required else None
+        if f.kind is FieldKind.TEXT and not Checker.is_text(value):
+            return Problem(f.name, N_("must be text"))
+        if f.secret and Checker.is_text(value) and not Checker.is_secret(value):
+            return Problem(f.name, N_("can't hold control characters, or start or end with a space"))
+        if f.kind is FieldKind.NUMBER and not Checker.is_number(value):
+            return Problem(f.name, N_("must be a number"))
+        if f.kind is FieldKind.BOOLEAN and not Checker.is_boolean(value):
+            return Problem(f.name, N_("must be yes or no"))
+        if f.kind is FieldKind.CHOICE and value not in f.choices:
+            return Problem(f.name, N_("must be one of: {choices}"), {"choices": ", ".join(f.choices)})
+        if f.kind is FieldKind.FILE and not Checker.is_file(value):
+            return Problem(f.name, N_("must be an existing file"))
+        return None
+
+    def prepare(self, settings: Mapping[str, object]) -> None:
+        """Get what ``build`` needs and the settings don't hold, such as a certificate from a CA.
+
+        It is called right before ``build``, whenever a profile is applied. It
+        may take minutes, and raises a ``PardusConnectorError`` if it fails. Most connectors
+        need nothing.
+        """
+
+    @abstractmethod
+    def build(self, settings: Mapping[str, object], scope: Scope) -> EapSettings | None:
+        """Return the EAP settings to apply, or ``None`` for no 802.1X ("No authentication" mode).
+
+        Called only with settings that ``validate`` accepted and a scope in ``scopes``.
+        """
+
+
+def discover() -> dict[str, type[Connector]]:
+    """Find every connector listed in the ``pardus_connector.connectors`` entry-point group.
+
+    A connector that can't be loaded, or isn't a ``Connector``, is logged and
+    skipped, so one broken third-party package can't stop pardus-connector.
+    """
+    found: dict[str, type[Connector]] = {}
+    for entry_point in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP):
+        try:
+            cls = entry_point.load()
+        except Exception:
+            log.exception("skipping connector %r: it could not be loaded", entry_point.name)
+            continue
+        if not (isinstance(cls, type) and issubclass(cls, Connector)):
+            log.error("skipping connector %r: it is not a Connector", entry_point.name)
+            continue
+        if getattr(cls, "name", None) != entry_point.name:
+            log.error("skipping connector %r: its name is %r", entry_point.name, getattr(cls, "name", None))
+            continue
+        if entry_point.name in found:
+            log.error("skipping connector %r: the name is already taken", entry_point.name)
+            continue
+        found[entry_point.name] = cls
+    return found

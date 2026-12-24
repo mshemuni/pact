@@ -1,0 +1,46 @@
+# pardus-connector's daemon. It goes to /usr/lib/systemd/system/pardus-connector.service.
+[Unit]
+Description=pardus-connector: 802.1X authentication
+Documentation=https://github.com/mshemuni/pardus-connector
+# Started before NetworkManager, so that the daemon sees every login, the first one at boot too (Q58).
+Before=NetworkManager.service
+
+[Service]
+Type=dbus
+BusName=tr.org.pardus.connector
+# -I: use only what is installed for the system, not PYTHON* variables or a home directory.
+ExecStart=/usr/bin/python3 -I -m pardus_connector.daemon
+Restart=on-failure
+RestartSec=2
+# Only the daemon itself is asked to stop: the nmcli it waits for may finish first.
+KillMode=mixed
+
+# Root-only directories: profiles, pardus-connector's copies of their files, and files a client has just sent.
+# Anyone may pass through /var/lib/pardus-connector, but not list it: a named user reads the public certificates
+# of their own profile's copies, which have an ACL for them (#90). Everything else in it stays root-only.
+ConfigurationDirectory=pardus-connector
+StateDirectory=pardus-connector
+StateDirectoryMode=0711
+RuntimeDirectory=pardus-connector
+RuntimeDirectoryMode=0700
+# Until the PC restarts: which logins failed, so that a restarted daemon doesn't repeat them (#41).
+RuntimeDirectoryPreserve=yes
+UMask=0077
+
+# The daemon changes only its own files. NetworkManager's are changed by NetworkManager.
+ProtectSystem=strict
+ReadWritePaths=-/var/backups
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

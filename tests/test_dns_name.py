@@ -1,11 +1,11 @@
-"""``pact fix dns-hostname`` (#72): the machine's DNS name in Active Directory, with fake tools."""
+"""``pardus-connector fix dns-hostname`` (#72): the machine's DNS name in Active Directory, with fake tools."""
 
 import pytest
 
-from pact import utils as root_utils
-from pact.enrollment import kerberos, utils
-from pact.enrollment.dns_name import DnsHostName, DnsName
-from pact.errors import (
+from pardus_connector import utils as root_utils
+from pardus_connector.enrollment import kerberos, utils
+from pardus_connector.enrollment.dns_name import DnsHostName, DnsName
+from pardus_connector.errors import (
     BackupFailed,
     CommandFailed,
     ComputerAccountNotFound,

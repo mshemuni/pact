@@ -2,15 +2,15 @@
 
 import pytest
 
-from pact import errors
-from pact.backends import State, Status, Target
-from pact.connectors import FieldKind, Problem, Scope
-from pact.connectors.certificate import Certificate
-from pact.connectors.none import NoAuth
-from pact.connectors.password import UserPassword
-from pact.daemon import wire
-from pact.errors import InvalidProfile, PactError
-from pact.profiles import Profile
+from pardus_connector import errors
+from pardus_connector.backends import State, Status, Target
+from pardus_connector.connectors import FieldKind, Problem, Scope
+from pardus_connector.connectors.certificate import Certificate
+from pardus_connector.connectors.none import NoAuth
+from pardus_connector.connectors.password import UserPassword
+from pardus_connector.daemon import wire
+from pardus_connector.errors import InvalidProfile, PardusConnectorError
+from pardus_connector.profiles import Profile
 
 
 def is_plain(value):
@@ -28,7 +28,7 @@ def test_connectors_keep_everything_a_form_needs(connector):
     info = wire.unpack_connector(plain)
     assert info.fields == connector.fields
     assert (info.name, info.label, info.scopes) == (connector.name, connector.label, connector.scopes)
-    assert info.domain == "pact"
+    assert info.domain == "pardus-connector"
     assert info.after_refusal == connector.after_refusal
     assert info.text(info.label) == connector.label
     assert info.text("") == ""  # gettext would give the catalog's header
@@ -101,14 +101,14 @@ VALUES = {
     "interface": "eno1", "reason": "the login was refused", "seconds": 75, "command": "nmcli device",
     "status": 4, "output": "Error: ş", "path": "/etc/x", "name": "office",
 }  # fmt: skip
-CLASSES = [cls for cls in vars(errors).values() if isinstance(cls, type) and issubclass(cls, PactError)]
+CLASSES = [cls for cls in vars(errors).values() if isinstance(cls, type) and issubclass(cls, PardusConnectorError)]
 
 
 @pytest.mark.parametrize("cls", CLASSES)
 def test_every_error_arrives_as_itself(cls):
     error = cls(**VALUES)
     name, text, plain = wire.pack_error(error)
-    assert name == f"tr.org.pardus.pact.Error.{cls.__name__}"
+    assert name == f"tr.org.pardus.connector.Error.{cls.__name__}"
     assert text == str(error)
     assert is_plain(plain)
     received = wire.unpack_error(name, plain)
@@ -125,22 +125,22 @@ def test_problems_arrive_with_their_values_and_domain():
 
 
 def test_an_error_class_the_client_doesnt_have():
-    class CardMissing(PactError):
+    class CardMissing(PardusConnectorError):
         code = "card-missing"
         template = "no smart card in {reader}"
-        domain = "pact-smartcard"
+        domain = "pardus-connector-smartcard"
 
     received = wire.unpack_error(*wire.pack_error(CardMissing(reader="slot 1"))[::2])
-    assert (received.code, received.domain, str(received)) == ("card-missing", "pact-smartcard", "no smart card in slot 1")
+    assert (received.code, received.domain, str(received)) == ("card-missing", "pardus-connector-smartcard", "no smart card in slot 1")
 
 
-@pytest.mark.parametrize("name", ["Problem", "utils", "annotations", "N_", "PactError", "x.y"])
+@pytest.mark.parametrize("name", ["Problem", "utils", "annotations", "N_", "PardusConnectorError", "x.y"])
 def test_an_error_name_is_only_ever_an_error(name):
-    received = wire.unpack_error(f"tr.org.pardus.pact.Error.{name}", {"template": "text", "values": {}})
-    assert isinstance(received, PactError)
+    received = wire.unpack_error(f"tr.org.pardus.connector.Error.{name}", {"template": "text", "values": {}})
+    assert isinstance(received, PardusConnectorError)
     assert str(received) == "text"
 
 
 def test_a_class_name_that_dbus_cant_carry():
-    cls = type("Hata\u015f", (PactError,), {})
-    assert wire.pack_error(cls())[0] == "tr.org.pardus.pact.Error.PactError"
+    cls = type("Hata\u015f", (PardusConnectorError,), {})
+    assert wire.pack_error(cls())[0] == "tr.org.pardus.connector.Error.PardusConnectorError"

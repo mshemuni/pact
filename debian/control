@@ -1,4 +1,4 @@
-Source: pact
+Source: pardus-connector
 Section: net
 Priority: optional
 Maintainer: Mohammad NIAEI <m.shemuni@gmail.com>
@@ -18,12 +18,12 @@ Build-Depends:
  python3-impacket <!nocheck>,
  python3-pytest <!nocheck>,
 Standards-Version: 4.7.2
-Homepage: https://github.com/mshemuni/pact
-Vcs-Browser: https://github.com/mshemuni/pact
-Vcs-Git: https://github.com/mshemuni/pact.git
+Homepage: https://github.com/mshemuni/pardus-connector
+Vcs-Browser: https://github.com/mshemuni/pardus-connector
+Vcs-Git: https://github.com/mshemuni/pardus-connector.git
 Rules-Requires-Root: no
 
-Package: pact
+Package: pardus-connector
 Architecture: all
 Depends:
  acl,
@@ -43,13 +43,29 @@ Recommends:
  python3-impacket,
 Conflicts:
  pardus-8021x,
+Breaks:
+ pact (<< 0.2.0~),
+Replaces:
+ pact (<< 0.2.0~),
 Description: 802.1X network authentication for Pardus
- pact manages 802.1X authentication on cable and Wi-Fi, for the machine and
- for its users, through NetworkManager. A daemon on the system bus keeps the
- profiles and connects them; polkit decides who may change which profile.
+ pardus-connector manages 802.1X authentication on cable and Wi-Fi, for the
+ machine and for its users, through NetworkManager. A daemon on the system bus
+ keeps the profiles and connects them; polkit decides who may change which
+ profile.
  .
  Authentication methods are pluggable connectors: none, a username and
- password, a certificate, and a machine certificate that pact requests from
- Active Directory Certificate Services itself and renews in time.
+ password, a certificate, and a machine certificate that pardus-connector
+ requests from Active Directory Certificate Services itself and renews in time.
  .
- This package has the daemon, the command pact and pact's own connectors.
+ This package has the daemon, the command pardus-connector and the connectors
+ that come with it. Until version 0.2.0 it was called pact.
+
+Package: pact
+Architecture: all
+Section: oldlibs
+Depends:
+ pardus-connector,
+ ${misc:Depends},
+Description: transitional package for pardus-connector
+ pact is called pardus-connector now. This empty package brings
+ pardus-connector to the PCs that have pact, and can be removed afterwards.

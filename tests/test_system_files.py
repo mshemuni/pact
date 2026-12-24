@@ -5,8 +5,8 @@ import re
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-from pact import utils as root_utils
-from pact.daemon import utils
+from pardus_connector import utils as root_utils
+from pardus_connector.daemon import utils
 
 SYSTEM = Path(__file__).parents[1] / "system"
 LANG = "{http://www.w3.org/XML/1998/namespace}lang"
@@ -49,18 +49,18 @@ def test_only_root_can_have_the_name_and_everyone_can_call_it():
 
 
 def test_the_daemon_starts_at_boot_and_when_it_is_called():
-    unit = read_unit("pact.service")
+    unit = read_unit("pardus-connector.service")
     assert unit["Install"]["WantedBy"] == "multi-user.target"
     assert unit["Service"]["BusName"] == utils.BUS_NAME
-    assert unit["Service"]["ExecStart"].endswith(" -m pact.daemon")
+    assert unit["Service"]["ExecStart"].endswith(" -m pardus_connector.daemon")
     assert unit["Service"]["Restart"] == "on-failure"
     assert unit["Service"]["KillMode"] == "mixed"  # nmcli may finish
     activation = read_unit(f"{utils.BUS_NAME}.service")["D-BUS Service"]
-    assert (activation["Name"], activation["SystemdService"]) == (utils.BUS_NAME, "pact.service")
+    assert (activation["Name"], activation["SystemdService"]) == (utils.BUS_NAME, "pardus-connector.service")
 
 
 def test_the_daemon_may_write_where_it_keeps_its_files():
-    service = read_unit("pact.service")["Service"]
+    service = read_unit("pardus-connector.service")["Service"]
     writable = [Path("/etc") / service["ConfigurationDirectory"], Path("/var/lib") / service["StateDirectory"]]
     writable += [Path("/run") / service["RuntimeDirectory"]]
     writable += [Path(path) for path in re.split(r"\s+-?", service["ReadWritePaths"].lstrip("-"))]
@@ -70,19 +70,19 @@ def test_the_daemon_may_write_where_it_keeps_its_files():
 
 
 def test_certificates_are_renewed_every_day_and_after_the_pc_was_off():
-    timer = read_unit("pact-renew.timer")
+    timer = read_unit("pardus-connector-renew.timer")
     assert timer["Timer"]["OnCalendar"] == "daily"
     assert timer["Timer"]["Persistent"] == "yes"
     assert timer["Timer"]["RandomizedDelaySec"]
     assert timer["Install"]["WantedBy"] == "timers.target"
-    service = read_unit("pact-renew.service")["Service"]
+    service = read_unit("pardus-connector-renew.service")["Service"]
     assert service["Type"] == "oneshot"
-    assert service["ExecStart"].endswith(" -m pact.cli certificate renew --due")
+    assert service["ExecStart"].endswith(" -m pardus_connector.cli certificate renew --due")
 
 
 def test_users_pass_through_the_state_directory_but_nothing_else_is_open():
     """#90: a named user reaches their profile's public certificates; everything else stays root-only."""
-    service = read_unit("pact.service")["Service"]
+    service = read_unit("pardus-connector.service")["Service"]
     assert service["StateDirectoryMode"] == "0711"  # pass, but not list
     assert service["RuntimeDirectoryMode"] == "0700"
     assert service["UMask"] == "0077"

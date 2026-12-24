@@ -55,8 +55,8 @@ cover/
 # Translations
 *.mo
 *.pot
-# pact: the translation template is committed (CONTRIBUTING.md)
-!/po/pact.pot
+# pardus-connector: the translation template is committed (CONTRIBUTING.md)
+!/po/pardus-connector.pot
 
 # Django stuff:
 *.log
@@ -224,5 +224,5 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# pact: local reference material (existing code, certificates, site config); never commit
+# pardus-connector: local reference material (existing code, certificates, site config); never commit
 /data/

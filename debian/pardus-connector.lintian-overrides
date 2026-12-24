@@ -1,0 +1,4 @@
+# postrm runs a Python script from a here-document; lintian reads its lines as shell.
+pardus-connector: possible-bashism-in-maintainer-script * [postrm:*]
+# postinst clears the failed state of pact's old timer; deb-systemd-invoke has no reset-failed.
+pardus-connector: maintainer-script-calls-systemctl [postinst:*]

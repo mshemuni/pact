@@ -1,50 +1,59 @@
-# pact
+# pardus-connector
 Pardus Connectivity
 
-pact manages 802.1X network authentication on Pardus, on cable and Wi-Fi, for the machine and for its users. It is in development. The design is in [todo.md](todo.md).
+pardus-connector manages 802.1X network authentication on Pardus, on cable and Wi-Fi, for the machine and for its users. It is in development. The design is in [todo.md](todo.md).
 
 ## Installing
 
-pact is installed from its Debian package, for Pardus 25. Build it as [CONTRIBUTING.md](CONTRIBUTING.md#debian-package) says, then install it with its dependencies, which all come from the Pardus repositories:
+pardus-connector is installed from its Debian package, for Pardus 25. Build it as [CONTRIBUTING.md](CONTRIBUTING.md#debian-package) says, then install it with its dependencies, which all come from the Pardus repositories:
 
 ```bash
-sudo apt install ./pact_0.1.0_all.deb
+sudo apt install ./pardus-connector_0.2.0_all.deb
 ```
 
-The daemon (`pact.service`) and the daily renewal timer (`pact-renew.timer`) are enabled and started. Until a profile is created, nothing about the network changes. pact can't be installed together with `pardus-8021x`.
+The daemon (`pardus-connector.service`) and the daily renewal timer (`pardus-connector-renew.timer`) are enabled and started. Until a profile is created, nothing about the network changes. pardus-connector can't be installed together with `pardus-8021x`.
 
-Upgrading restarts the daemon, and connections stay up. Removing pact (`apt remove pact`) leaves its connections, profiles and certificates, so the PC stays on the network. Purging it (`apt purge pact`) also deletes pact's own NetworkManager connections, `/etc/pact` and `/var/lib/pact`. The backups in `/var/backups/pact` always stay, also of the connections that purging deleted.
+Upgrading restarts the daemon, and connections stay up. Removing pardus-connector (`apt remove pardus-connector`) leaves its connections, profiles and certificates, so the PC stays on the network. Purging it (`apt purge pardus-connector`) also deletes pardus-connector's own NetworkManager connections, `/etc/pardus-connector` and `/var/lib/pardus-connector`. The backups in `/var/backups/pardus-connector` always stay, also of the connections that purging deleted.
 
-## The command `pact`
+### Upgrading from `pact`
 
-```bash
-pact connectors
-```
+Until version 0.2.0, pardus-connector was called `pact`. Installing `pardus-connector` on a PC with `pact` 0.1.0 replaces it and takes over its profiles, settings, certificates and backups, after backing them up. The connection in use stays up. Where the packages come from a repository, `apt upgrade` does this by itself, through an empty package `pact` that can be removed afterwards.
 
-```bash
-pact create office --wired eno1 --connector user-password --identity alice@example.org --ca-cert ca.pem --server-name radius.example.org
-```
+- The command is `pardus-connector` now; there is no command `pact` any more.
+- The settings are in `/etc/pardus-connector/pardus-connector.ini`. Without a `cable_prefix` there, cable connections are now called `pardus-connector-eno1` instead of `pact-eno1`.
+- `/var/lib/pact` stays as a link to `/var/lib/pardus-connector`, because a connection in use has the old paths of its files until it is next activated. Purging `pardus-connector` removes it. If you installed the package file by hand, purging `pact` removes it too: reboot or reconnect before that.
+- What you set up elsewhere under the old names isn't taken over, such as your own polkit rules for `tr.org.pardus.pact.*` (now `tr.org.pardus.connector.*`), changes to `pact.service` or a disabled `pact-renew.timer`.
 
-```bash
-pact status office
-```
-
-On a machine that is joined to an Active Directory domain, pact can request the machine's certificate itself and renew it in time:
+## The command `pardus-connector`
 
 ```bash
-sudo pact create office --machine --wired eno1 --connector enrolled-certificate --ca-host ca1.example.org --ca-name "Example CA" --template Machine --controller dc1.example.org --issuer issuing-ca.pem --ca-cert radius-ca.pem --server-name radius.example.org
+pardus-connector connectors
 ```
 
 ```bash
-pact certificate
+pardus-connector create office --wired eno1 --connector user-password --identity alice@example.org --ca-cert ca.pem --server-name radius.example.org
 ```
-
-The PC must reach the domain and the CA when the profile is created. `pact-renew.timer` checks every day whether the certificate has to be renewed.
-
-If Active Directory has only the machine's short name, the CA would put that name in the certificate, so pact requests none. An administrator can correct it, after a yes/no question:
 
 ```bash
-sudo pact fix dns-hostname
+pardus-connector status office
 ```
 
-`pact create` asks for the password, which is never accepted as an argument. `pact --help` lists every command, and `pact --language tr` speaks Turkish.
+On a machine that is joined to an Active Directory domain, pardus-connector can request the machine's certificate itself and renew it in time:
+
+```bash
+sudo pardus-connector create office --machine --wired eno1 --connector enrolled-certificate --ca-host ca1.example.org --ca-name "Example CA" --template Machine --controller dc1.example.org --issuer issuing-ca.pem --ca-cert radius-ca.pem --server-name radius.example.org
+```
+
+```bash
+pardus-connector certificate
+```
+
+The PC must reach the domain and the CA when the profile is created. `pardus-connector-renew.timer` checks every day whether the certificate has to be renewed.
+
+If Active Directory has only the machine's short name, the CA would put that name in the certificate, so pardus-connector requests none. An administrator can correct it, after a yes/no question:
+
+```bash
+sudo pardus-connector fix dns-hostname
+```
+
+`pardus-connector create` asks for the password, which is never accepted as an argument. `pardus-connector --help` lists every command, and `pardus-connector --language tr` speaks Turkish.

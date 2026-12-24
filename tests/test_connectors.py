@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-import pact.connectors.base as base
-from pact.connectors import (
+import pardus_connector.connectors.base as base
+from pardus_connector.connectors import (
     Connector,
     EapMethod,
     EapSettings,
@@ -15,9 +15,9 @@ from pact.connectors import (
     Scope,
     discover,
 )
-from pact.connectors import utils as connector_utils
-from pact.utils import Checker as RootChecker
-from pact.utils import Fixer as RootFixer
+from pardus_connector.connectors import utils as connector_utils
+from pardus_connector.utils import Checker as RootChecker
+from pardus_connector.utils import Fixer as RootFixer
 
 
 class Dummy(Connector):
@@ -72,7 +72,7 @@ def settings(ca_cert):
 def test_connector_utils_subclass_the_root_ones():
     assert issubclass(connector_utils.Fixer, RootFixer)
     assert issubclass(connector_utils.Checker, RootChecker)
-    assert connector_utils.ENTRY_POINT_GROUP == "pact.connectors"
+    assert connector_utils.ENTRY_POINT_GROUP == "pardus_connector.connectors"
 
 
 # --- Field --------------------------------------------------------------------
@@ -183,7 +183,7 @@ def ttls(**overrides):
         "inner_method": "pap",
         "identity": "alice",
         "password": "s3cret-value",
-        "ca_cert": "/etc/pact/ca.pem",
+        "ca_cert": "/etc/pardus-connector/ca.pem",
         "server_name": "radius.example.org",
     }
     values.update(overrides)
@@ -194,10 +194,10 @@ def tls(**overrides):
     values = {
         "method": "tls",
         "identity": "host/pc1.example.org",
-        "client_cert": "/var/lib/pact/cert.pem",
-        "private_key": "/var/lib/pact/key.pem",
+        "client_cert": "/var/lib/pardus-connector/cert.pem",
+        "private_key": "/var/lib/pardus-connector/key.pem",
         "private_key_password": "key-s3cret",
-        "ca_cert": "/etc/pact/ca.pem",
+        "ca_cert": "/etc/pardus-connector/ca.pem",
         "server_name": "radius.example.org",
     }
     values.update(overrides)
@@ -237,7 +237,7 @@ def test_invalid_eap_settings_are_refused(build):
 
 def test_valid_eap_settings():
     assert ttls(method="peap", inner_method="mschapv2").method is EapMethod.PEAP
-    assert tls().private_key == Path("/var/lib/pact/key.pem")
+    assert tls().private_key == Path("/var/lib/pardus-connector/key.pem")
 
 
 def test_secrets_are_hidden_in_repr():
@@ -289,7 +289,7 @@ def test_discover(monkeypatch, caplog):
     with caplog.at_level(logging.ERROR):
         found = discover()
 
-    assert groups == ["pact.connectors"]
+    assert groups == ["pardus_connector.connectors"]
     assert found == {"dummy": Dummy, "other": Other}
     skipped = " ".join(r.getMessage() for r in caplog.records)
     for name in ("broken", "not-a-connector", "misnamed"):

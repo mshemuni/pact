@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Who may change pardus-connector's profiles (Q51).
+     It goes to /usr/share/polkit-1/actions/tr.org.pardus.connector.policy. -->
+<policyconfig>
+  <vendor>pardus-connector</vendor>
+  <vendor_url>https://github.com/mshemuni/pardus-connector</vendor_url>
+
+  <!-- As NetworkManager does for a user's own connections: allowed at the machine,
+       and with your own password when you are logged in remotely. -->
+  <action id="tr.org.pardus.connector.own-profiles">
+    <description>Change your own network authentication profiles</description>
+    <description xml:lang="tr">Kendi ağ kimlik doğrulama profillerinizi değiştirme</description>
+    <message>Authentication is required to change your own network authentication profiles</message>
+    <message xml:lang="tr">Kendi ağ kimlik doğrulama profillerinizi değiştirmek için kimlik doğrulaması gerekiyor</message>
+    <defaults>
+      <allow_any>auth_self_keep</allow_any>
+      <allow_inactive>yes</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+
+  <!-- An administrator's password, which can be typed in anyone's session. -->
+  <action id="tr.org.pardus.connector.all-profiles">
+    <description>Read or change any network authentication profile</description>
+    <description xml:lang="tr">Tüm ağ kimlik doğrulama profillerini okuma veya değiştirme</description>
+    <message>Authentication is required to read or change the network authentication profiles of the machine or of other users</message>
+    <message xml:lang="tr">Makinenin veya diğer kullanıcıların ağ kimlik doğrulama profillerini okumak ya da değiştirmek için kimlik doğrulaması gerekiyor</message>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

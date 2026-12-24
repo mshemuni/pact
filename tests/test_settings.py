@@ -1,16 +1,16 @@
-"""Tests for pact's settings file. It is written to a temporary directory."""
+"""Tests for pardus-connector's settings file. It is written to a temporary directory."""
 
 import logging
 
 import pytest
 
-from pact import settings, utils
-from pact.settings import Settings
+from pardus_connector import settings, utils
+from pardus_connector.settings import Settings
 
 
 @pytest.fixture(autouse=True)
 def settings_file(tmp_path, monkeypatch):
-    path = tmp_path / "etc" / "pact.ini"
+    path = tmp_path / "etc" / "pardus-connector.ini"
     path.parent.mkdir(mode=0o755)
     monkeypatch.setattr(utils, "SETTINGS_FILE", path)
     return path
@@ -32,9 +32,9 @@ def test_the_cable_prefix(settings_file, caplog):
 
 
 def test_without_a_file_every_setting_has_its_default(settings_file, caplog):
-    assert settings.load() == Settings(cable_prefix="pact")
-    settings_file.parent.rmdir()  # not even /etc/pact
-    assert settings.load() == Settings(cable_prefix="pact")
+    assert settings.load() == Settings(cable_prefix="pardus-connector")
+    settings_file.parent.rmdir()  # not even /etc/pardus-connector
+    assert settings.load() == Settings(cable_prefix="pardus-connector")
     assert problems(caplog) == []
 
 

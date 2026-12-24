@@ -10,15 +10,15 @@ from pathlib import Path
 
 import pytest
 
-from pact import utils
-from pact.backends import State
-from pact.connectors import Connector, Field, FieldKind, Problem, Scope
-from pact.connectors.password import UserPassword
-from pact.errors import AuthenticationFailed, AuthenticationTimeout, BackupFailed, OnlyTheirOwn
-from pact.i18n import N_, resolve_language, translate, translator
+from pardus_connector import utils
+from pardus_connector.backends import State
+from pardus_connector.connectors import Connector, Field, FieldKind, Problem, Scope
+from pardus_connector.connectors.password import UserPassword
+from pardus_connector.errors import AuthenticationFailed, AuthenticationTimeout, BackupFailed, OnlyTheirOwn
+from pardus_connector.i18n import N_, resolve_language, translate, translator
 
 ROOT = Path(__file__).resolve().parents[1]
-POT = ROOT / "po" / "pact.pot"
+POT = ROOT / "po" / "pardus-connector.pot"
 TR_PO = ROOT / "po" / "tr.po"
 
 
@@ -27,7 +27,7 @@ def need(tool):
         pytest.skip(f"needs {tool} (gettext)")
 
 
-def compile_po(po: Path, locale_dir: Path, language: str, domain: str = "pact") -> Path:
+def compile_po(po: Path, locale_dir: Path, language: str, domain: str = "pardus-connector") -> Path:
     need("msgfmt")
     mo = locale_dir / language / "LC_MESSAGES" / f"{domain}.mo"
     mo.parent.mkdir(parents=True, exist_ok=True)
@@ -119,8 +119,8 @@ def test_error_message_in_turkish(turkish):
 
 def test_what_to_do_after_a_refusal_in_turkish(turkish):
     text = UserPassword.after_refusal
-    assert translate(text, None, values={"profile": "office"}) == "If your password changed, enter the new one with `pact change office --ask-password`."  # fmt: skip
-    assert translate(text, "tr", values={"profile": "office"}) == "Parolanız değiştiyse yenisini `pact change office --ask-password` ile girin."  # fmt: skip
+    assert translate(text, None, values={"profile": "office"}) == "If your password changed, enter the new one with `pardus-connector change office --ask-password`."  # fmt: skip
+    assert translate(text, "tr", values={"profile": "office"}) == "Parolanız değiştiyse yenisini `pardus-connector change office --ask-password` ile girin."  # fmt: skip
 
 
 def test_a_value_used_twice_in_turkish(turkish):
@@ -153,7 +153,7 @@ class Thing(Connector):
     label = N_("Thing")
     scopes = frozenset({Scope.USER})
     fields = (Field("colour", FieldKind.CHOICE, N_("Colour"), choices=("red", "blue")),)
-    domain = "pact-thing"
+    domain = "pardus-connector-thing"
 
     def build(self, settings, scope):
         return None
@@ -168,23 +168,23 @@ def test_validate_problems_in_turkish(turkish):
 
 
 def test_a_connector_translates_its_own_texts_in_its_own_domain(turkish, tmp_path):
-    po = tmp_path / "pact-thing.po"
+    po = tmp_path / "pardus-connector-thing.po"
     po.write_text(
         'msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n\n'
         'msgid "Colour"\nmsgstr "Renk"\n\n'
         'msgid "{colour} is out of stock"\nmsgstr "{colour} stokta yok"\n',
         encoding="utf-8",
     )
-    compile_po(po, turkish, "tr", domain="pact-thing")
+    compile_po(po, turkish, "tr", domain="pardus-connector-thing")
     thing = Thing()
 
     own = thing.problem("colour", N_("{colour} is out of stock"), colour="red")
-    assert own.domain == "pact-thing"
+    assert own.domain == "pardus-connector-thing"
     assert own.message("tr") == "red stokta yok"
     assert translate(Thing.fields[0].label, "tr", Thing.domain) == "Renk"
-    # The base checks stay in pact's domain, even in another package's connector.
+    # The base checks stay in pardus-connector's domain, even in another package's connector.
     (required,) = thing.validate({})
-    assert required.domain == "pact"
+    assert required.domain == "pardus-connector"
     assert required.message("tr") == "zorunlu"
 
 
@@ -228,7 +228,7 @@ def test_without_values_braces_are_left_alone():
 
 def test_pot_is_up_to_date(tmp_path):
     need("xgettext")
-    fresh = tmp_path / "pact.pot"
+    fresh = tmp_path / "pardus-connector.pot"
     sources = sorted(str(path) for path in (ROOT / "src").rglob("*.py"))
     subprocess.run(
         ["xgettext", "--language=Python", "--keyword=N_", "--from-code=UTF-8", "--no-wrap",
@@ -240,7 +240,7 @@ def test_pot_is_up_to_date(tmp_path):
 
 def test_turkish_translates_every_text(tmp_path):
     texts = msgids(POT)
-    assert texts, "po/pact.pot is empty"
+    assert texts, "po/pardus-connector.pot is empty"
     assert set(msgids(TR_PO)) == set(texts), "run the msgmerge command in CONTRIBUTING.md"
 
     with open(compile_po(TR_PO, tmp_path, "tr"), "rb") as mo:

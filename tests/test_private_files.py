@@ -5,8 +5,8 @@ A fake helper stands in for NetworkManager's: nothing touches the system.
 
 import pytest
 
-from pact.backends import supplicant
-from pact.backends import utils as backends_utils
+from pardus_connector.backends import supplicant
+from pardus_connector.backends import utils as backends_utils
 
 # NetworkManager's helper, as each version answers: it reads its command from standard input.
 HELPER = """#!/bin/sh

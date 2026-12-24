@@ -12,12 +12,12 @@ from conftest import DER
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
-from pact.certificate_store import CertificateStore
-from pact.enrollment import AdcsSettings, AdcsSource, adcs, kerberos, utils
-from pact.enrollment.adcs import Exchange, talk_to_ca
-from pact.enrollment.kerberos import Account
-from pact.enrollment.utils import Checker, Fixer
-from pact.errors import (
+from pardus_connector.certificate_store import CertificateStore
+from pardus_connector.enrollment import AdcsSettings, AdcsSource, adcs, kerberos, utils
+from pardus_connector.enrollment.adcs import Exchange, talk_to_ca
+from pardus_connector.enrollment.kerberos import Account
+from pardus_connector.enrollment.utils import Checker, Fixer
+from pardus_connector.errors import (
     CertificateOutcomeUnknown,
     CertificateRejected,
     CertificateRequestPending,

@@ -30,12 +30,12 @@ jobs:
       - name: Run the tests as an ordinary user
         run: |
           useradd --create-home tester
-          cp -r . /home/tester/pact && chown -R tester: /home/tester/pact
-          su tester -c 'cd ~/pact \
+          cp -r . /home/tester/pardus-connector && chown -R tester: /home/tester/pardus-connector
+          su tester -c 'cd ~/pardus-connector \
             && /usr/bin/python3 -m venv --system-site-packages .venv \
             && .venv/bin/pip install --quiet --no-deps --no-build-isolation -e . \
             && .venv/bin/python -m pytest -ra --junitxml=report.xml'
-          cp /home/tester/pact/report.xml .
+          cp /home/tester/pardus-connector/report.xml .
       - name: Fail if a test was skipped
         run: python3 .github/no_skips.py report.xml
 
@@ -82,23 +82,25 @@ jobs:
         run: |
           DEBIAN_FRONTEND=noninteractive mk-build-deps --install --remove \
             --tool 'apt-get -y -qq --no-install-recommends' debian/control >/dev/null
-          rm -f pact-build-deps_*
+          rm -f pardus-connector-build-deps_*
           useradd --create-home builder
-          mkdir /home/builder/build && cp -r . /home/builder/build/pact && chown -R builder: /home/builder/build
-          su builder -c 'cd ~/build/pact && dpkg-buildpackage -us -uc -b'
-          mkdir out && cp /home/builder/build/pact_*.deb out/
+          mkdir /home/builder/build && cp -r . /home/builder/build/pardus-connector && chown -R builder: /home/builder/build
+          su builder -c 'cd ~/build/pardus-connector && dpkg-buildpackage -us -uc -b'
+          mkdir out && cp /home/builder/build/*.deb out/
       - name: Lintian
-        run: su builder -c 'lintian --info --fail-on error ~/build/pact_*.deb'
+        run: su builder -c 'lintian --info --fail-on error ~/build/*.deb'
       - name: Install it on a clean system
         run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./out/pardus-connector_*.deb >/dev/null
+          test ! -e /var/lib/pact  # nothing to take over (#100)
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./out/pact_*.deb >/dev/null
-          pact --language en --help >/dev/null
-          pact --language tr --help >/dev/null
-          python3 -I -c 'import pact.daemon.service, pact.cli.commands'
+          pardus-connector --language en --help >/dev/null
+          pardus-connector --language tr --help >/dev/null
+          python3 -I -c 'import pardus_connector.daemon.service, pardus_connector.cli.commands'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deb
-          path: out/pact_*.deb
+          path: out/*.deb
           if-no-files-found: error
 
   release:
@@ -114,9 +116,10 @@ jobs:
           name: deb
       - name: Check that the tag names the package's version
         run: |
-          ls pact_*.deb
-          test -f "pact_${GITHUB_REF_NAME#v}_all.deb"
-      - name: Attach the package to a release
+          ls *.deb
+          test -f "pardus-connector_${GITHUB_REF_NAME#v}_all.deb"
+          test -f "pact_${GITHUB_REF_NAME#v}_all.deb"  # brings it to PCs with pact 0.1.0 (#100)
+      - name: Attach the packages to a release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" pact_*.deb --repo "$GITHUB_REPOSITORY" --title "pact ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" *.deb --repo "$GITHUB_REPOSITORY" --title "pardus-connector ${GITHUB_REF_NAME#v}" --generate-notes

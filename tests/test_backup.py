@@ -4,10 +4,10 @@ import stat
 
 import pytest
 
-import pact.backup as backup_module
-from pact import utils
-from pact.backup import backup
-from pact.errors import BackupFailed
+import pardus_connector.backup as backup_module
+from pardus_connector import utils
+from pardus_connector.backup import backup
+from pardus_connector.errors import BackupFailed
 
 
 @pytest.fixture
@@ -102,4 +102,4 @@ def test_unreadable_file_raises_backup_failed(backup_dir, system_file):
 
 
 def test_default_backup_dir():
-    assert str(utils.BACKUP_DIR) == "/var/backups/pact"
+    assert str(utils.BACKUP_DIR) == "/var/backups/pardus-connector"

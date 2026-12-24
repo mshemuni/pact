@@ -1,14 +1,14 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: pact
-Upstream-Contact: https://github.com/mshemuni/pact/issues
-Source: https://github.com/mshemuni/pact
+Upstream-Name: pardus-connector
+Upstream-Contact: https://github.com/mshemuni/pardus-connector/issues
+Source: https://github.com/mshemuni/pardus-connector
 
 Files: *
-Copyright: 2026 the pact authors
+Copyright: 2026 the pardus-connector authors
 License: AGPL-3.0-or-later
 
-Files: src/pact/enrollment/icpr.py
-Copyright: 2026 the pact authors
+Files: src/pardus_connector/enrollment/icpr.py
+Copyright: 2026 the pardus-connector authors
            2021 ly4k
 Comment: The MS-ICPR structures and the way they are filled in follow certipy
  (https://github.com/ly4k/Certipy), certipy/lib/req.py and certipy/lib/rpc.py.

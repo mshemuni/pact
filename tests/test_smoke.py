@@ -1,4 +1,4 @@
 def test_import():
-    import pact
+    import pardus_connector
 
-    assert pact.__name__ == "pact"
+    assert pardus_connector.__name__ == "pardus_connector"

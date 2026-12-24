@@ -5,7 +5,7 @@ import pytest
 from conftest import DER, PEM
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
-from pact.certificates import Finding, Part, check_client_certificate, holds_key
+from pardus_connector.certificates import Finding, Part, check_client_certificate, holds_key
 
 KEY_PASSWORD = "k3y-s3cret"
 
