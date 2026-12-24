@@ -51,6 +51,14 @@ NO_ANSWER = """\
 eno1: Associated with 01:80:c2:00:00:03
 eno1: CTRL-EVENT-EAP-FAILURE EAP authentication failed
 """
+# A RADIUS policy refused the certificate after the TLS handshake, which it doesn't say (#73).
+REFUSED_BY_POLICY = """\
+eno1: CTRL-EVENT-EAP-STARTED EAP authentication started
+eno1: CTRL-EVENT-EAP-METHOD EAP vendor 0 method 13 (TLS) selected
+eno1: CTRL-EVENT-EAP-PEER-CERT depth=1 subject='/CN=Example Issuing CA' hash=6cc03cfb955901d8
+eno1: CTRL-EVENT-EAP-PEER-CERT depth=0 subject='' hash=291bd089e23859ff
+eno1: CTRL-EVENT-EAP-PEER-ALT depth=0 DNS:radius.example.org
+"""
 NO_SECRETS = """\
 Warning: password for '802-1x.identity' not given in 'passwd-file' and nmcli cannot ask without '--ask' option.
 Error: Connection activation failed: Secrets were required, but not provided
@@ -269,7 +277,7 @@ def backend(fake, logins):
         run=fake,
         machine_id=MACHINE_ID,
         host_name=lambda: HOST_NAME,
-        supplicant_log=lambda since: fake.supplicant_log,
+        supplicant_log=lambda since, until: fake.supplicant_log,
         supplicant_feed=fake.follow,
         logins=logins,
     )
@@ -535,6 +543,7 @@ def test_no_answer_raises_authentication_timeout_on_pardus_25(fake, backend, log
     [
         (REFUSED, "the login was refused"),
         (WRONG_SERVER, "the server's certificate was not accepted (Domain mismatch)"),
+        (REFUSED_BY_POLICY, "the login was refused: no success after the server's certificate was accepted"),
     ],
 )
 def test_a_refusal_raises_authentication_failed_on_pardus_25(fake, backend, log, reason):
@@ -557,14 +566,15 @@ def test_a_quick_failure_isnt_called_a_timeout(fake, backend):
     assert raised.value.values == {"interface": "eno1", "reason": "Secrets were required, but not provided"}
 
 
-def test_only_messages_since_the_connection_started_count(fake, backend):
+def test_only_messages_of_this_login_count(fake, backend):
+    """NetworkManager may be at the next login by the time they are read."""
     asked = []
-    backend._supplicant_log = lambda since: asked.append(since) or NO_ANSWER
+    backend._supplicant_log = lambda since, until: asked.append((since, until)) or NO_ANSWER
     fake.fail_like_nm_1_52("")
     start = fake.clock
     with pytest.raises(AuthenticationTimeout):
         backend.apply(WIRED, MACHINE, ttls())
-    assert asked == [start]
+    assert asked == [(start, start + 75)]
 
 
 def test_previous_settings_that_dont_connect_either_are_kept_and_logged(fake, backend, caplog):
@@ -666,10 +676,10 @@ def test_status_after_a_failed_login_and_after_one_that_works(fake, backend, log
     fake.device_info["eno1"] = {"GENERAL.STATE": "30 (disconnected)", "GENERAL.REASON": "0 (No reason given)"}
     assert backend.status(WIRED, MACHINE) == Status(State.DISCONNECTED)
 
-    logins.failed(uid, "the login was refused")
-    assert backend.status(WIRED, MACHINE) == Status(State.FAILED, "the login was refused")
+    logins.failed(uid, "the login was refused", refused=True)
+    assert backend.status(WIRED, MACHINE) == Status(State.FAILED, "the login was refused", refused=True)
     fake.activate("eno1", uid, "50 (connecting (configuring))")  # NetworkManager tries again
-    assert backend.status(WIRED, MACHINE) == Status(State.CONNECTING, "the login was refused")
+    assert backend.status(WIRED, MACHINE) == Status(State.CONNECTING, "the login was refused", refused=True)
     fake.activate("eno1", uid)
     logins.worked(uid)
     assert backend.status(WIRED, MACHINE) == Status(State.CONNECTED)
@@ -1085,9 +1095,12 @@ ANOTHER_DEVICE = REFUSED.replace("eno1", "eno2")
 STILL_RUNNING = REFUSED.replace("eno1: CTRL-EVENT-EAP-FAILURE EAP authentication failed\n", "")
 
 
-@pytest.mark.parametrize("log", [NO_ANSWER, ANOTHER_DEVICE, STILL_RUNNING, "", "x\n: \neno1\neno1: \n"])
+@pytest.mark.parametrize("log", [NO_ANSWER, ANOTHER_DEVICE, STILL_RUNNING, REFUSED_BY_POLICY, "", "x\n: \neno1\neno1: \n"])
 def test_nothing_else_ends_a_users_login(fake, both, log):
-    """A failure without a start is from an earlier login, or wpa_supplicant only gave up waiting."""
+    """A failure without a start is from an earlier login, or wpa_supplicant only gave up waiting.
+
+    While the login runs, its success may still come after the server's certificate.
+    """
     fake.live, fake.live_ending = [log], "timeout"
     fake.up_seconds, fake.fail_reason, fake.fail_error = 45, "0 (No reason given)", NO_SECRETS
     fake.supplicant_log = NO_ANSWER
@@ -1283,10 +1296,11 @@ def test_the_supplicant_log_is_read_from_the_journal(monkeypatch):
         return subprocess.CompletedProcess(command, 0, REFUSED if "--unit" in command else "", "")
 
     monkeypatch.setattr(supplicant.subprocess, "run", fake_run)
-    assert supplicant.read_supplicant_log(1797834000.25) == REFUSED
+    assert supplicant.read_supplicant_log(1797834000.25, 1797834075.5) == REFUSED
     assert commands[0] == ["journalctl", "--sync"]
     assert commands[1][0] == "journalctl"
-    assert commands[1][-4:] == ["--unit", "wpa_supplicant", "--since", "@1797834000.250000"]
+    assert commands[1][-6:-2] == ["--unit", "wpa_supplicant", "--since", "@1797834000.250000"]
+    assert commands[1][-2:] == ["--until", "@1797834075.600000"]  # its last messages may take a moment to get there
 
 
 def test_the_supplicant_log_is_followed_until_the_login_is_over(monkeypatch):

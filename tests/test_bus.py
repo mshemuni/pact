@@ -521,7 +521,7 @@ DEVICE = f"/{NM.replace('.', '/')}/Devices/2"
 
 def test_logins_are_followed_across_a_restart_of_networkmanager(connect):
     logins, listener, nm = Logins(), connect(), connect()
-    LoginWatcher(logins, supplicant_log=lambda since: "eno1: CTRL-EVENT-EAP-STARTED x\neno1: CTRL-EVENT-EAP-FAILURE x").start(listener)
+    LoginWatcher(logins, supplicant_log=lambda since, until: "eno1: CTRL-EVENT-EAP-STARTED x\neno1: CTRL-EVENT-EAP-FAILURE x").start(listener)
 
     def active(number):
         return f"/{NM.replace('.', '/')}/ActiveConnection/{number}"

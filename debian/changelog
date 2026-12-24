@@ -8,6 +8,8 @@ pardus-connector (0.2.0) unstable; urgency=medium
   * pact is now a transitional package.
   * `fix dns-hostname` also works on a PC that was joined to the domain under
     its short name (#72). It uses ldapmodify now instead of adcli.
+  * The old certificate also comes back when a RADIUS policy refuses the new
+    one, and when NetworkManager tries the refused login again at once (#73).
 
  -- Mohammad NIAEI <m.shemuni@gmail.com>  Thu, 24 Dec 2026 12:00:00 +0300
 

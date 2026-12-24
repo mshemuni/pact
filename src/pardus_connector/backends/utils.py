@@ -114,6 +114,13 @@ SECRET_FIELDS = {"802-1x.password": "password", "802-1x.private-key-password": "
 # The start of what ``supplicant.refusal`` says when it was this machine that didn't accept the server.
 SERVER_NOT_ACCEPTED = "the server's certificate was not accepted"
 
+# What it says when the server's certificate was accepted, but the login ended without a success (Q80).
+NO_SUCCESS = "the login was refused: no success after the server's certificate was accepted"
+
+# Seconds wpa_supplicant's last messages of a login may take to reach the journal. NetworkManager can start
+# the next login at once, but that takes longer to get to the server's certificate: 0.3 seconds was seen.
+JOURNAL_DELAY = 0.1
+
 
 class Fixer(_Fixer):
     """Backend-specific fixers. Empty for now."""
