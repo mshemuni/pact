@@ -1,0 +1,122 @@
+# Runs every test on the versions Pardus 25 has, builds the Debian package, and attaches it to a
+# release when a version tag is pushed (#71). Third-party actions are pinned to a commit.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  python-3-13:
+    name: Python 3.13 (Debian 13, system packages)
+    runs-on: ubuntu-24.04
+    container: docker.io/library/debian:trixie
+    steps:
+      - name: Install the system's packages
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            git ca-certificates python3 python3-venv python3-pip python3-setuptools python3-pytest \
+            python3-gi gir1.2-glib-2.0 dbus-daemon python3-cryptography python3-click python3-impacket \
+            acl gettext >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the Turkish translations
+        run: msgfmt --check --statistics --output-file=/dev/null po/tr.po
+      - name: Run the tests as an ordinary user
+        run: |
+          useradd --create-home tester
+          cp -r . /home/tester/pact && chown -R tester: /home/tester/pact
+          su tester -c 'cd ~/pact \
+            && /usr/bin/python3 -m venv --system-site-packages .venv \
+            && .venv/bin/pip install --quiet --no-deps --no-build-isolation -e . \
+            && .venv/bin/python -m pytest -ra --junitxml=report.xml'
+          cp /home/tester/pact/report.xml .
+      - name: Fail if a test was skipped
+        run: python3 .github/no_skips.py report.xml
+
+  python-3-12:
+    name: Python 3.12 (venv, PyGObject 3.50.0)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the build tools and dbus-daemon
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            gcc pkg-config libgirepository1.0-dev libcairo2-dev libffi-dev python3-dev dbus-daemon acl gettext python3-venv >/dev/null
+      - name: Set up the venv as CONTRIBUTING.md describes
+        run: |
+          /usr/bin/python3 --version
+          /usr/bin/python3 -m venv .venv
+          .venv/bin/pip install --quiet -e ".[dev]" "click==8.1.8" "PyGObject==3.50.0"
+          .venv/bin/pip install --quiet --no-deps "impacket==0.12.0"
+          .venv/bin/pip install --quiet pyasn1 pyasn1_modules pycryptodomex six
+      - name: Run the tests
+        run: .venv/bin/python -m pytest -ra --junitxml=report.xml
+      - name: Fail if a test was skipped
+        run: .venv/bin/python .github/no_skips.py report.xml
+
+  package:
+    name: Debian package
+    runs-on: ubuntu-24.04
+    container: docker.io/library/debian:trixie
+    steps:
+      - name: Install the build tools
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            git ca-certificates build-essential devscripts equivs lintian >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check that debian/changelog follows pyproject.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
+          changelog=$(dpkg-parsechangelog --show-field Version)
+          echo "pyproject.toml: $version, debian/changelog: $changelog"
+          test "$version" = "$changelog"
+      - name: Build as an ordinary user (the build runs every test)
+        run: |
+          DEBIAN_FRONTEND=noninteractive mk-build-deps --install --remove \
+            --tool 'apt-get -y -qq --no-install-recommends' debian/control >/dev/null
+          rm -f pact-build-deps_*
+          useradd --create-home builder
+          mkdir /home/builder/build && cp -r . /home/builder/build/pact && chown -R builder: /home/builder/build
+          su builder -c 'cd ~/build/pact && dpkg-buildpackage -us -uc -b'
+          mkdir out && cp /home/builder/build/pact_*.deb out/
+      - name: Lintian
+        run: su builder -c 'lintian --info --fail-on error ~/build/pact_*.deb'
+      - name: Install it on a clean system
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./out/pact_*.deb >/dev/null
+          pact --language en --help >/dev/null
+          pact --language tr --help >/dev/null
+          python3 -I -c 'import pact.daemon.service, pact.cli.commands'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deb
+          path: out/pact_*.deb
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [python-3-13, python-3-12, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deb
+      - name: Check that the tag names the package's version
+        run: |
+          ls pact_*.deb
+          test -f "pact_${GITHUB_REF_NAME#v}_all.deb"
+      - name: Attach the package to a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" pact_*.deb --repo "$GITHUB_REPOSITORY" --title "pact ${GITHUB_REF_NAME#v}" --generate-notes
