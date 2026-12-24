@@ -26,6 +26,9 @@ SUCCESS = 0
 FAILURE = 1  # something failed, or `check` found a problem
 WRONG_USAGE = 2
 
+# Click's variable that is set when the shell asks for completions.
+COMPLETE_VARIABLE = "_PARDUS_CONNECTOR_COMPLETE"
+
 # polkit's agent that asks for a password in a terminal, in Debian's package polkitd,
 # and how many seconds it may take to start.
 AGENT = "pkttyagent"

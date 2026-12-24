@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 import click
 
+from pardus_connector import settings
 from pardus_connector import utils as root_utils
 from pardus_connector.cli import utils
 from pardus_connector.cli.agent import Agent
@@ -14,7 +15,7 @@ from pardus_connector.cli.app import App
 from pardus_connector.cli.commands import build
 from pardus_connector.client import Client
 from pardus_connector.errors import PardusConnectorError
-from pardus_connector.i18n import N_, resolve_language
+from pardus_connector.i18n import N_
 
 def main() -> None:
     """The installed command ``pardus-connector``."""
@@ -31,17 +32,19 @@ def main() -> None:
 
 def run(arguments: Sequence[str], client: Client, terminal: bool, agent: Agent | None = None) -> int:
     """Run one command and return its exit code."""
-    setting = _language_option(arguments)
     try:
-        language, wrong = resolve_language(setting), False
+        (language, problems), wrong = settings.choose_language(_language_option(arguments)), False
     except ValueError:
-        language, wrong = resolve_language(), True
+        (language, problems), wrong = settings.choose_language(), True
     os.environ["LANGUAGE"] = language  # for Click and polkit's agent
     gettext.bindtextdomain(root_utils.TEXT_DOMAIN, str(root_utils.LOCALE_DIR))
     gettext.textdomain(root_utils.TEXT_DOMAIN)
 
     app = App(client, language, terminal, agent)
     try:
+        if utils.COMPLETE_VARIABLE not in os.environ:  # pressing Tab prints no warnings
+            for problem in problems:
+                app.say(N_("Warning: {file}: {problem}"), err=True, file=problem.field, problem=problem.message(language))
         if wrong:
             raise click.UsageError(app.text(N_("--language must be auto, en or tr")))
         code = build(app).main(list(arguments), prog_name="pardus-connector", standalone_mode=False)

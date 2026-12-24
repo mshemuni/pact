@@ -41,6 +41,10 @@ CERTIFICATES_DIR = Path("/var/lib/pardus-connector/certificates")
 SETTINGS_FILE = Path("/etc/pardus-connector/pardus-connector.ini")
 CABLE_PREFIX = "pardus-connector"
 CABLE_PREFIX_MAX = 32
+# A user's own settings file, in $XDG_CONFIG_HOME or else ~/.config. Only the language counts there (Q76).
+USER_CONFIG_VARIABLE = "XDG_CONFIG_HOME"
+USER_CONFIG_DIR = ".config"
+USER_SETTINGS_FILE = Path("pardus-connector/pardus-connector.ini")
 
 # The characters allowed in profile names and the cable prefix.
 _NAME_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
@@ -59,6 +63,7 @@ OLD_TEXT_DOMAIN = "pact"
 TEXT_DOMAIN = "pardus-connector"
 LANGUAGES = ("en", "tr")
 DEFAULT_LANGUAGE = "en"
+AUTO_LANGUAGE = "auto"  # the setting that means the locale's language, then English
 LOCALE_DIR = Path("/usr/share/locale")
 LOCALE_VARIABLES = ("LC_ALL", "LC_MESSAGES", "LANG")
 
@@ -75,7 +80,9 @@ PROFILE_FILE_FIELD = "file"
 # SETTINGS_FILE's sections and keys (pardus_connector/settings.py).
 CONNECTIONS_SECTION = "connections"
 CABLE_PREFIX_KEY = "cable_prefix"
-KNOWN_SETTINGS = {CONNECTIONS_SECTION: {CABLE_PREFIX_KEY}}
+GENERAL_SECTION = "general"
+LANGUAGE_KEY = "language"
+KNOWN_SETTINGS = {GENERAL_SECTION: {LANGUAGE_KEY}, CONNECTIONS_SECTION: {CABLE_PREFIX_KEY}}
 
 # The names in a certificate store (pardus_connector/certificate_store.py): a request's directory starts with
 # STORE_PREFIX and holds STORE_KEY, STORE_CERTIFICATE and STORE_RECORD.

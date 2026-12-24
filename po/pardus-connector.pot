@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.2.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-24 11:02+0300\n"
+"POT-Creation-Date: 2026-12-24 12:16+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -169,7 +169,7 @@ msgid "COMMAND [ARGUMENTS]..."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
-msgid "The language of this command's output. By default, the system's."
+msgid "The language of this command's output. By default, the one in the settings files, or else the system's."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
@@ -630,6 +630,11 @@ msgstr ""
 #: src/pardus_connector/cli/commands.py
 #, python-brace-format
 msgid "Warning: the new certificate didn't work for {profiles}, so the old one is still used there; it expires on {time}."
+msgstr ""
+
+#: src/pardus_connector/cli/__main__.py
+#, python-brace-format
+msgid "Warning: {file}: {problem}"
 msgstr ""
 
 #: src/pardus_connector/cli/__main__.py
@@ -1207,11 +1212,11 @@ msgstr ""
 msgid "this network already has a profile for user {user}: {other}"
 msgstr ""
 
-#: src/pardus_connector/profiles.py
+#: src/pardus_connector/profiles.py src/pardus_connector/settings.py
 msgid "must be a regular file that only root can change"
 msgstr ""
 
-#: src/pardus_connector/profiles.py
+#: src/pardus_connector/profiles.py src/pardus_connector/settings.py
 #, python-brace-format
 msgid "can't be read: {reason}"
 msgstr ""
@@ -1227,4 +1232,17 @@ msgstr ""
 
 #: src/pardus_connector/profiles.py
 msgid "a secret can't be kept in a profile file"
+msgstr ""
+
+#: src/pardus_connector/settings.py
+msgid "must be a regular file that only you or root can change"
+msgstr ""
+
+#: src/pardus_connector/settings.py
+#, python-brace-format
+msgid "only [general] language can be set here; ignoring {settings}"
+msgstr ""
+
+#: src/pardus_connector/settings.py
+msgid "language must be auto, en or tr"
 msgstr ""
