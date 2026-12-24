@@ -22,10 +22,8 @@ RENEW_AT = 90
 # Days after which a renewal that was due is overdue: the daily run had its chance.
 OVERDUE_DAYS = 2
 
-# `pardus-connector fix dns-hostname` (#72): adcli changes the machine password only if it is older than this many
-# days, so that it never does while correcting the DNS name. A new password would have to be written to the keytab.
-ADCLI_PASSWORD_LIFETIME = 36500
-# After the change, Active Directory is read this many times, this many seconds apart, until it has the new name.
+# `pardus-connector fix dns-hostname` (#72): after the change, Active Directory is read this many times, this many
+# seconds apart, until it has the new name.
 REREAD_TRIES = 6
 REREAD_WAIT = 5
 

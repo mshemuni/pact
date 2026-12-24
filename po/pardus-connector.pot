@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.2.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-24 09:24+0300\n"
+"POT-Creation-Date: 2026-12-24 11:02+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1129,6 +1129,11 @@ msgstr ""
 #: src/pardus_connector/errors.py
 #, python-brace-format
 msgid "the DNS name of {account} in Active Directory is still {found} after the change, not {expected}. Try again later: the domain controllers may not have caught up yet"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Active Directory now has {expected} as the DNS name of {account}, but these service principal names are missing and couldn't be added: {names}. A domain administrator must add them. Reason: {reason}"
 msgstr ""
 
 #: src/pardus_connector/errors.py

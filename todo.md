@@ -114,12 +114,12 @@ What it does:
 - Why the machine may do it itself: AD lets every computer account change its own `dNSHostName` ("Validated write to DNS host name"), as long as the domain part matches the AD domain or an allowed DNS suffix. That's why the pilot can fix it with the machine keytab and no admin rights.
 - Without access to the CA there is no other way. The certificate name comes from AD, so the value in AD has to be fixed. Changing the template needs CA admin rights, and letting the request supply its own name is a known AD CS weakness (ESC1).
 
-**How — Decided (Q30): way 2, adcli.** It makes the same change as the pilot's hand-built `ldapmodify` (way 1), but with the tools instead of by hand: `kinit -k` with the machine account, then `adcli update --login-ccache=<that cache> --host-fqdn=<fqdn>`. It must be tested on a pilot machine before it replaces the pilot's code.
-- adcli is already installed by the join and is in the Pardus repositories.
-- With a ticket cache it may change `dNSHostName`, and it keeps the `host/` service principal names consistent with it.
-- It only changes the machine password if that password is older than its lifetime (30 days by default).
+**How — Decided (Q79): way 1, `ldapmodify`** with the machine's own ticket (`kinit -k`), as the pilot does it. This replaces Q30, which had chosen way 2, `adcli update --login-ccache=<that cache> --host-fqdn=<fqdn>`.
+- **Why not adcli:** it doesn't work on a PC joined under its short name, as Ahenk joins them (found in the test lab, 2026-12-24). adcli 0.9.2 ignores `--host-fqdn` when AD already has a name, unless the keytab has the full name too, and after such a join it has only `host/PC1`. It exits with 0 and changes nothing. `--add-service-principal` doesn't help: AD refuses the full name there while `dNSHostName` is short.
+- **The service principal names:** when the DNS name changes, the lab's controller (Samba) also renames the ones that have the old name, so `host/PC1` becomes `host/pc1.example.org`, even if the same request lists both. The keytab has keys only for the short ones, so they are added again afterwards, which AD lets a computer account do itself. Whether Microsoft's AD renames them too isn't known; the code only adds what is missing.
+- `ldapmodify` is in `ldap-utils`, which the package already recommends for `ldapsearch`. Neither the machine password nor the keytab changes.
 
-**Prevention — Decided (Q32):** pardus-connector can't prevent a short `dNSHostName`. pardus-connector runs after Ahenk, and Ahenk is what joins the machine to the domain. The fix (Q30) handles it. **Decided (Q33):** no change is proposed to the Ahenk project.
+**Prevention — Decided (Q32):** pardus-connector can't prevent a short `dNSHostName`. pardus-connector runs after Ahenk, and Ahenk is what joins the machine to the domain. The fix (Q79) handles it. **Decided (Q33):** no change is proposed to the Ahenk project.
 
 **When — Decided (Q31):** never automatically. When pardus-connector finds a short `dNSHostName`, it reports it and **asks yes/no** before fixing it.
 
@@ -134,11 +134,10 @@ What it does:
 - The command shows the name AD has and the one it must have, then asks yes/no, defaulting to *no*. Without a terminal it changes nothing unless `--yes` is given. If the name is already right, it says so and changes nothing.
 - The daemon does the work, for an administrator (`all-profiles`). It asks the domain controller of the first `enrolled-certificate` profile by name; without such a profile it refuses (`NoDomainController`).
 - Only a missing or a short `dNSHostName` is changed. A name that is neither the short nor the full name may have been set on purpose, so pardus-connector leaves it to a domain administrator. pardus-connector also refuses when the computer account's name isn't the machine's short name.
-- Before adcli runs, `/etc/krb5.keytab` is backed up (1.10). adcli gets `--domain`, `--domain-controller` (the same controller that is read), `--login-ccache` and `--host-fqdn`, and `--computer-password-lifetime=36500`, so that it doesn't change the machine password at the same time.
-- Afterwards the name is read again at that controller, up to 6 times, 5 seconds apart. Success is reported only when the value is right.
+- Before the change, `/etc/krb5.keytab` is backed up (1.10), as #72 asks, although nothing writes to it any more. The old name and service principal names go to the journal.
+- Afterwards the name is read again at that controller, up to 6 times, 5 seconds apart. Success is reported only when the value is right. Then the service principal names that are missing are added one at a time, so that a refused one doesn't cost the others; those that AD refuses are named in an error (`ServiceNamesNotKept`).
 - The `DnsHostNameWrong` message names the command, so the daily run's log suggests it.
-- Not yet known: whether adcli writes the keytab even without a new password, which the daemon can't do today.
-  - **Decided (Q67), option (a):** the daemon may not write `/etc/krb5.keytab` for now. It is looked at again only if adcli fails on the pilot machine because it can't write it (#72).
+- **Decided (Q67), option (a):** the daemon may not write `/etc/krb5.keytab`. With `ldapmodify` it doesn't need to.
 
 ### 1.5 LDAP mode
 **Decided:** "LDAP" means authenticating against the organization's directory infrastructure: a RADIUS server backed by Active Directory, LDAP and similar.
@@ -669,13 +668,18 @@ If the tests fail, stop and report instead of merging.
 - [ ] Solve the next issues:
   - [x] #70 Debian package: install pardus-connector on Pardus 25 (installs the timer that the last test of #63 needs)
   - [x] #71 CI: run every test on Debian 13 and build the package (the package part needs #70)
-  - [ ] #72 `pardus-connector fix dns-hostname`: correct a short `dNSHostName` in Active Directory (written, with fake tools; the test of `adcli` on a pilot machine is still needed)
+  - [x] #72 `pardus-connector fix dns-hostname`: correct a short `dNSHostName` in Active Directory
   - [x] #80 Only a user can create a profile for themselves (Q69)
   - [x] #81 Tell the user how to give a password profile its new password (Q70)
   - [x] #83 Refuse a named user's certificate profile where NetworkManager checks file access (Q65)
   - [x] #90 Let a named user read the public certificates of their own profile (needed where NetworkManager checks file access)
   - [ ] #73 Put the old certificate back when a network refuses the new one later (written, with fakes; the test with a switch that refuses the new certificate is still needed)
   - [x] #75 Renew a certificate after a share of its lifetime, 90% by default (lets #63's last test run: with a small share, a day-old certificate is due)
+- [x] Build a virtual test lab for what is left of #63, #72 and #73. It is test tooling, kept outside the repo like the earlier test VMs, so it has no issue of its own.
+  - **Server VM** (Debian 13): a Samba domain with two domain controllers, a stand-in for AD CS, FreeRADIUS, and `hostapd` as the switch.
+  - **Client VM** (Pardus 25.2): the package, joined with `realm join`, with one cable to the switch and one to the server.
+  - One script creates, destroys, recreates, resets and checks it, pulls the cables, makes FreeRADIUS or the CA refuse, and starts both VMs at another date.
+- [ ] Run the checklists of #63 and #73 in the lab, as was done for #72; the results go on the issues
 - [x] Link the local folder to the GitHub repo
 
 ### Later (after the open questions are answered)
@@ -698,7 +702,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Certificate store from the existing code: generation directories, atomic `current` switch, `pending` marker, validation before activation (#61)
 - [x] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code) (#62)
 - [ ] `pardus-connector fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25), short `dNSHostName` (Q26) (#72)
-- [ ] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix, on a pilot machine (#72)
+- [x] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix (#72): it doesn't work after a join under the short name (1.4)
 - [x] Logging to the journal (#37) and the `PardusConnectorError` exception classes (#15)
 - [x] Translations: gettext setup, Turkish `.po` file, language resolution, errors as code + values (#24)
 - [ ] The language setting in pardus-connector's settings files, system-wide and per user (3.5) (#101)
@@ -716,7 +720,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 | # | Question | Options | Current default |
 |---|---|---|---|
 
-The next number is Q78.
+The next number is Q80.
 
 ---
 
@@ -724,6 +728,9 @@ The next number is Q78.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-24**: Answered Q78 and Q79. Q79: `fix dns-hostname` uses `ldapmodify` with the machine's own ticket, instead of adcli (Q30). Q78: the lab is enough to close #72, although its domain is Samba's; it hasn't been tried with Microsoft's Active Directory. Changed #72's code and ran its whole checklist in the lab with the package built on Debian 13. The command corrected the name on both domain controllers in under a second; the password, the key version and the keytab stayed the same; the short service principal names were kept; SSSD was online and a domain user logged in through each controller; the renewed certificate had the full name, and the switch accepted it; a second run changed nothing. AD refusing the name, and refusing one service principal name, were tried there too. Tests: 1145 pass on Python 3.12, one skipped for lack of impacket, and 1160 in the package build on Python 3.13. Also found that logins failed whenever SSSD used the lab's second controller, with either name, because Samba doesn't replicate group policies; the lab's script now copies them. The choices Claude made (adding the names one at a time, the new error) are marked Proposed in 1.4.
+- **2026-12-24**: Built the virtual test lab (section 5), as the user asked, with the package of #100. In it, the installed package was refused a certificate because of the short `dNSHostName` that joining with `realm join` had left, got one once the name was right, and logged in to the switch with it. Found that `fix dns-hostname` can't correct the name after such a join, because adcli leaves it alone (1.4); opened Q79. Also found that SSSD 2.10.1 finds no user of a Samba domain in the Turkish locale: it asks for `objectSID`, Samba answers `objectSid`, and the comparison doesn't take `I` and `i` for the same letter there. The lab runs SSSD in the C locale. Measured that the client waits 60 seconds after a refusal before it tries again, and that pulling the cable for a second doesn't shorten this; a new activation of the connection does. The issues' checklists haven't been run yet.
+- **2026-12-24**: Decided to note the virtual test lab only here, without an issue *(Claude's reading of the answer)*. First tried whether it can work, in private namespaces on a Pardus 23 PC, with Samba 4.17 as the domain and `python3-impacket`'s version 0.12.0; no VM has been built yet. Samba has no certificate services, so a small stand-in for AD CS was written, with real Kerberos logins and encrypted RPC. pardus-connector's own client, unchanged, got a certificate from it, got a second one as a renewal would, and reported a refusal. `DnsHostName.fix()` corrected a short `dNSHostName`, but only because that trial had joined the machine with its full name (see the entry above). The same `adcli update` call (adcli 0.9.1; Pardus 25 has 0.9.2) changed neither the machine password nor the keytab, and also worked with `/etc` read-only, so nothing there speaks against Q67's answer. Not tried: the systemd service itself, SSSD, and everything that needs the VMs. Opened Q78 (whether Samba is enough to close #72).
 - **2026-12-24**: Wrote #100: pact is now `pardus-connector`, version 0.2.0, and takes over what `pact` 0.1.0 left. The choices Claude made are marked Proposed in 3.4. 1138 tests pass on Python 3.12 (one skipped there for lack of impacket), and all 1153 in the package build on Debian 13 (Python 3.13), whose package passes lintian. Upgrading was tried with the released `pact_0.1.0_all.deb` and a local apt repository, on throwaway copies of the VMs with a test 802.1X switch. On Pardus 25.2, a plain `apt upgrade` of 296 packages with a user's profile connected: the connection stayed up as the same active connection, with no event on the interface and no new login at the switch; files and ACLs were the same; the user could use the profile as before, and it connected after a reboot. On Debian 13, also: the machine's profile in use, with an encrypted key; installing only the new file, then purging `pact` with its own script, which changed nothing of the new package; an upgrade that failed halfway, during which the network stayed up and logging in worked, finished by `dpkg --configure -a`; a profile with a mistake in it; NetworkManager stopped during the upgrade; and purging `pardus-connector`, which kept only the backups. The Pardus run found a bug that the runs on Debian hadn't: when another package reloads systemd in the middle of the upgrade, `pact-renew.timer` was left as a failed unit. `postinst` now clears that, tried on both. Recorded in 2.4, 2.5 and 3.4.
 - **2026-12-24**: Answered Q76 and Q77. Q76: the language is kept in the system-wide settings file and in a user's own, and the user's overrides it. Q77: the GitHub repository is renamed to `pardus-connector` too; it was renamed the same day, with the user's go-ahead, and the local clone points to it. Created #101 for the language setting; the parts Claude chose are marked Proposed there. Recorded in 3.5.
 - **2026-12-24**: Answered Q73, Q74 and Q75. Q73: the language is set by hand with `--language` or in a settings file. Q74: pact is renamed `pardus-connector`. Q75: the rename covers everything: Debian packages, command, Python import name, D-Bus name, polkit actions, systemd units, folders, gettext domain, and the connectors' entry-point group; upgrading from `pact` 0.1.0 moves the old files. Opened Q76 (which settings file holds the language) and Q77 (renaming the GitHub repository). Created #100 for the rename; how upgrading works is proposed there. Recorded in 3.5.

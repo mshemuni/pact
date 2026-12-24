@@ -1,7 +1,7 @@
 """The machine's computer account in Active Directory: its name, its ticket and its DNS name there.
 
 Everything goes through the packaged tools: ``klist``, ``kinit`` and ``kvno``
-(``krb5-user``), and ``ldapsearch`` (``ldap-utils`` with
+(``krb5-user``), and ``ldapsearch`` and ``ldapmodify`` (``ldap-utils`` with
 ``libsasl2-modules-gssapi-mit``). The account's keys are in the machine's keytab,
 so no password is needed.
 """
@@ -12,7 +12,7 @@ import os
 import socket
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,6 +37,15 @@ class Account:
 
     def __str__(self) -> str:
         return f"{self.name}@{self.realm}"
+
+
+@dataclass(frozen=True)
+class Computer:
+    """What Active Directory has about the computer account."""
+
+    dn: str  # where the account is, such as CN=PC1,CN=Computers,DC=example,DC=org
+    dns_host_name: str  # empty if it has none
+    service_names: tuple[str, ...]  # its service principal names, such as host/PC1
 
 
 def run_tool(command: list[str], variables: Mapping[str, str]) -> str:
@@ -117,29 +126,64 @@ def check_dns_host_name(
 
 def read_dns_host_name(account: Account, controller: str, cache: str, run: Runner = run_tool) -> str | None:
     """The account's ``dNSHostName`` in Active Directory: empty if it has none, ``None`` if there is no such account."""
+    computer = read_computer(account, controller, cache, run)
+    return None if computer is None else computer.dns_host_name
+
+
+def read_computer(account: Account, controller: str, cache: str, run: Runner = run_tool) -> Computer | None:
+    """What Active Directory has about the account; ``None`` if there is no such account."""
     base = ",".join(f"DC={part}" for part in account.domain.split("."))
-    # -N: use the controller's name as it is, not what reverse DNS makes of it. minssf: only over an encrypted connection.
     output = run(
-        ["ldapsearch", "-Q", "-Y", "GSSAPI", "-N", "-O", "minssf=56", "-H", f"ldap://{controller}",
-         "-LLL", "-o", "ldif-wrap=no", "-b", base,
-         f"(&(objectClass=computer)(sAMAccountName={account.name.translate(utils.LDAP_FILTER_ESCAPES)}))", "dNSHostName"],
+        ["ldapsearch", *_ldap_options(controller), "-LLL", "-o", "ldif-wrap=no", "-b", base,
+         f"(&(objectClass=computer)(sAMAccountName={account.name.translate(utils.LDAP_FILTER_ESCAPES)}))",
+         "dNSHostName", "servicePrincipalName"],
         {"KRB5CCNAME": cache},
     )  # fmt: skip
-    if not _ldif_value(output, "dn") and not _ldif_value(output, "dNSHostName"):
+    entries, names = _ldif_values(output, "dn"), _ldif_values(output, "dNSHostName")
+    if not entries and not names:
         return None
-    return _ldif_value(output, "dNSHostName")
+    return Computer("".join(entries[:1]), "".join(names[:1]), tuple(_ldif_values(output, "servicePrincipalName")))
 
 
-def _ldif_value(output: str, attribute: str) -> str:
-    """The attribute's value in what ldapsearch printed; empty if it isn't there."""
+def change_computer(
+    computer: Computer, change: str, attribute: str, values: Iterable[str], controller: str, cache: str,
+    run: Runner = run_tool,
+) -> None:  # fmt: skip
+    """``change`` (``add`` or ``replace``) an attribute of the account in Active Directory. Raises ``CommandFailed``.
+
+    The change is written next to the ticket, so it is deleted together with it.
+    """
+    lines = [_ldif_line("dn", computer.dn), "changetype: modify", f"{change}: {attribute}"]
+    lines += [_ldif_line(attribute, value) for value in values]
+    file = Path(cache).with_name("change.ldif")
+    file.write_text("\n".join(lines) + "\n", encoding="ascii")
+    run(["ldapmodify", *_ldap_options(controller), "-f", str(file)], {"KRB5CCNAME": cache})
+
+
+def _ldap_options(controller: str) -> list[str]:
+    """How ldapsearch and ldapmodify log in with the ticket.
+
+    -N: use the controller's name as it is, not what reverse DNS makes of it. minssf: only over an encrypted connection.
+    """
+    return ["-Q", "-Y", "GSSAPI", "-N", "-O", "minssf=56", "-H", f"ldap://{controller}"]
+
+
+def _ldif_line(attribute: str, value: str) -> str:
+    """The value in base64, which LDIF allows for every value, so that nothing in it can have a meaning there."""
+    return f"{attribute}:: {base64.b64encode(value.encode()).decode()}"
+
+
+def _ldif_values(output: str, attribute: str) -> list[str]:
+    """The attribute's values in what ldapsearch printed."""
+    values = []
     for line in output.splitlines():
         name, _, value = line.partition(":")
         if name.lower() != attribute.lower():
             continue
         if value.startswith(":"):  # base64, for a value that isn't plain ASCII
             value = base64.b64decode(value[1:]).decode(errors="replace")
-        return Fixer.to_line(value)
-    return ""
+        values.append(Fixer.to_line(value))
+    return values
 
 
 def _host_name() -> str:

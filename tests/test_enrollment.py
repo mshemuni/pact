@@ -461,7 +461,9 @@ def test_how_ad_is_asked(tools):
     assert variables == {"KRB5CCNAME": "/x"}
     assert command[command.index("-H") + 1] == "ldap://dc1.example.org"
     assert command[command.index("-b") + 1] == "DC=example,DC=org"
-    assert command[-2:] == [r"(&(objectClass=computer)(sAMAccountName=P\28C\2a1$))", "dNSHostName"]
+    assert command[-3:] == [
+        r"(&(objectClass=computer)(sAMAccountName=P\28C\2a1$))", "dNSHostName", "servicePrincipalName",
+    ]  # fmt: skip
 
 
 def test_the_ticket_is_deleted_after_an_error(tools):

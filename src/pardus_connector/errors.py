@@ -209,7 +209,7 @@ class DnsHostNameUnexpected(PardusConnectorError):
 
 
 class DnsHostNameNotChanged(PardusConnectorError):
-    """adcli couldn't change the DNS name in Active Directory. Values: ``account``, ``expected``, ``reason``."""
+    """The DNS name in Active Directory couldn't be changed. Values: ``account``, ``expected``, ``reason``."""
 
     code = "dns-host-name-not-changed"
     template = N_("the DNS name of {account} in Active Directory couldn't be changed to {expected}: {reason}")
@@ -222,6 +222,19 @@ class DnsHostNameStillWrong(PardusConnectorError):
     template = N_(
         "the DNS name of {account} in Active Directory is still {found} after the change, not {expected}. "
         "Try again later: the domain controllers may not have caught up yet"
+    )
+
+
+class ServiceNamesNotKept(PardusConnectorError):
+    """The DNS name was corrected, but service principal names that went with the old one couldn't be added again.
+
+    Values: ``account``, ``expected``, ``names``, ``reason``.
+    """
+
+    code = "service-names-not-kept"
+    template = N_(
+        "Active Directory now has {expected} as the DNS name of {account}, but these service principal names are "
+        "missing and couldn't be added: {names}. A domain administrator must add them. Reason: {reason}"
     )
 
 
