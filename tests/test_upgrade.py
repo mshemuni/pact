@@ -111,6 +111,14 @@ def check_taken_over(pc):
     assert not pc.nmcli.commands("--wait") and not pc.nmcli.commands("connection", "down")
 
 
+def write_settings(path, prefix):
+    """A settings file that only its owner can change, whatever the umask is: any other is ignored (Q53)."""
+    path.parent.mkdir(exist_ok=True)
+    path.parent.chmod(0o755)
+    path.write_text(f"[connections]\ncable_prefix = {prefix}\n")
+    path.chmod(0o644)
+
+
 def in_backups(pc, path):
     """The copies of a file that are in the backups."""
     return [directory / path.relative_to("/") for directory in pc.new.backups.iterdir() if (directory / path.relative_to("/")).exists()]
@@ -225,7 +233,7 @@ def test_without_networkmanager_the_connection_goes_on_with_its_old_paths(pc, tm
 
 def test_the_settings_get_their_new_name_and_name_the_connections(pc, tmp_path, monkeypatch):
     pc = pc(tmp_path / "pc")
-    (pc.old.config / "pact.ini").write_text("[connections]\ncable_prefix = CORP\n")
+    write_settings(pc.old.config / "pact.ini", "CORP")
     prefixes = []
 
     def backend(cable_prefix):
@@ -242,9 +250,8 @@ def test_the_settings_get_their_new_name_and_name_the_connections(pc, tmp_path, 
 def test_what_is_there_already_stays(pc, tmp_path, caplog):
     """Such as settings that were deployed for the new name before the upgrade, and new backups."""
     pc = pc(tmp_path / "pc")
-    (pc.old.config / "pact.ini").write_text("[connections]\ncable_prefix = OLD\n")
-    pc.new.config.mkdir()
-    utils.SETTINGS_FILE.write_text("[connections]\ncable_prefix = NEW\n")
+    write_settings(pc.old.config / "pact.ini", "OLD")
+    write_settings(utils.SETTINGS_FILE, "NEW")
     (pc.new.backups / "2026-12-01T10-00-00").mkdir(parents=True)
 
     upgrade(pc.backend)
