@@ -28,11 +28,13 @@ def run_command(command: list[str], stdin: str | None = None) -> Result:
 
     The locale is ``C.UTF-8``: in plain ``C``, nmcli prints every non-ASCII
     character as ``?``, in names, paths and secrets alike.
+
+    Output that isn't UTF-8 is no error: nmcli's editor echoes a long password
+    in lines of a fixed width, and may cut a character in two there (#108).
     """
-    process = subprocess.run(
-        command, input=stdin, capture_output=True, encoding="utf-8", env=_environment(), check=False
-    )
-    return Result(process.returncode, process.stdout, process.stderr)
+    given = None if stdin is None else stdin.encode()
+    process = subprocess.run(command, input=given, capture_output=True, env=_environment(), check=False)
+    return Result(process.returncode, _text(process.stdout), _text(process.stderr))
 
 
 def checks_private_files() -> bool | None:
@@ -133,6 +135,10 @@ def refusal(messages: Iterable[str], device: str, ended: bool = False) -> str | 
 
 def _journal(since: float) -> list[str]:
     return ["journalctl", "--quiet", "--no-pager", "--output", "cat", "--unit", "wpa_supplicant", "--since", f"@{since:.6f}"]
+
+
+def _text(output: bytes) -> str:
+    return output.decode(errors="replace").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _environment() -> dict[str, str]:

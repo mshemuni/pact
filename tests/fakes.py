@@ -91,6 +91,7 @@ class FakeBackend(Backend):
         self.calls = []
         self.logins = []  # (target, owner) of every login that was tried
         self.failures = {}  # (target, owner) -> the error of its last login, if it failed
+        self.refused_again = set()  # targets whose network refused a login that NetworkManager didn't notice
         self.refused_files = set()  # client certificates that every network refuses
         self.retries = False  # NetworkManager tries a login that failed again at once, and for ever
         self.checked_files = None  # what checks_private_files() says (#83)
@@ -124,6 +125,7 @@ class FakeBackend(Backend):
         if target in self.away:
             return False
         self.logins.append((target, owner))
+        self.refused_again.discard(target)
         error = self.errors.get((target, owner))
         if error is None and getattr(self.profiles[target, owner], "client_cert", None) in self.refused_files:
             error = AuthenticationFailed(interface=target.name, reason="rejected")
@@ -161,7 +163,7 @@ class FakeBackend(Backend):
         if (target, owner) not in self.profiles:
             return Status(State.NOT_CONFIGURED)
         if self.in_use.get(target) == owner:
-            return Status(State.CONNECTED)
+            return Status(State.CONNECTED, refused=target in self.refused_again)
         failure = self.failures.get((target, owner))
         if failure is not None:
             state = State.CONNECTING if self.retries else State.FAILED

@@ -215,6 +215,22 @@ class Connector(ABC):
             return Problem(f.name, N_("must be an existing file"))
         return None
 
+    def scope_problems(self, settings: Mapping[str, object], scope: Scope) -> list[Problem]:
+        """The problems that ``validate`` can't see, because they depend on whom the profile is for.
+
+        Called with ``validate``, also by a check that changes nothing, so it
+        only looks. Most connectors have none.
+        """
+        return []
+
+    def has_given_secrets(self, settings: Mapping[str, object]) -> bool:
+        """Whether the secrets stored for a profile with these settings are ones that a person gave.
+
+        If not, such as with a password the connector gets itself, they are
+        never used again for changed settings.
+        """
+        return True
+
     def prepare(self, settings: Mapping[str, object]) -> None:
         """Get what ``build`` needs and the settings don't hold, such as a certificate from a CA.
 

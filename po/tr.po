@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.2.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-24 12:16+0300\n"
+"POT-Creation-Date: 2026-12-24 13:49+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -679,6 +679,7 @@ msgid "Settings of {connector}"
 msgstr "{connector} ayarları"
 
 #: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
+#: src/pardus_connector/connectors/directory.py
 #: src/pardus_connector/daemon/wire.py src/pardus_connector/profiles.py
 msgid "required"
 msgstr "zorunlu"
@@ -820,6 +821,34 @@ msgstr "Anahtar parolası"
 #: src/pardus_connector/connectors/certificate.py
 msgid "The password of an encrypted private key or PKCS#12 file. Leave it empty if there is none."
 msgstr "Şifreli bir özel anahtarın ya da PKCS#12 dosyasının parolası. Parola yoksa boş bırakın."
+
+#: src/pardus_connector/connectors/directory.py
+msgid "Directory service (LDAP / Active Directory)"
+msgstr "Dizin hizmeti (LDAP / Active Directory)"
+
+#: src/pardus_connector/connectors/directory.py
+msgid "Credentials"
+msgstr "Kimlik bilgileri"
+
+#: src/pardus_connector/connectors/directory.py
+msgid "Whose name and password are used: entered ones, or those of this machine's computer account, which only a machine profile can use."
+msgstr "Kimin adının ve parolasının kullanılacağı: girilenler ya da bu makinenin bilgisayar hesabınınkiler. Bilgisayar hesabını yalnızca makine profilleri kullanabilir."
+
+#: src/pardus_connector/connectors/directory.py
+msgid "The name to log in with: user@example.org or DOMAIN\\user. With the computer account, leave it empty for host/ and the machine's full name."
+msgstr "Oturum açılacak ad: user@example.org ya da DOMAIN\\user. Bilgisayar hesabıyla host/ ve makinenin tam adı kullanılsın istiyorsanız boş bırakın."
+
+#: src/pardus_connector/connectors/directory.py
+msgid "Not used with the computer account."
+msgstr "Bilgisayar hesabıyla kullanılmaz."
+
+#: src/pardus_connector/connectors/directory.py
+msgid "must be like user@example.org or DOMAIN\\user"
+msgstr "user@example.org ya da DOMAIN\\user biçiminde olmalı"
+
+#: src/pardus_connector/connectors/directory.py
+msgid "only a machine profile can use the computer account"
+msgstr "bilgisayar hesabını yalnızca makine profilleri kullanabilir"
 
 #: src/pardus_connector/connectors/enrolled.py
 msgid "Certificate requested by pardus-connector"
@@ -1169,6 +1198,36 @@ msgstr "{source} kaynağından alınan son sertifika kullanılamadı; bir yönet
 #: src/pardus_connector/errors.py
 msgid "pardus-connector has no certificate for this profile yet"
 msgstr "pardus-connector bu profil için henüz bir sertifika almadı"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Samba's database can't be read ({reason}); install the package python3-tdb"
+msgstr "Samba'nın veritabanı okunamıyor ({reason}); python3-tdb paketini kurun"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the machine's password can't be read from {path}: {reason}"
+msgstr "makinenin parolası {path} dosyasından okunamıyor: {reason}"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{path} has no password of this machine's computer account; the machine must be joined to the domain"
+msgstr "{path} içinde bu makinenin bilgisayar hesabına ait bir parola yok; makine etki alanına katılmış olmalı"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Samba has no copy of this machine's password in {path}. An administrator can correct it with `pardus-connector fix samba-password`"
+msgstr "Samba'da bu makinenin parolasının bir kopyası yok ({path}). Bir yönetici bunu `pardus-connector fix samba-password` ile düzeltebilir"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Samba's copy of the password of {account} in {path} is outdated. An administrator can correct it with `pardus-connector fix samba-password`"
+msgstr "Samba'daki {account} parolasının kopyası güncel değil ({path}). Bir yönetici bunu `pardus-connector fix samba-password` ile düzeltebilir"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Samba's copy of this machine's password would become outdated: {option} isn't true in [{section}] of {path}. An administrator can correct it with `pardus-connector fix samba-password`"
+msgstr "Samba'daki bu makinenin parolasının kopyası zamanla geçersiz kalır: {path} dosyasının [{section}] bölümünde {option} true değil. Bir yönetici bunu `pardus-connector fix samba-password` ile düzeltebilir"
 
 #: src/pardus_connector/errors.py
 #, python-brace-format

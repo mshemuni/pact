@@ -11,6 +11,7 @@ import sys
 from gi.repository import Gio, GLib
 
 from pardus_connector import settings
+from pardus_connector import utils as root_utils
 from pardus_connector.backends.logins import Logins, LoginWatcher
 from pardus_connector.backends.networkmanager import NetworkManager
 from pardus_connector.daemon import utils
@@ -20,6 +21,7 @@ from pardus_connector.daemon.journal import JournalFormatter
 from pardus_connector.daemon.screen import Logind, Screen
 from pardus_connector.daemon.service import Service
 from pardus_connector.daemon.switching import Switcher, Worker
+from pardus_connector.daemon.watch import watch_file
 from pardus_connector.profiles import Profiles
 
 log = logging.getLogger("pardus_connector.daemon")
@@ -57,6 +59,7 @@ def main() -> int:
     service = Service(profiles, Access(Polkit(connection)), switcher, worker.wake)
     LoginWatcher(logins, changed=worker.wake).start(connection)
     logind.start(worker.wake)
+    watch = watch_file(root_utils.SAMBA_SECRETS, worker.wake)  # noqa: F841 - it ends when nothing refers to it
     worker.start()
     server.start(service)
 

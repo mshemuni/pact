@@ -29,6 +29,7 @@ pardus-connector = "pardus_connector.cli.__main__:main"
 [project.entry-points."pardus_connector.connectors"]
 none = "pardus_connector.connectors.none:NoAuth"
 user-password = "pardus_connector.connectors.password:UserPassword"
+directory-service = "pardus_connector.connectors.directory:DirectoryService"
 certificate = "pardus_connector.connectors.certificate:Certificate"
 enrolled-certificate = "pardus_connector.connectors.enrolled:EnrolledCertificateSSO"
 

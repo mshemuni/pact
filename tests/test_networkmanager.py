@@ -3,6 +3,7 @@
 import logging
 import queue
 import subprocess
+import sys
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,7 +16,7 @@ from pardus_connector import utils
 from pardus_connector.backends import Owner, State, Status, Target, supplicant
 from pardus_connector.backends.logins import Logins
 from pardus_connector.backends.networkmanager import NetworkManager
-from pardus_connector.backends.supplicant import Result
+from pardus_connector.backends.supplicant import Result, run_command
 from pardus_connector.connectors import EapSettings
 from pardus_connector.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
 
@@ -25,6 +26,7 @@ MACHINE_ID = "0123456789abcdef0123456789abcdef"
 HOST_NAME = "pc1.example.org"
 KEY_PASSWORD = "key-s3cret"
 REAL_POPEN = subprocess.Popen
+RAW = "802-1x.password-raw"
 _FLAG_NAMES = {"0": "none", "4": "not-required"}
 _CERTS = ("802-1x.ca-cert", "802-1x.client-cert", "802-1x.private-key")
 
@@ -185,7 +187,12 @@ class FakeNmcli:
                 self._save(uid)
                 return ok
             case ["connection", "modify", "uuid", uid, *rest]:
-                self.profile(uid).update(dict(zip(rest[::2], rest[1::2])))
+                changes = dict(zip(rest[::2], rest[1::2]))
+                if changes.get(RAW) == "":
+                    del changes[RAW]  # nmcli says nothing, but the bytes stay (seen on 1.52, #108)
+                if changes.get(f"{RAW}-flags") == "4":
+                    changes[RAW] = ""  # only this clears them
+                self.profile(uid).update(changes)
                 self._save(uid)
                 return ok
             case ["connection", "edit", "uuid", uid]:
@@ -418,7 +425,7 @@ def test_switching_to_tls_clears_the_old_password(fake, backend):
     backend.apply(WIRED, MACHINE, ttls())
     backend.apply(WIRED, MACHINE, tls(private_key_password=KEY_PASSWORD))
     props = fake.profile(backend.profile_uuid(WIRED, MACHINE))
-    assert props["802-1x.password"] == ""
+    assert props.get("802-1x.password", "") == ""
     assert props["802-1x.private-key-password"] == KEY_PASSWORD
     assert props["802-1x.private-key-password-flags"] == "0"
 
@@ -487,13 +494,60 @@ def test_a_secret_that_isnt_given_back_puts_the_previous_settings_back_without_r
     assert NEW_PASSWORD not in caplog.text
 
 
-@pytest.mark.parametrize(
-    "password", ["line\nbreak", "carriage\rreturn", " leading", "trailing ", "a\ttab", "ctrl\x15u", "esc\x1bape", "\x7f"]
-)
-def test_secrets_that_could_break_the_editor_are_refused_before_any_change(fake, backend, password):
+ODD_PASSWORDS = ["line\nbreak", "carriage\rreturn", " leading", "trailing ", "a\ttab", "ctrl\x15u", "esc\x1bape", "\x7f", "\u0085漢\ue017"]
+
+
+@pytest.mark.parametrize("password", ODD_PASSWORDS)
+def test_a_password_that_could_break_the_editor_is_stored_as_bytes(fake, backend, password):
+    """A computer account's password can hold any character (#108)."""
+    assert backend.apply(WIRED, MACHINE, ttls(password=password)) is True
+    props = fake.profile(backend.profile_uuid(WIRED, MACHINE))
+    assert bytes.fromhex(props[RAW]).decode() == password
+    assert props.get("802-1x.password", "") == ""
+    assert (props["802-1x.password-flags"], props[f"{RAW}-flags"]) == ("4", "0")
+    assert backend.apply(WIRED, MACHINE, ttls(password=password)) is False
+    assert props[RAW] not in fake.all_arguments()
+
+
+@pytest.mark.parametrize("password", ODD_PASSWORDS)
+def test_a_key_password_that_could_break_the_editor_is_refused_before_any_change(fake, backend, password):
     with pytest.raises(ValueError):
-        backend.apply(WIRED, MACHINE, ttls(password=password))
+        backend.apply(WIRED, MACHINE, tls(private_key_password=password))
     assert fake.profiles == {}
+
+
+def test_from_a_password_as_bytes_to_one_as_text_and_back(fake, backend):
+    uid = backend.profile_uuid(WIRED, MACHINE)
+    backend.apply(WIRED, MACHINE, ttls(password="odd\x14"))
+    assert backend.apply(WIRED, MACHINE, ttls()) is True
+    assert (fake.profile(uid)["802-1x.password"], fake.profile(uid)[RAW]) == (PASSWORD, "")
+    assert backend.apply(WIRED, MACHINE, ttls()) is False
+    assert backend.apply(WIRED, MACHINE, ttls(password="odd\x14")) is True
+    assert (fake.profile(uid)["802-1x.password"], fake.profile(uid)[RAW]) == ("", "6F646414")
+
+
+@pytest.mark.parametrize("old, new", [(PASSWORD, "odd\x14"), ("odd\x14", PASSWORD), ("odd\x14", "odd\x15")])
+def test_the_previous_password_is_put_back_in_either_form(fake, backend, old, new):
+    backend.apply(WIRED, MACHINE, ttls(password=old))
+    uid = backend.profile_uuid(WIRED, MACHINE)
+    before = {key: fake.profile(uid).get(key, "") for key in ("802-1x.password", RAW)}
+    fake.up_results = [4, 0]
+    with pytest.raises(AuthenticationFailed):
+        backend.apply(WIRED, MACHINE, ttls(password=new))
+    assert {key: fake.profile(uid).get(key, "") for key in before} == before
+    assert backend.apply(WIRED, MACHINE, ttls(password=old)) is False
+
+
+def test_a_profile_without_bytes_gets_no_new_property(fake, backend):
+    backend.apply(WIRED, MACHINE, ttls())
+    assert RAW not in " ".join(fake.all_arguments())
+
+
+def test_storing_a_new_password_leaves_the_connection_alone(fake, backend):
+    backend.apply(WIRED, MACHINE, ttls())
+    assert backend.apply(WIRED, MACHINE, ttls(password=NEW_PASSWORD), connect=False) is True
+    assert len(fake.commands("--wait")) == 1
+    assert fake.commands("connection", "down") == []
 
 
 # --- failures -------------------------------------------------------------------------
@@ -683,6 +737,13 @@ def test_status_after_a_failed_login_and_after_one_that_works(fake, backend, log
     fake.activate("eno1", uid)
     logins.worked(uid)
     assert backend.status(WIRED, MACHINE) == Status(State.CONNECTED)
+
+
+def test_status_when_networkmanager_missed_a_refusal(fake, backend, logins):
+    backend.apply(WIRED, MACHINE, ttls())
+    logins.asked_again(backend.profile_uuid(WIRED, MACHINE), refused=True)
+    status = backend.status(WIRED, MACHINE)
+    assert (status.state, status.refused) == (State.CONNECTED, True)
 
 
 def test_status_failed_while_another_profile_is_in_use(fake, backend, logins):
@@ -1274,7 +1335,7 @@ def test_nmcli_runs_without_a_shell_in_the_c_utf8_locale(monkeypatch):
 
     def fake_run(command, **kwargs):
         seen.update(command=command, **kwargs)
-        return subprocess.CompletedProcess(command, 0, "out", "")
+        return subprocess.CompletedProcess(command, 0, b"out", b"")
 
     monkeypatch.setattr(supplicant.subprocess, "run", fake_run)
     result = nm_module.run_nmcli(["--terse", "device"], "input")
@@ -1283,8 +1344,7 @@ def test_nmcli_runs_without_a_shell_in_the_c_utf8_locale(monkeypatch):
     assert seen.get("shell", False) is False
     assert seen["env"]["LC_ALL"] == "C.UTF-8"  # in plain "C", nmcli prints "?" for every non-ASCII character
     assert "LANGUAGE" not in seen["env"]
-    assert seen["encoding"] == "utf-8"
-    assert seen["input"] == "input"
+    assert seen["input"] == b"input"
     assert result == Result(0, "out", "")
 
 
@@ -1293,7 +1353,7 @@ def test_the_supplicant_log_is_read_from_the_journal(monkeypatch):
 
     def fake_run(command, **kwargs):
         commands.append(command)
-        return subprocess.CompletedProcess(command, 0, REFUSED if "--unit" in command else "", "")
+        return subprocess.CompletedProcess(command, 0, REFUSED.encode() if "--unit" in command else b"", b"")
 
     monkeypatch.setattr(supplicant.subprocess, "run", fake_run)
     assert supplicant.read_supplicant_log(1797834000.25, 1797834075.5) == REFUSED
@@ -1371,3 +1431,20 @@ def test_moved_files_are_found_without_reconnecting(fake, backend, backup_dir):
 def test_a_profile_without_a_connection_has_no_files_to_move(fake, backend):
     assert backend.move_files(WIFI, MACHINE, {Path("/var/lib/pardus-connector"): Path("/srv/new")}) is False
     assert not fake.commands("connection", "modify")
+
+
+# --- running commands ----------------------------------------------------------------------------------
+
+
+def test_output_with_half_a_character_is_no_error(monkeypatch):
+    """nmcli's editor cuts a long password anywhere when it echoes it (seen in the lab, #108)."""
+    monkeypatch.setattr(subprocess, "Popen", REAL_POPEN)
+    result = run_command([sys.executable, "-c", r"import sys; sys.stdout.buffer.write(b'\x9b x\r\nError: \xc5\x9f\n')"])
+    assert (result.returncode, result.stdout) == (0, "\ufffd x\nError: ş\n")
+
+
+def test_input_and_output_are_utf_8(monkeypatch):
+    monkeypatch.setattr(subprocess, "Popen", REAL_POPEN)
+    result = run_command([sys.executable, "-c", "import sys; b = sys.stdin.buffer.read(); sys.stderr.buffer.write(b)"], "ş漢\n")
+    assert (result.stdout, result.stderr) == ("", "ş漢\n")
+    assert run_command([sys.executable, "-c", "pass"]).stdout == ""

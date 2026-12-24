@@ -286,6 +286,57 @@ class NoCertificate(PardusConnectorError):
     template = N_("pardus-connector has no certificate for this profile yet")
 
 
+class TdbMissing(PardusConnectorError):
+    """Samba's database can't be read without the Python module ``tdb``. Values: ``reason``."""
+
+    code = "tdb-missing"
+    template = N_("Samba's database can't be read ({reason}); install the package python3-tdb")
+
+
+class SambaSecretsUnreadable(PardusConnectorError):
+    """Samba's database can't be read, or holds something unexpected. Values: ``path``, ``reason``."""
+
+    code = "samba-secrets-unreadable"
+    template = N_("the machine's password can't be read from {path}: {reason}")
+
+
+class MachinePasswordMissing(PardusConnectorError):
+    """Samba has no password of a computer account, and SSSD isn't what joined the machine. Values: ``path``."""
+
+    code = "machine-password-missing"
+    template = N_("{path} has no password of this machine's computer account; the machine must be joined to the domain")
+
+
+class MachinePasswordNotShared(PardusConnectorError):
+    """The machine is joined with SSSD, and Samba has no copy of its password. Values: ``path``."""
+
+    code = "machine-password-not-shared"
+    template = N_(
+        "Samba has no copy of this machine's password in {path}. An administrator can correct it with "
+        "`pardus-connector fix samba-password`"
+    )
+
+
+class MachinePasswordOutdated(PardusConnectorError):
+    """The machine is joined with SSSD, and Samba's copy is an earlier password. Values: ``path``, ``account``."""
+
+    code = "machine-password-outdated"
+    template = N_(
+        "Samba's copy of the password of {account} in {path} is outdated. An administrator can correct it with "
+        "`pardus-connector fix samba-password`"
+    )
+
+
+class MachinePasswordNotKept(PardusConnectorError):
+    """Samba's copy is right, but SSSD won't update it. Values: ``option``, ``section``, ``path``."""
+
+    code = "machine-password-not-kept"
+    template = N_(
+        "Samba's copy of this machine's password would become outdated: {option} isn't true in [{section}] of {path}. "
+        "An administrator can correct it with `pardus-connector fix samba-password`"
+    )
+
+
 class ProfileNotFound(PardusConnectorError):
     """No profile has this name. Values: ``name``."""
 

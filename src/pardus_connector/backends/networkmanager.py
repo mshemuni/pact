@@ -208,6 +208,9 @@ class NetworkManager(Backend):
             if value:
                 _check_secret(key, value)  # before anything changes
         current = self._read(uid)
+        raw = bool(secrets[utils.RAW_PASSWORD])
+        if raw or (current or {}).get(utils.RAW_PASSWORD):  # other profiles don't get a new property
+            properties[utils.RAW_PASSWORD_FLAGS] = utils.FLAG_STORED if raw else utils.FLAG_NOT_NEEDED
         was_in_use = current is not None and self._active_device(uid) is not None
 
         if current is None:
@@ -309,6 +312,7 @@ class NetworkManager(Backend):
         """``FAILED`` when the profile's last login failed and it isn't in use, even if another profile is.
 
         While it is connecting again, the reason and ``refused`` still say how the last login failed.
+        Connected and ``refused`` means that the network asked again since, and NetworkManager didn't notice (#108).
         """
         uid = self.profile_uuid(target, owner)
         if uid not in self._uuids():
@@ -323,7 +327,7 @@ class NetworkManager(Backend):
         state = _code(info.get("GENERAL.STATE", "")) or 0
         if info.get("GENERAL.CON-UUID", "") == uid:
             if state == 100:
-                return Status(State.CONNECTED)
+                return Status(State.CONNECTED, refused=self._logins.refused_again(uid))
             if 40 <= state < 100:
                 return Status(State.CONNECTING, failure or "", refused)
         if failure is not None and state >= utils.DEVICE_DISCONNECTED:
@@ -342,6 +346,10 @@ class NetworkManager(Backend):
         """The profile's properties and its secrets, as nmcli takes them."""
         s = settings
         check = s.check_server
+        # A control character isn't refused here but stored as bytes: people can't type one, so it is from a
+        # computer account. Connectors refuse one in a password that was given.
+        raw = s.password is not None and not Checker.is_secret(s.password)
+        password = "" if raw or s.password is None else s.password
         properties = {
             # The daemon connects a user's profile while that user is at the screen.
             "connection.autoconnect": "yes" if owner.scope is Scope.MACHINE else "no",
@@ -365,14 +373,15 @@ class NetworkManager(Backend):
             "802-1x.client-cert": str(s.client_cert) if s.client_cert else "",
             "802-1x.private-key": str(s.private_key) if s.private_key else "",
             # 0: stored in the profile (Q38); 4: not needed.
-            "802-1x.password-flags": "0" if s.password else "4",
+            "802-1x.password-flags": "0" if password else "4",
             "802-1x.private-key-password-flags": "0" if s.private_key_password else "4",
             "802-1x.auth-timeout": str(_auth_timeout(owner)),
         }
         if owner.scope is Scope.USER:
             properties["connection.auth-retries"] = "1"  # the lowest; NetworkManager's default is 3
         secrets = {
-            "802-1x.password": s.password or "",
+            "802-1x.password": password,
+            utils.RAW_PASSWORD: s.password.encode().hex().upper() if raw and s.password else "",
             "802-1x.private-key-password": s.private_key_password or "",
         }
         return properties, secrets
@@ -435,6 +444,8 @@ class NetworkManager(Backend):
         log.warning("putting the previous settings of profile %s back", name)
         try:
             old = {key: _normalize(key, previous.get(key, "")) for key in properties}
+            if utils.RAW_PASSWORD_FLAGS in old and not previous.get(utils.RAW_PASSWORD):
+                old[utils.RAW_PASSWORD_FLAGS] = utils.FLAG_NOT_NEEDED  # the only way to clear the new one
             self._nmcli("connection", "modify", "uuid", uid, *_pairs(old))
             old_secrets = {key: previous.get(key, "") for key in secrets}
             self._set_secrets(uid, {key: value for key, value in old_secrets.items() if value != secrets[key]})
