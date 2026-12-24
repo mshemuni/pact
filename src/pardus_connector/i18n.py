@@ -39,10 +39,11 @@ def _language_part(value: str) -> str:
     return value.split(".", 1)[0].split("@", 1)[0].split("_", 1)[0].strip().lower()
 
 
-def resolve_language(setting: str | None = "auto", environ: Mapping[str, str] | None = None) -> str:
+def resolve_language(setting: str | None = utils.AUTO_LANGUAGE, environ: Mapping[str, str] | None = None) -> str:
     """The language to speak: ``"en"`` or ``"tr"`` (Q27).
 
-    1. The setting, when it is ``"en"`` or ``"tr"``.
+    1. The setting, when it is ``"en"`` or ``"tr"``. Clients get it from
+       ``--language`` or the settings files (``pardus_connector.settings.choose_language()``).
     2. Otherwise (``"auto"`` or ``None``), the locale, if it is English or Turkish.
     3. Otherwise English.
 
@@ -53,10 +54,10 @@ def resolve_language(setting: str | None = "auto", environ: Mapping[str, str] | 
 
     Raises ``ValueError`` for a setting other than ``auto``, ``en`` or ``tr``.
     """
-    choice = (setting or "auto").strip().lower()
+    choice = (setting or utils.AUTO_LANGUAGE).strip().lower()
     if choice in utils.LANGUAGES:
         return choice
-    if choice != "auto":
+    if choice != utils.AUTO_LANGUAGE:
         raise ValueError(f"unknown language setting {setting!r}: use auto, " + ", ".join(utils.LANGUAGES))
 
     env = os.environ if environ is None else environ

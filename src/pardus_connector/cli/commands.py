@@ -40,7 +40,7 @@ def build(app: App) -> click.Group:
     # main() reads it before the commands are built. Here it is only documented.
     @click.option(
         "--language", metavar="auto|en|tr", expose_value=False,
-        help=_(N_("The language of this command's output. By default, the system's.")),
+        help=_(N_("The language of this command's output. By default, the one in the settings files, or else the system's.")),
     )  # fmt: skip
     def main() -> None:
         pass

@@ -143,12 +143,13 @@ class FakeClient:
 
 @pytest.fixture(autouse=True)
 def system(tmp_path, monkeypatch):
-    for name in ("PROFILE_DIR", "FILES_DIR", "BACKUP_DIR", "LOCALE_DIR"):
+    for name in ("PROFILE_DIR", "FILES_DIR", "BACKUP_DIR", "LOCALE_DIR", "SETTINGS_FILE"):
         monkeypatch.setattr(root_utils, name, tmp_path / name)
-    monkeypatch.setattr("pardus_connector.ini.read_safely", lambda path: path.read_text())  # the test's user isn't root
+    monkeypatch.setattr("pardus_connector.ini.read_safely", lambda path, **options: path.read_text())  # the test's user isn't root
     monkeypatch.setattr(commands, "outsiders", list)
     for name in ("LC_ALL", "LC_MESSAGES"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("LANG", "en_US.UTF-8")
     monkeypatch.setenv("LANGUAGE", "en")  # run() sets it; this puts it back
     domain = gettext.textdomain()
@@ -650,6 +651,45 @@ def test_turkish(cli, client, monkeypatch):
     result = cli("--language", "tr", "nonsense")
     assert "No such" not in result.err and "Error" not in result.err and "Try" not in result.err
     assert cli("--language", "tr", "delete", "office", typed=["e"]).code == 0
+
+
+@pytest.fixture
+def own_file(tmp_path):
+    path = tmp_path / "config" / root_utils.USER_SETTINGS_FILE
+    path.parent.mkdir(parents=True)
+    return path
+
+
+def test_the_language_in_the_settings_files(cli, client, own_file):
+    compile_po(TR_PO, root_utils.LOCALE_DIR, "tr")
+    store(client)
+    root_utils.SETTINGS_FILE.write_text("[general]\nlanguage = tr\n")
+    assert "bağlı" in cli("list").out
+    assert "Kullanım" in cli("--help").out  # Click's texts too
+    own_file.write_text("[general]\nlanguage = en\n")
+    assert "connected" in cli("list").out
+    result = cli("--language", "tr", "list")
+    assert "bağlı" in result.out and result.err == ""
+
+
+def test_a_wrong_language_setting_is_a_warning_in_the_language_that_is_used(cli, own_file, monkeypatch):
+    compile_po(TR_PO, root_utils.LOCALE_DIR, "tr")
+    own_file.write_text("[general]\nlanguage = de\n")
+    result = cli("list")
+    assert (result.code, result.out) == (0, "There are no profiles.\n")
+    assert result.err == f"Warning: {own_file}: language must be auto, en or tr\n"
+    root_utils.SETTINGS_FILE.write_text("[general]\nlanguage = tr\n")
+    assert cli("list").err == f"Uyarı: {own_file}: language auto, en veya tr olmalı\n"
+
+    result = cli("--language", "de", "list")  # wrong as an option too
+    assert result.code == 2 and len(result.err.splitlines()) == 2 and result.err.count("Uyarı") == 1
+
+
+def test_completion_prints_no_warnings(cli, own_file, monkeypatch):
+    own_file.write_text("[general]\nlanguage = de\n")
+    monkeypatch.setenv("_PARDUS_CONNECTOR_COMPLETE", "bash_source")
+    result = cli()
+    assert "_PARDUS_CONNECTOR_COMPLETE=bash_complete" in result.out and result.err == ""
 
 
 def test_the_installed_command_runs():

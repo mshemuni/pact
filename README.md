@@ -56,4 +56,26 @@ If Active Directory has only the machine's short name, the CA would put that nam
 sudo pardus-connector fix dns-hostname
 ```
 
-`pardus-connector create` asks for the password, which is never accepted as an argument. `pardus-connector --help` lists every command, and `pardus-connector --language tr` speaks Turkish.
+`pardus-connector create` asks for the password, which is never accepted as an argument. `pardus-connector --help` lists every command.
+
+## Language
+
+pardus-connector speaks English and Turkish. It uses the system's language if that is one of the two, and English otherwise. To choose one, write it into a settings file:
+
+```ini
+[general]
+language = tr
+```
+
+- For everyone on the PC: `/etc/pardus-connector/pardus-connector.ini`. Every user must be able to read the file, but only root may be able to change it.
+- For yourself: `~/.config/pardus-connector/pardus-connector.ini` (in `$XDG_CONFIG_HOME` instead of `~/.config`, if that is set). It overrides the system-wide file. Nobody but you and root may be able to change it, it can't be a link, and only the language can be set there. With `sudo`, root's own file counts, not yours.
+
+The language is `en`, `tr` or `auto`, which is the default: your `auto` means the system-wide setting, and `auto` there means the system's language. If something is wrong with a file, pardus-connector prints a warning and goes on without it.
+
+For one command, `--language` overrides both files:
+
+```bash
+pardus-connector --language tr list
+```
+
+The service's logs are always in English.
