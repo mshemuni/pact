@@ -11,6 +11,7 @@ import pwd
 
 import click
 
+from pardus_connector import utils as root_utils
 from pardus_connector.backends import Target
 from pardus_connector.backends import utils as backends_utils
 from pardus_connector.backends.utils import State
@@ -21,6 +22,7 @@ from pardus_connector.cli.utils import Checker
 from pardus_connector.client import CertificateInfo, ConnectorInfo, ProfileInfo
 from pardus_connector.connectors import Connector, Problem
 from pardus_connector.connectors.utils import Scope
+from pardus_connector.enrollment import utils as enrollment_utils
 from pardus_connector.errors import InvalidProfile, NoCertificateRequest, PardusConnectorError, ProfileNotFound
 from pardus_connector.i18n import N_, translate
 from pardus_connector.profiles import Profile
@@ -347,6 +349,37 @@ def build(app: App) -> click.Group:
             app.say(N_("Active Directory now has {expected} as the DNS name of {account}. Request the certificate with `pardus-connector certificate renew`."), expected=found.expected, account=found.account)  # fmt: skip
         else:
             app.say(N_("Active Directory already has {name} as the DNS name of {account}. Nothing was changed."), name=found.expected, account=found.account)  # fmt: skip
+        return utils.SUCCESS
+
+    @fix.command(
+        "samba-password", cls=Command, app=app, options_metavar=metavar,
+        help=_(N_("Give Samba a current copy of this machine's password, which logging in with the computer account needs on a machine joined with SSSD. This can change the password in Active Directory.")),
+    )  # fmt: skip
+    @click.option("--yes", is_flag=True, help=_(N_("Correct it without asking.")))
+    def samba_password(yes: bool) -> int:
+        copy = app.ask_daemon(app.client.samba_password)
+        if copy.is_right:
+            app.say(N_("Samba has a current copy of the password of {account}, and SSSD keeps it so. Nothing was changed."), account=copy.account)  # fmt: skip
+            return utils.SUCCESS
+        app.say(N_("To give Samba a current copy of the password of {account}, this will be changed:"), account=copy.account)
+        if copy.password:
+            app.say(N_("- the password of {account} in Active Directory: it gets a new one, which is written to {keytab} and {database}"), account=copy.account, keytab=enrollment_utils.KEYTAB, database=root_utils.SAMBA_SECRETS)  # fmt: skip
+        if copy.section:
+            app.say(N_("- {path}: {name} = true in [{section}], so that SSSD keeps the copy current"), path=root_utils.SSSD_CONFIG, name=root_utils.SSSD_UPDATE_SAMBA, section=copy.section)  # fmt: skip
+        for each in copy.settings:
+            app.say(N_("- {path}: {name} = {expected} (now: {found})"), path=root_utils.SAMBA_CONFIG, name=each.name, expected=each.expected, found=each.found or "-")  # fmt: skip
+        if copy.password or copy.section:
+            app.say(N_("SSSD is restarted afterwards. The files are backed up first."))
+        else:
+            app.say(N_("The files are backed up first."))
+        if not yes:
+            if not app.terminal:
+                raise click.UsageError(_(N_("nobody can be asked here; use --yes to correct it")))
+            if not _yes(app, _(N_("Change all of this?"))):
+                app.say(N_("Nothing was changed."), err=True)
+                return utils.FAILURE
+        app.ask_daemon(app.client.fix_samba_password)
+        app.say(N_("Samba has a current copy of the password of {account} now, and SSSD keeps it so."), account=copy.account)
         return utils.SUCCESS
 
     # --- checking --------------------------------------------------------------------------------

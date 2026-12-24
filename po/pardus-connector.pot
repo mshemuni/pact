@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.2.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-24 13:49+0300\n"
+"POT-Creation-Date: 2026-12-24 14:26+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -476,6 +476,52 @@ msgstr ""
 #: src/pardus_connector/cli/commands.py
 #, python-brace-format
 msgid "Active Directory now has {expected} as the DNS name of {account}. Request the certificate with `pardus-connector certificate renew`."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Give Samba a current copy of this machine's password, which logging in with the computer account needs on a machine joined with SSSD. This can change the password in Active Directory."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Samba has a current copy of the password of {account}, and SSSD keeps it so. Nothing was changed."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "To give Samba a current copy of the password of {account}, this will be changed:"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "- the password of {account} in Active Directory: it gets a new one, which is written to {keytab} and {database}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "- {path}: {name} = true in [{section}], so that SSSD keeps the copy current"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "- {path}: {name} = {expected} (now: {found})"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "SSSD is restarted afterwards. The files are backed up first."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The files are backed up first."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Change all of this?"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Samba has a current copy of the password of {account} now, and SSSD keeps it so."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
@@ -1227,6 +1273,56 @@ msgstr ""
 #: src/pardus_connector/errors.py
 #, python-brace-format
 msgid "Samba's copy of this machine's password would become outdated: {option} isn't true in [{section}] of {path}. An administrator can correct it with `pardus-connector fix samba-password`"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{path} has no Active Directory domain, so there is nothing to correct: Samba's copy of the machine's password is only missing on a machine that is joined to the domain with SSSD"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{tool} isn't installed; install the package {package}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "no domain controller of {domain} answers"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Samba is set up as a domain controller in {path} ({role}), so pardus-connector doesn't change it"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "nothing was changed: with {name} = {expected} in {path}, Samba would still use {found}. Another file that it includes may set it"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "nothing was changed: SSSD doesn't accept the change to {path}: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the password of {account} couldn't be changed, and everything is as it was: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the password of {account} was changed in Active Directory, and this machine can still log in to the domain, but Samba has no working copy of it in {path}: {reason}. Correct that, then run `pardus-connector fix samba-password` again. Don't put back an older {path}: it holds the old password"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the password of {account} may have been changed in Active Directory, but this machine can't log in at {controller} with the keys in {path}: {reason}. If `kinit -k '{account}'` still fails once the domain answers, the machine must be joined to the domain again. Don't put back an older {path}: it holds the old password"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Samba's copy of the machine's password was corrected, but SSSD couldn't be restarted: {reason}. Until it is, with `systemctl restart sssd`, domain users may not be able to log in"
 msgstr ""
 
 #: src/pardus_connector/errors.py

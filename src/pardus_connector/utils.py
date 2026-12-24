@@ -108,6 +108,42 @@ SSSD_CONFIG = Path("/etc/sssd/sssd.conf")
 SSSD_UPDATE_SAMBA = "ad_update_samba_machine_account_password"
 # How long after the keytab Samba's copy of the same password may be written.
 PASSWORD_COPY_DELAY = timedelta(minutes=5)
+# `pardus-connector fix samba-password` (pardus_connector/samba_password.py, #109). The daemon can't write the system
+# files, so it starts this one-time service (Q84), which leaves its answer in RUNTIME_DIR.
+SAMBA_PASSWORD_UNIT = "pardus-connector-samba-password.service"
+SAMBA_PASSWORD_ANSWER = "samba-password.json"
+# Seconds the daemon waits for the service, and the service for a tool. adcli has no limit of its own, and must not
+# be stopped between changing the password and writing the keytab.
+SAMBA_PASSWORD_TIMEOUT = 600
+SAMBA_TOOL_TIMEOUT = 300
+# Samba's settings. Its `net` writes the password only on a member of the domain, so these have to be right.
+SAMBA_CONFIG = Path("/etc/samba/smb.conf")
+SAMBA_GLOBAL_SECTION = "global"
+SAMBA_MEMBER_ROLES = ("member server", "auto")  # auto: what `security` says
+SAMBA_CONTROLLER_ROLE = "domain controller"  # how the names of the other roles that aren't for a member end
+# The tools it needs, with their packages.
+SAMBA_PASSWORD_TOOLS = {
+    "adcli": "adcli",
+    "net": "samba-common-bin",
+    "testparm": "samba-common-bin",
+    "sssctl": "sssd-tools",
+    "klist": "krb5-user",
+    "kinit": "krb5-user",
+}
+# Where a domain's controllers are in DNS, and the ports that must answer: Kerberos, LDAP and changing passwords.
+CONTROLLER_SERVICE = "dc._msdcs.{domain}"
+CONTROLLER_PORTS = (88, 389, 464)
+CONTROLLER_TIMEOUT = 3
+# The machine's own ticket from one controller only: another may not know the new password yet. SSSD's plugin
+# for finding controllers would overrule the file.
+KRB5_ONE_CONTROLLER = "[realms]\n{realm} = {{\n  kdc = {host}\n  }}\n"
+KRB5_CONFIG = "/etc/krb5.conf"
+# An entry that `net` only needs to be there: it takes the new password only where there was one. Its time is one
+# second after 1970, not zero, which `net` takes for no entry: if it stays, the copy counts as outdated.
+SECRETS_SID = "SECRETS/SID"
+PLACEHOLDER_PASSWORD = b"placeholder\0"
+PLACEHOLDER_CHANGED = (1).to_bytes(4, "little")
+PLACEHOLDER_SID = "S-1-5-21-1-2-3"
 # "   3 12/24/26 10:42:30 PC1$@EXAMPLE.ORG (aes256-cts-hmac-sha1-96)  (0x0123...)", in what klist prints about a
 # keytab with -t -e -K, and how it writes the time in the C locale.
 KEYTAB_KEY = re.compile(

@@ -25,6 +25,7 @@ from pardus_connector.enrollment.dns_name import DnsName
 from pardus_connector.errors import InvalidProfile, PardusConnectorError
 from pardus_connector.i18n import N_, translate
 from pardus_connector.profiles import Profile
+from pardus_connector.samba_password import SambaCopy, SambaSetting
 
 Plain = dict[str, Any]
 
@@ -244,6 +245,16 @@ def pack_dns_name(name: DnsName) -> Plain:
 
 def unpack_dns_name(plain: Plain) -> DnsName:
     return DnsName(plain["account"], plain["found"], plain["expected"])
+
+
+def pack_samba_copy(copy: SambaCopy) -> Plain:
+    settings = [{"name": each.name, "found": each.found, "expected": each.expected} for each in copy.settings]
+    return {"account": copy.account, "password": copy.password, "section": copy.section, "settings": settings}
+
+
+def unpack_samba_copy(plain: Plain) -> SambaCopy:
+    settings = tuple(SambaSetting(each["name"], each["found"], each["expected"]) for each in plain["settings"])
+    return SambaCopy(plain["account"], plain["password"], plain["section"], settings)
 
 
 # --- problems and errors ------------------------------------------------------------------

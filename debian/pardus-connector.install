@@ -1,6 +1,7 @@
 system/pardus-connector.service usr/lib/systemd/system/
 system/pardus-connector-renew.service usr/lib/systemd/system/
 system/pardus-connector-renew.timer usr/lib/systemd/system/
+system/pardus-connector-samba-password.service usr/lib/systemd/system/
 system/tr.org.pardus.connector.conf usr/share/dbus-1/system.d/
 system/tr.org.pardus.connector.service usr/share/dbus-1/system-services/
 system/tr.org.pardus.connector.policy usr/share/polkit-1/actions/

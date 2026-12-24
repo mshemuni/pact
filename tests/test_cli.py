@@ -28,11 +28,13 @@ from pardus_connector.errors import (
     AuthenticationFailed,
     CertificateRequestWaiting,
     DnsHostNameNotChanged,
+    MachinePasswordNotChanged,
     OnlyTheirOwn,
     ProfileNotFound,
     ServiceUnavailable,
 )
 from pardus_connector.profiles import Profile, Profiles
+from pardus_connector.samba_password import SambaCopy, SambaSetting
 
 SECRET = "s3cret-pass"
 ME = pwd.getpwuid(os.getuid()).pw_name
@@ -69,6 +71,8 @@ class FakeClient:
         self.cleared = []
         self.dns = DnsName("PC1$", "pc1", "pc1.example.org")
         self.dns_fixes = 0
+        self.samba = SambaCopy("PC1$", True, "domain/example.org", (SambaSetting("workgroup", "", "EXAMPLE"),))
+        self.samba_fixes = 0
 
     def _called(self, what):
         self.calls.append(what)
@@ -139,6 +143,15 @@ class FakeClient:
         changed = not self.dns.is_right
         self.dns = dataclasses.replace(self.dns, found=self.dns.expected)
         return changed
+
+    def samba_password(self):
+        self._called("samba_password")
+        return self.samba
+
+    def fix_samba_password(self):
+        self._called("fix_samba_password")
+        self.samba_fixes += 1
+        return True
 
 
 @pytest.fixture(autouse=True)
@@ -860,6 +873,48 @@ def test_fix_dns_hostname_that_fails(cli, client):
     client.fix_dns_name = failing
     result = cli("fix", "dns-hostname", "--yes")
     assert result.code == 1 and "couldn't be changed to pc1.example.org: Insufficient access" in result.err
+
+
+# --- pardus-connector fix samba-password (#109) -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("typed", "fixed"), [(["yes"], True), (["no"], False), ([""], False)])
+def test_fix_samba_password_lists_everything_and_asks_first(cli, client, typed, fixed):
+    result = cli("fix", "samba-password", typed=typed)
+    assert "- the password of PC1$ in Active Directory" in result.out
+    assert "ad_update_samba_machine_account_password = true in [domain/example.org]" in result.out
+    assert "smb.conf: workgroup = EXAMPLE (now: -)" in result.out
+    assert "SSSD is restarted" in result.out
+    assert "Change all of this?" in result.err
+    assert (result.code == 0, client.samba_fixes) == (fixed, int(fixed))
+    assert ("Nothing was changed." in result.err) is not fixed
+
+
+def test_fix_samba_password_without_a_terminal_needs_yes(cli, client):
+    assert cli("fix", "samba-password").code == 2
+    assert client.samba_fixes == 0
+    assert cli("fix", "samba-password", "--yes").code == 0
+    assert client.samba_fixes == 1
+
+
+def test_fix_samba_password_names_only_what_changes(cli, client):
+    client.samba = SambaCopy("PC1$", False, "", (SambaSetting("workgroup", "WORKGROUP", "EXAMPLE"),))
+    out = cli("fix", "samba-password", "--yes").out
+    assert "in Active Directory" not in out and "sssd.conf" not in out and "SSSD is restarted" not in out
+    assert "(now: WORKGROUP)" in out
+
+
+def test_fix_samba_password_changes_nothing_that_is_right(cli, client):
+    client.samba = SambaCopy("PC1$", False, "", ())
+    result = cli("fix", "samba-password")
+    assert result.code == 0 and "Nothing was changed." in result.out
+    assert client.samba_fixes == 0
+
+
+def test_fix_samba_password_that_fails(cli, client):
+    client.fail = MachinePasswordNotChanged(account="PC1$", reason="refused")
+    result = cli("fix", "samba-password", "--yes")
+    assert result.code == 1 and "everything is as it was: refused" in result.err
 
 
 def test_fix_refuses_what_it_does_not_know(cli):

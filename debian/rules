@@ -24,6 +24,7 @@ override_dh_auto_install:
 	find debian/pardus-connector -name __pycache__ -prune -exec rm -rf {} +
 
 # The daemon is started at once and restarted after an upgrade; its connections stay up meanwhile.
-# The timer starts pardus-connector-renew.service, which is neither enabled nor started itself.
+# The timer starts pardus-connector-renew.service, and the daemon pardus-connector-samba-password.service; neither
+# is enabled or started itself.
 override_dh_installsystemd:
 	dh_installsystemd --package=pardus-connector pardus-connector.service pardus-connector-renew.timer

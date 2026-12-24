@@ -129,6 +129,8 @@ BUS_XML = f"""
     </method>
     <method name="GetDnsName"><arg name="name" type="a{{sv}}" direction="out"/></method>
     <method name="FixDnsName"><arg name="changed" type="b" direction="out"/></method>
+    <method name="GetSambaPassword"><arg name="copy" type="a{{sv}}" direction="out"/></method>
+    <method name="FixSambaPassword"><arg name="changed" type="b" direction="out"/></method>
     <signal name="LoginFailed">
       <arg name="profile" type="s"/>
       <arg name="machine_connected" type="b"/>

@@ -62,7 +62,13 @@ The machine can also log in with the name and password of its computer account, 
 sudo pardus-connector create office --machine --wired eno1 --connector directory-service --credentials computer-account --ca-cert radius-ca.pem --server-name radius.example.org
 ```
 
-pardus-connector reads that password from Samba's database (with the package `python3-tdb`), and follows it when it changes, without interrupting the connection. A PC that joined the domain with winbind has it there. A PC that joined with SSSD (`realm join`) normally doesn't, and pardus-connector then says what is missing. The command that it names, `pardus-connector fix samba-password`, doesn't exist yet ([#109](https://github.com/mshemuni/pardus-connector/issues/109)); until then, use a certificate on those PCs.
+pardus-connector reads that password from Samba's database (with the package `python3-tdb`), and follows it when it changes, without interrupting the connection. A PC that joined the domain with winbind has it there. A PC that joined with SSSD (`realm join`) normally doesn't, and pardus-connector then says what is missing. An administrator can correct it, after a yes/no question:
+
+```bash
+sudo pardus-connector fix samba-password
+```
+
+It lists what it will change first: this gives the computer account a new password in Active Directory, makes the PC a member of the domain in `/etc/samba/smb.conf`, and tells SSSD to keep Samba's copy current. It needs the packages `adcli`, `samba-common-bin` and `sssd-tools`. Joining the domain again can undo it; `pardus-connector check` then reports it.
 
 `pardus-connector create` asks for the password, which is never accepted as an argument. `pardus-connector --help` lists every command.
 

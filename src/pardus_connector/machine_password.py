@@ -86,7 +86,7 @@ def machine_password(
     changes the password, so what it has is right.
     """
     path = Path(utils.SAMBA_SECRETS)
-    sssd = _sssd_domain()
+    sssd = sssd_domain()
     try:
         database = read(path)
     except FileNotFoundError:
@@ -94,14 +94,14 @@ def machine_password(
     domain = _joined_domain(database, run)
     if domain is None:
         raise (MachinePasswordNotShared if sssd is not None else MachinePasswordMissing)(path=str(path))
-    raw = _entry(database, utils.SECRETS_PASSWORD, domain).rstrip(b"\0")
+    raw = entry(database, utils.SECRETS_PASSWORD, domain).rstrip(b"\0")
     try:
         password = raw.decode()
     except UnicodeDecodeError:
         raise SambaSecretsUnreadable(path=str(path), reason="not UTF-8 text") from None
 
     if sssd is None:
-        return MachinePassword(f"host/{full_name(Account('', _samba_setting('realm', run)))}", password)
+        return MachinePassword(f"host/{full_name(Account('', samba_setting('realm', run)))}", password)
     account = machine_account(run)
     if _is_outdated(raw, _changed(database, domain), account, run):
         raise MachinePasswordOutdated(path=str(path), account=account.name)
@@ -114,7 +114,8 @@ def machine_password(
 # --- Samba --------------------------------------------------------------------------------------------
 
 
-def _entry(database: Database, kind: str, domain: str) -> bytes:
+def entry(database: Database, kind: str, domain: str) -> bytes:
+    """An entry of Samba's database about a domain, by its short name; empty if there is none."""
     return database.get(f"{kind}/{domain}".encode(), b"")
 
 
@@ -123,25 +124,27 @@ def _joined_domain(database: Database, run: Runner) -> str | None:
     start = f"{utils.SECRETS_PASSWORD}/".encode()
     domains = [key.removeprefix(start).decode(errors="replace") for key, value in database.items() if key.startswith(start) and value.rstrip(b"\0")]  # fmt: skip
     if len(domains) > 1:
-        workgroup = _samba_setting("workgroup", run).upper()
+        workgroup = samba_setting("workgroup", run).upper()
         domains = [domain for domain in domains if domain == workgroup]
     return domains[0] if len(domains) == 1 else None
 
 
-def _samba_setting(name: str, run: Runner) -> str:
-    return run(["testparm", "--suppress-prompt", f"--parameter-name={name}"], {}).strip()
+def samba_setting(name: str, run: Runner, config: Path | None = None) -> str:
+    """One of Samba's settings as Samba reads it, from ``config`` or else from its own file."""
+    file = [] if config is None else [str(config)]
+    return run(["testparm", "--suppress-prompt", f"--parameter-name={name}", *file], {}).strip()
 
 
 def _changed(database: Database, domain: str) -> datetime | None:
     """When Samba's password was last changed."""
-    value = _entry(database, utils.SECRETS_CHANGED, domain)
+    value = entry(database, utils.SECRETS_CHANGED, domain)
     return datetime.fromtimestamp(int.from_bytes(value, "little"), UTC) if len(value) == 4 else None
 
 
 # --- SSSD ---------------------------------------------------------------------------------------------
 
 
-def _sssd_domain() -> tuple[str, Mapping[str, str]] | None:
+def sssd_domain() -> tuple[str, Mapping[str, str]] | None:
     """The name and options of the Active Directory domain that SSSD uses, or ``None`` if it uses none.
 
     Files in ``conf.d`` add to ``sssd.conf`` and override it, in the order of
