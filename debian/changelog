@@ -12,6 +12,9 @@ pardus-connector (0.2.0) unstable; urgency=medium
     one, and when NetworkManager tries the refused login again at once (#73).
   * The language can be set in /etc/pardus-connector/pardus-connector.ini, and
     by each user in ~/.config/pardus-connector/pardus-connector.ini (#101).
+  * New connector directory-service (#108), for an account in a directory such
+    as Active Directory: one that is entered, or the machine's own computer
+    account, whose password is followed when it changes.
 
  -- Mohammad NIAEI <m.shemuni@gmail.com>  Thu, 24 Dec 2026 12:00:00 +0300
 

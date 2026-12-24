@@ -7,23 +7,26 @@ its turn comes.
 """
 
 import dataclasses
+import json
 import logging
 import os
 import stat
 import shutil
 import tempfile
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
+from pardus_connector import machine_password
 from pardus_connector import utils as root_utils
 from pardus_connector.backends import Status
 from pardus_connector.backends import utils as backends_utils
 from pardus_connector.backends.utils import State, TargetKind
 from pardus_connector.connectors import Connector, Problem
-from pardus_connector.connectors.utils import FieldKind, Scope
+from pardus_connector.connectors.directory import DirectoryService
 from pardus_connector.connectors.enrolled import EnrolledCertificateSSO
+from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.daemon import utils
 from pardus_connector.daemon.access import Access, Caller, account_name, same_user, user_id
 from pardus_connector.daemon.switching import Switcher
@@ -39,6 +42,7 @@ from pardus_connector.errors import (
     PardusConnectorError,
     ProfileNotFound,
 )
+from pardus_connector.files import write_file
 from pardus_connector.i18n import N_
 from pardus_connector.profiles import Profile, Profiles, one_per_field
 
@@ -64,6 +68,46 @@ class _Enrolled:
     share: float  # the share of its lifetime after which it is renewed: the smallest of the profiles' renew_at
 
 
+class _Untried:
+    """The profiles that got a new password without a login that shows whether it works (#108).
+
+    They are also kept in a file until the PC restarts: a connection outlives
+    the daemon, and with it the old password in wpa_supplicant.
+    """
+
+    def __init__(self) -> None:
+        self._path = Path(root_utils.RUNTIME_DIR) / utils.UNTRIED_PASSWORDS
+        self._names: set[str] = set()
+        try:
+            self._names = {str(name) for name in json.loads(self._path.read_text(encoding="utf-8"))}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, TypeError) as error:
+            log.error("can't read which profiles got a new password before: %s", error)
+
+    def __contains__(self, name: str) -> bool:
+        return name in self._names
+
+    def add(self, name: str) -> None:
+        self._set(self._names | {name})
+
+    def discard(self, name: str) -> None:
+        self._set(self._names - {name})
+
+    def keep(self, names: Iterable[str]) -> None:
+        """Forget all others: they are deleted, or don't use the computer account any more."""
+        self._set(self._names & set(names))
+
+    def _set(self, names: set[str]) -> None:
+        if names == self._names:
+            return
+        self._names = names
+        try:
+            write_file(self._path, json.dumps(sorted(names), ensure_ascii=False).encode())
+        except OSError as error:
+            log.error("can't store which profiles got a new password: %s", error)
+
+
 class Service:
     """``changed`` is called after every change, because another connection may be the right one now."""
 
@@ -81,6 +125,10 @@ class Service:
         self._changed = changed
         self._dns_host_name = dns_host_name  # for a domain controller
         self._changing = threading.Lock()
+        # For profiles that use the computer account (#108): what its password was last read from, and the profiles
+        # that got a new one without a login that shows whether it works.
+        self._password_state: tuple[object, ...] | None = None
+        self._password_untried = _Untried()
 
     # --- for everyone ------------------------------------------------------------------
 
@@ -213,6 +261,9 @@ class Service:
     def renew(self, caller: Caller, due: bool) -> bool:
         """Renew the certificates, with ``due`` only those that need it, and apply every profile that uses one.
 
+        With ``due``, which is the daily run, the profiles that use the
+        computer account get its password too, if it has changed (Q82).
+
         Return whether there is a new certificate. The daily timer calls this
         with ``due``. The profiles are applied even without a new certificate:
         one may have missed the last, or its network may have refused it.
@@ -246,6 +297,16 @@ class Service:
                     continue  # deleted meanwhile
                 except PardusConnectorError as error:
                     errors.append(error)
+        for profile in self._with_computer_account() if due else ():
+            try:
+                self._change(
+                    caller, f"update the password of profile {profile.name!r}", lambda: Right.ALL,
+                    lambda name=profile.name: self._update_password(self._profiles.load(name)), Right.ALL,
+                )  # fmt: skip
+            except ProfileNotFound:
+                continue  # deleted meanwhile
+            except PardusConnectorError as error:
+                errors.append(error)
         if errors:
             raise errors[0]
         return renewed
@@ -344,11 +405,13 @@ class Service:
     def settle(self) -> float | None:
         """Put the right connection into use on every network, when no change is being made (#41).
 
-        Then see how the profiles that got a new certificate without a login fared since (#73).
+        Then see how the profiles that got a new certificate without a login fared since (#73), and whether
+        the computer account's password has changed (#108).
         """
         with self._changing:
             pause = self._switcher.settle()
             self._follow_untested()
+            self._follow_password()
             return pause
 
     def clean_up(self) -> None:
@@ -471,6 +534,82 @@ class Service:
             return
         certificate.refused_by(name, refusal)  # the next daily run tries the new one again
         self._switcher.changed(profile)
+
+    # --- the computer account's password (#108) ---------------------------------------------------------------
+
+    def _with_computer_account(self) -> list[Profile]:
+        """The machine profiles that log in with the computer account."""
+        found = []
+        for profile in self._profiles.all():
+            cls = self._profiles.connectors.get(profile.connector)
+            if cls is not None and issubclass(cls, DirectoryService) and cls().uses_computer_account(profile.settings):
+                found.append(profile)
+        return found
+
+    def _follow_password(self) -> None:
+        """Give the profiles that use the computer account its password when that has changed (Q82).
+
+        The first look after the daemon started counts as a change. Samba's
+        database is only read when something about it is new. Where a
+        connection was in use, wpa_supplicant keeps the old password until
+        the next connection. So if the switch asks again and refuses it, the
+        profile is connected with once more, now with the new one.
+        """
+        profiles = self._with_computer_account()
+        self._password_untried.keep(profile.name for profile in profiles)
+        if not profiles:
+            self._password_state = None
+            return
+        state = machine_password.state()  # before reading, so that a change meanwhile counts as another
+        if state != self._password_state:
+            self._password_state = state
+            for profile in profiles:
+                try:
+                    self._profiles.status(profile)
+                except PardusConnectorError as error:  # NetworkManager starts after the daemon at boot
+                    log.info("the password of profile %s is looked at later: %s", profile.name, error)
+                    self._password_state = None
+                    continue
+                try:
+                    self._update_password(profile)
+                except PardusConnectorError as error:
+                    log.error("could not update the password of profile %s: %s", profile.name, error)
+        for profile in profiles:
+            if profile.name in self._password_untried:
+                self._try_password_again(profile)
+
+    def _update_password(self, profile: Profile) -> bool:
+        """Store the computer account's password, if it is another one. Return whether it was.
+
+        A connection that works isn't interrupted. Otherwise it is connected
+        with, and if that fails, the password from before is back (Q39).
+        """
+        connected = self._profiles.status(profile).state is State.CONNECTED
+        try:
+            changed = self._profiles.apply(profile, connect=not connected)
+        except backends_utils.LOGIN_ERRORS:
+            self._password_untried.add(profile.name)
+            raise
+        if changed:
+            log.info("profile %s got the computer account's new password", profile.name)
+            if self._profiles.status(profile).state is not State.CONNECTED or connected:
+                self._password_untried.add(profile.name)
+        return changed
+
+    def _try_password_again(self, profile: Profile) -> None:
+        """If the network refused the profile since it got a new password, read it again and log in once more."""
+        try:
+            status = self._profiles.status(profile)
+            if not status.refused:
+                return
+            if not self._switcher.connects(profile.target, profile.owner):
+                return  # a person's connection is in use
+            self._password_untried.discard(profile.name)
+            log.info("the network refused profile %s, whose password changed: trying once more", profile.name)
+            if not self._profiles.apply(profile):  # it has the right password, but NetworkManager has given up
+                self._switcher.connect(profile)
+        except PardusConnectorError as error:
+            log.error("profile %s doesn't log in with the computer account's password: %s", profile.name, error)
 
     def _stored(self, name: str) -> tuple[Profile | None, bool]:
         """The stored profile, or ``None`` if its file doesn't say whose it is, and whether there is one at all."""

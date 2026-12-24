@@ -6,7 +6,9 @@ See CONTRIBUTING.md for the convention.
 import enum
 import math
 import os
+import re
 import unicodedata
+from datetime import timedelta
 from pathlib import Path
 
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -95,6 +97,25 @@ STORE_LOCK = "lock"
 STORE_KEY = "key.pem"
 STORE_CERTIFICATE = "certificate.pem"
 STORE_RECORD = "record.json"
+
+# The machine's password (pardus_connector/machine_password.py). Samba's database, with the entries for a domain's
+# password and for when it was last changed, each followed by / and the domain's short name in capitals.
+SAMBA_SECRETS = Path("/var/lib/samba/private/secrets.tdb")
+SECRETS_PASSWORD = "SECRETS/MACHINE_PASSWORD"
+SECRETS_CHANGED = "SECRETS/MACHINE_LAST_CHANGE_TIME"
+# SSSD's settings, and the option that makes it update Samba's copy when it changes the machine's password.
+SSSD_CONFIG = Path("/etc/sssd/sssd.conf")
+SSSD_UPDATE_SAMBA = "ad_update_samba_machine_account_password"
+# How long after the keytab Samba's copy of the same password may be written.
+PASSWORD_COPY_DELAY = timedelta(minutes=5)
+# "   3 12/24/26 10:42:30 PC1$@EXAMPLE.ORG (aes256-cts-hmac-sha1-96)  (0x0123...)", in what klist prints about a
+# keytab with -t -e -K, and how it writes the time in the C locale.
+KEYTAB_KEY = re.compile(
+    r"\s*(?P<version>\d+)\s+(?P<written>\S+ \S+)\s+(?P<principal>\S+)\s+\((?P<kind>\S+)\)\s+\(0x(?P<key>[0-9a-f]+)\)\s*"
+)
+KLIST_TIME = "%m/%d/%y %H:%M:%S"
+# The kinds of key that are compared, with Kerberos's numbers for them (RFC 3962).
+AES_KINDS = {"aes256-cts-hmac-sha1-96": 18, "aes128-cts-hmac-sha1-96": 17}
 
 # A PKCS#12 file is a DER SEQUENCE whose content starts with the PKCS#7 "data" type
 # (OID 1.2.840.113549.1.7.1). Used only to tell "wrong password" from "not PKCS#12".

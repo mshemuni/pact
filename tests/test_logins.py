@@ -280,3 +280,26 @@ def test_a_users_shorter_timeout_is_no_answer_too(nm, logins):
     nm.connect(OURS)
     nm.fail(seconds=45)
     assert logins.failure(OURS) == "no answer within 45 seconds"
+
+
+def test_a_refusal_that_networkmanager_doesnt_notice(nm, logins):
+    """The switch asks a connected PC to log in again (#108)."""
+    woken = []
+    nm.watcher._changed = lambda: woken.append(True)
+    nm.connect(OURS)
+    nm.succeed()
+    woken.clear()
+    nm.watcher.login_ended("wlan0", refused=True)  # another device
+    assert not logins.refused_again(OURS) and woken == []
+    nm.watcher.login_ended("eno1", refused=True)
+    assert logins.refused_again(OURS) and woken == [True]
+    assert logins.failure(OURS) is None  # NetworkManager still says "connected"
+    nm.watcher.login_ended("eno1", refused=False)
+    assert not logins.refused_again(OURS)
+
+
+def test_a_new_connection_ends_such_a_refusal(nm, logins):
+    nm.connect(OURS)
+    nm.watcher.login_ended("eno1", refused=True)
+    nm.succeed()
+    assert not logins.refused_again(OURS)

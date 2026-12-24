@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.2.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-24 12:16+0300\n"
+"POT-Creation-Date: 2026-12-24 13:49+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -679,6 +679,7 @@ msgid "Settings of {connector}"
 msgstr ""
 
 #: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
+#: src/pardus_connector/connectors/directory.py
 #: src/pardus_connector/daemon/wire.py src/pardus_connector/profiles.py
 msgid "required"
 msgstr ""
@@ -819,6 +820,34 @@ msgstr ""
 
 #: src/pardus_connector/connectors/certificate.py
 msgid "The password of an encrypted private key or PKCS#12 file. Leave it empty if there is none."
+msgstr ""
+
+#: src/pardus_connector/connectors/directory.py
+msgid "Directory service (LDAP / Active Directory)"
+msgstr ""
+
+#: src/pardus_connector/connectors/directory.py
+msgid "Credentials"
+msgstr ""
+
+#: src/pardus_connector/connectors/directory.py
+msgid "Whose name and password are used: entered ones, or those of this machine's computer account, which only a machine profile can use."
+msgstr ""
+
+#: src/pardus_connector/connectors/directory.py
+msgid "The name to log in with: user@example.org or DOMAIN\\user. With the computer account, leave it empty for host/ and the machine's full name."
+msgstr ""
+
+#: src/pardus_connector/connectors/directory.py
+msgid "Not used with the computer account."
+msgstr ""
+
+#: src/pardus_connector/connectors/directory.py
+msgid "must be like user@example.org or DOMAIN\\user"
+msgstr ""
+
+#: src/pardus_connector/connectors/directory.py
+msgid "only a machine profile can use the computer account"
 msgstr ""
 
 #: src/pardus_connector/connectors/enrolled.py
@@ -1168,6 +1197,36 @@ msgstr ""
 
 #: src/pardus_connector/errors.py
 msgid "pardus-connector has no certificate for this profile yet"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Samba's database can't be read ({reason}); install the package python3-tdb"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the machine's password can't be read from {path}: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{path} has no password of this machine's computer account; the machine must be joined to the domain"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Samba has no copy of this machine's password in {path}. An administrator can correct it with `pardus-connector fix samba-password`"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Samba's copy of the password of {account} in {path} is outdated. An administrator can correct it with `pardus-connector fix samba-password`"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "Samba's copy of this machine's password would become outdated: {option} isn't true in [{section}] of {path}. An administrator can correct it with `pardus-connector fix samba-password`"
 msgstr ""
 
 #: src/pardus_connector/errors.py

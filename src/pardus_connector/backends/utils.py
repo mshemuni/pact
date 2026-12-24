@@ -76,6 +76,12 @@ NM = "org.freedesktop.NetworkManager"
 NM_DEVICE = f"{NM}.Device"
 NM_ACTIVE = f"{NM}.Connection.Active"
 NM_ROOT = "/org/freedesktop"
+
+# wpa_supplicant's own D-Bus service. Its signal "EAP" says how a login ended: "completion", then the result.
+SUPPLICANT = "fi.w1.wpa_supplicant1"
+SUPPLICANT_INTERFACE = f"{SUPPLICANT}.Interface"
+EAP_ENDED = "completion"
+EAP_REFUSED = "failure"
 DBUS_OBJECT_MANAGER = "org.freedesktop.DBus.ObjectManager"
 
 # NMDeviceState. From DEVICE_DISCONNECTED on, a device can connect: below it, the cable is out, for
@@ -110,6 +116,14 @@ CERTIFICATE_PROPERTIES = ("802-1x.ca-cert", "802-1x.client-cert", "802-1x.privat
 
 # NetworkManager's secret properties, and the EapSettings fields they hold.
 SECRET_FIELDS = {"802-1x.password": "password", "802-1x.private-key-password": "private_key_password"}
+
+# A password that nmcli's editor can't take as text, such as a computer account's with a control character, is
+# stored as bytes instead (#108), in hexadecimal. NetworkManager uses the text if a profile has both. nmcli
+# doesn't clear the bytes when asked to, and says nothing (seen on 1.52); saying that they aren't needed does.
+RAW_PASSWORD = "802-1x.password-raw"
+RAW_PASSWORD_FLAGS = "802-1x.password-raw-flags"
+FLAG_STORED = "0"
+FLAG_NOT_NEEDED = "4"
 
 # The start of what ``supplicant.refusal`` says when it was this machine that didn't accept the server.
 SERVER_NOT_ACCEPTED = "the server's certificate was not accepted"

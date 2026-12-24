@@ -41,6 +41,7 @@ Recommends:
  ldap-utils,
  libsasl2-modules-gssapi-mit,
  python3-impacket,
+ python3-tdb,
 Conflicts:
  pardus-8021x,
 Breaks:
@@ -54,7 +55,8 @@ Description: 802.1X network authentication for Pardus
  profile.
  .
  Authentication methods are pluggable connectors: none, a username and
- password, a certificate, and a machine certificate that pardus-connector
+ password, an account in a directory such as Active Directory, which can be the
+ machine's own, a certificate, and a machine certificate that pardus-connector
  requests from Active Directory Certificate Services itself and renews in time.
  .
  This package has the daemon, the command pardus-connector and the connectors

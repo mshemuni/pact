@@ -56,6 +56,14 @@ If Active Directory has only the machine's short name, the CA would put that nam
 sudo pardus-connector fix dns-hostname
 ```
 
+The machine can also log in with the name and password of its computer account, where the RADIUS server checks passwords against Active Directory:
+
+```bash
+sudo pardus-connector create office --machine --wired eno1 --connector directory-service --credentials computer-account --ca-cert radius-ca.pem --server-name radius.example.org
+```
+
+pardus-connector reads that password from Samba's database (with the package `python3-tdb`), and follows it when it changes, without interrupting the connection. A PC that joined the domain with winbind has it there. A PC that joined with SSSD (`realm join`) normally doesn't, and pardus-connector then says what is missing. The command that it names, `pardus-connector fix samba-password`, doesn't exist yet ([#109](https://github.com/mshemuni/pardus-connector/issues/109)); until then, use a certificate on those PCs.
+
 `pardus-connector create` asks for the password, which is never accepted as an argument. `pardus-connector --help` lists every command.
 
 ## Language

@@ -175,7 +175,7 @@ class Profiles:
         """
         connector, settings, problems = self._prepare(profile)
         if connector is not None:
-            problems = one_per_field([*problems, *connector.validate(settings), *self._unreadable(profile, connector, settings)])  # fmt: skip
+            problems = one_per_field([*problems, *self._found(profile, connector, settings)])
         return problems
 
     def save(self, profile: Profile) -> bool:
@@ -193,7 +193,7 @@ class Profiles:
         """
         return self._apply(profile, write=True)
 
-    def apply(self, profile: Profile | str, build: Build | None = None) -> bool:
+    def apply(self, profile: Profile | str, build: Build | None = None, connect: bool = True) -> bool:
         """Apply a profile, or the stored profile of that name, through the backend. Return whether anything changed.
 
         Copies its files (Q42), gets missing secrets back from the backend
@@ -201,12 +201,14 @@ class Profiles:
         ``Backend.apply()``, or ``Backend.remove()`` when the connector builds
         none (no authentication). ``build`` builds them instead of the
         connector, for example with an older certificate (#73); then the
-        connector doesn't ``prepare`` anything. Raises ``ProfileNotFound``,
+        connector doesn't ``prepare`` anything. With ``connect=False`` a
+        connection in use stays as it is, and the settings count from its next
+        login on (#108). Raises ``ProfileNotFound``,
         ``InvalidProfile``, or the connector's or the backend's errors.
         """
         if isinstance(profile, str):
             profile = self.load(profile)
-        return self._apply(profile, write=False, build=build)
+        return self._apply(profile, write=False, build=build, connect=connect)
 
     def delete(self, name: str) -> bool:
         """Delete a stored profile, its backend profile and its copied files. Return whether it existed.
@@ -245,7 +247,7 @@ class Profiles:
 
     # --- applying ----------------------------------------------------------------------
 
-    def _apply(self, profile: Profile, write: bool, build: Build | None = None) -> bool:
+    def _apply(self, profile: Profile, write: bool, build: Build | None = None, connect: bool = True) -> bool:
         connector, settings, problems = self._prepare(profile)
         if connector is None or problems:
             # Nothing is copied for a profile that is wrong as a whole, e.g. with a bad name.
@@ -254,7 +256,7 @@ class Profiles:
             raise InvalidProfile(problems, name=profile.name)
 
         settings, created, used, problems = self._copy_files(profile.name, connector, settings)
-        problems = one_per_field([*problems, *connector.validate(settings), *self._unreadable(profile, connector, settings)])  # fmt: skip
+        problems = one_per_field([*problems, *self._found(profile, connector, settings)])
         if problems:
             _delete(created)
             raise InvalidProfile(problems, name=profile.name)
@@ -289,7 +291,7 @@ class Profiles:
             if eap is None:
                 changed |= self._backend.remove(target, owner)
             else:
-                changed |= self._backend.apply(target, owner, eap, connect=self.connects(target, owner))
+                changed |= self._backend.apply(target, owner, eap, connect=connect and self.connects(target, owner))
         except PardusConnectorError:
             if moved_from is not None and not existed:
                 self._undo_move(target, owner)
@@ -354,10 +356,29 @@ class Profiles:
             return None, settings, problems
         connector = cls()
         missing = [f.name for f in connector.fields if f.secret and Connector.is_missing(settings.get(f.name))]
-        if missing and owner is not None:
+        if missing and owner is not None and self._has_given_secrets(profile, owner):
             stored = self._backend.stored_secrets(profile.target, owner)
             settings |= {name: stored[name] for name in missing if stored.get(name)}
         return connector, settings, problems
+
+    def _has_given_secrets(self, profile: Profile, owner: Owner) -> bool:
+        """Whether the secrets the backend has stored were given by a person, and not found by the connector itself."""
+        try:
+            stored, _ = self._parse(profile.name)
+        except ProfileNotFound:
+            return True
+        if stored is None or (stored.target, stored.owner) != (profile.target, owner):
+            return True
+        cls = self.connectors.get(stored.connector)
+        return cls is None or cls().has_given_secrets(stored.settings)
+
+    def _found(self, profile: Profile, connector: Connector, settings: Mapping[str, object]) -> list[Problem]:
+        """Every problem with the connector's settings for this profile."""
+        return [
+            *connector.validate(settings),
+            *connector.scope_problems(settings, profile.scope),
+            *self._unreadable(profile, connector, settings),
+        ]
 
     def _unreadable(self, profile: Profile, connector: Connector, settings: Mapping[str, object]) -> list[Problem]:
         """A problem for each private key of a named user's profile, where the backend needs the user to read it (#83).

@@ -8,6 +8,10 @@ NetworkManager starts by itself count too, not only those from ``apply``. A
 login that the backend ends itself, because the network refused it, is no
 failure to NetworkManager, so the backend notes that one.
 
+A switch may ask a PC that is connected to log in again. If it refuses that, NetworkManager doesn't notice and
+says "connected" for ever (seen on 1.52, #108). Only wpa_supplicant's signal tells, so ``LoginWatcher`` follows
+that too.
+
 Results are kept in memory: after a restart, a profile has none until its next login.
 """
 
@@ -37,6 +41,7 @@ class Logins:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._failures: dict[str, _Failure] = {}
+        self._refused_again: set[str] = set()
 
     def failed(self, uid: str, reason: str, refused: bool = False) -> _Failure:
         failure = _Failure(reason, refused)
@@ -47,6 +52,17 @@ class Logins:
     def worked(self, uid: str) -> None:
         with self._lock:
             self._failures.pop(uid, None)
+            self._refused_again.discard(uid)
+
+    def asked_again(self, uid: str, refused: bool) -> None:
+        """A login of a profile ended that NetworkManager may not know of."""
+        with self._lock:
+            (self._refused_again.add if refused else self._refused_again.discard)(uid)
+
+    def refused_again(self, uid: str) -> bool:
+        """Whether the network refused the profile's last login, even if NetworkManager says it is connected."""
+        with self._lock:
+            return uid in self._refused_again
 
     def forget(self, uid: str) -> None:
         """Drop a result that no longer counts, because the profile changed or is gone."""
@@ -118,6 +134,29 @@ class LoginWatcher:
         subscribe(root_utils.DBUS_PROPERTIES, "PropertiesChanged", None, self.properties_changed)
         subscribe(utils.NM_DEVICE, "StateChanged", None, self.state_changed)
 
+        def eap(_connection, _sender, path, _interface, _signal, parameters, *_data):  # type: ignore[no-untyped-def]
+            step, result = parameters.unpack()
+            if step != utils.EAP_ENDED:
+                return
+
+            def named(source, reply):  # type: ignore[no-untyped-def]
+                try:
+                    (name,) = source.call_finish(reply).unpack()
+                except GLib.Error as error:
+                    log.debug("the interface of a login is gone: %s", error.message)
+                    return
+                self.login_ended(name, refused=result == utils.EAP_REFUSED)
+
+            connection.call(
+                utils.SUPPLICANT, path, root_utils.DBUS_PROPERTIES, "Get",
+                GLib.Variant("(ss)", (utils.SUPPLICANT_INTERFACE, "Ifname")), None,
+                Gio.DBusCallFlags.NO_AUTO_START, -1, None, named,
+            )  # fmt: skip
+
+        connection.signal_subscribe(
+            utils.SUPPLICANT, utils.SUPPLICANT_INTERFACE, "EAP", None, None, Gio.DBusSignalFlags.NONE, eap
+        )
+
         def received(source, result):  # type: ignore[no-untyped-def]
             try:
                 (objects,) = source.call_finish(result).unpack()
@@ -179,6 +218,14 @@ class LoginWatcher:
             self._changed()  # a network may have come into range
         elif interface == utils.NM_ACTIVE and changed.get("Uuid"):
             self._uuids[path] = str(changed["Uuid"])
+
+    def login_ended(self, interface: str, refused: bool) -> None:
+        """wpa_supplicant's word on a login, which NetworkManager may not have started."""
+        for device, attempt in self._attempts.items():
+            if self._interfaces.get(device) == interface:
+                self._logins.asked_again(attempt.uid, refused)
+                if refused:
+                    self._changed()
 
     def _connecting(self, device: str, active: str, age: float = 0) -> None:
         uid = self._uuids.get(active)

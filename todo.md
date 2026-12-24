@@ -157,7 +157,13 @@ What it does:
 
 **Machine credentials — Proposed:**
 - (b) is stored so that only root can read it.
-- For (a), the computer account password changes automatically: by default SSSD changes it every 30 days and winbind every 7. pardus-connector reads it from the system when it applies the profile and stores the current value in its root-only NetworkManager profile (Q38). After a password change, the stored copy is out of date until pardus-connector updates the profile. Proposed: every `apply`, including the daily timer, compares the two and updates the profile; the `DirectoryService` connector issue must make sure authentication doesn't fail in between.
+- For (a), the computer account password changes automatically: by default SSSD changes it every 30 days and winbind every 7. pardus-connector reads it from the system when it applies the profile and stores the current value in its root-only NetworkManager profile (Q38). After a password change, the stored copy is out of date until pardus-connector updates the profile. ~~Proposed: every `apply`, including the daily timer, compares the two and updates the profile~~: replaced by Q82, below.
+- **When the password changes — Decided (Q82, #108):** the daemon watches `secrets.tdb` and updates the stored password within seconds, without dropping a working connection. It compares the two again when it starts and in the daily run, and after a refusal it reads the password again and retries once, only if it has changed.
+- **Proposed (#108's implementation):** the connector `directory-service` (`pardus_connector.connectors.directory`), and `pardus_connector.machine_password`, which reads the computer account's password.
+  - *Is Samba's copy current?* On SSSD joins, its Kerberos key (AES) is compared with the keytab's newest key. Dates can't tell: `adcli update --service-name=…` gives the newest key a new date without changing the password. If the comparison isn't possible, the password is used, and the network decides.
+  - *Odd characters:* winbind's passwords are 120 random Unicode characters, and about 11% have a control character or a space at an end, which nmcli's editor can't take. Those are stored as bytes, in `802-1x.password-raw`. An entered password with such characters is still refused.
+  - *A switch that asks again:* wpa_supplicant keeps the old password until the next connection. If the switch asks a connected PC to log in again and refuses the old password, NetworkManager 1.52 doesn't notice and says "connected". The daemon therefore follows wpa_supplicant's own `EAP` signal, and then connects once with the new password. In the lab, the PC was back after about 10 seconds.
+  - Which profiles still have such a retry is kept in `/run/pardus-connector/untried-passwords.json` (names only), so a restarted daemon knows it too.
 - PEAP-MSCHAPv2 and EAP-TTLS/PAP need the password itself, not Kerberos keys.
   - Samba's `secrets.tdb` holds the password for winbind joins. It also holds it for SSSD joins when `ad_update_samba_machine_account_password = true` keeps Samba's copy updated.
   - A plain SSSD join keeps only Kerberos keys in `/etc/krb5.keytab`. At most its RC4 key (equal to the NT hash) works, for PEAP only, and many domains have RC4 turned off.
@@ -178,6 +184,13 @@ What it does:
 - Certificate-based machine auth needs only the keytab; the existing code works this way (1.4).
 - When the computer-account *password* option meets a join without Samba's copy, pardus-connector **reports it** (log + error, 1.9) and **suggests a fix subcommand**, every time it finds the problem.
 - The subcommand fixes it: it sets `ad_update_samba_machine_account_password = true` in the domain's section of `sssd.conf` and runs `adcli update --add-samba-data`. It backs up `sssd.conf`, `secrets.tdb` and the keytab first (1.10).
+  - According to adcli's manual (0.9.1), that `adcli` command writes nothing while the password is 30 days old or younger, unless `--computer-password-lifetime=0` is given, which changes the password in AD. #109 tests this in the lab, then corrects the command here.
+  - *Seen in the lab while working on #108 (adcli 0.9.2, Samba 4.22), for #109:*
+    - `adcli update --login-ccache=…` with the machine's own ticket may not change the password ("Access denied"). Without it, adcli logs in from the keytab, and that works.
+    - `adcli update --add-samba-data` exits with 0 even when Samba's `net` could not store the password. The fix must check the copy itself afterwards.
+    - `net` needs a `smb.conf` that makes the PC a domain member (`security = ads`, `realm`, the right `workgroup`), and only updates an entry that `secrets.tdb` already has. After a plain `realm join` there is none, so #109 has to make one first.
+  - **Decided (Q83):** if `workgroup` in `smb.conf` is wrong, the subcommand corrects it too, and shows that before asking. `smb.conf` is then backed up as well.
+  - **Decided (Q84):** the daemon can't write these files and stays restricted. It starts a separate one-time systemd service that may.
 
 **Proposed:** this becomes the general pattern for known, fixable problems:
 1. `check` (and every `apply`) detects the problem.
@@ -687,6 +700,9 @@ If the tests fail, stop and report instead of merging.
   - [x] #73 (2026-12-24; what it found is fixed, and ran again)
   - [x] #63 (2026-12-24)
 - [x] Link the local folder to the GitHub repo
+- [ ] Solve the next issues:
+  - [x] #108 `DirectoryService` connector: log in with a directory account or the computer account (2026-12-24)
+  - [ ] #109 `pardus-connector fix samba-password`: give Samba a current copy of the machine password (needs #108)
 
 ### Later (after the open questions are answered)
 - [x] Abstract auth connector base class (#17)
@@ -695,7 +711,8 @@ If the tests fail, stop and report instead of merging.
 - [x] Daemon and its D-Bus API: bus name, polkit actions, error names, and what an ordinary (domain) user may do (#37)
 - [x] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pardus-connector's system-wide settings file to hold the prefix (#36)
 - [x] Connectors: `NoAuth` (#25), `UserPassword` (#26), `Certificate` (#27)
-- [ ] Connectors: `DirectoryService`, `SingleSignOn`
+- [x] Connector `DirectoryService` (#108)
+- [ ] Connector `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
 - [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
 - [x] Choose the final package and import names: `pardus-connector` (Q74), for everything (Q75)
@@ -707,7 +724,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Test user certificate enrollment with the user's Kerberos ticket (pardus-connector's RPC client, or `certmonger-session`)
 - [x] Certificate store from the existing code: generation directories, atomic `current` switch, `pending` marker, validation before activation (#61)
 - [x] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code) (#62)
-- [ ] `pardus-connector fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25), short `dNSHostName` (Q26) (#72)
+- [ ] `pardus-connector fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25) (#109), short `dNSHostName` (Q26) (#72)
 - [x] Test `adcli update --login-ccache --host-fqdn` with the machine's own ticket as the `dNSHostName` fix (#72): it doesn't work after a join under the short name (1.4)
 - [x] Logging to the journal (#37) and the `PardusConnectorError` exception classes (#15)
 - [x] Translations: gettext setup, Turkish `.po` file, language resolution, errors as code + values (#24)
@@ -726,7 +743,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 | # | Question | Options | Current default |
 |---|---|---|---|
 
-The next number is Q82.
+The next number is Q85.
 
 ---
 
@@ -734,6 +751,8 @@ The next number is Q82.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-24**: Solved #108: the `DirectoryService` connector. Tried in a copy of the virtual lab, on an SSSD join and a winbind join: login with the computer account, password changes while connected, a switch that asks again, a restart of the PC, and a domain user with an entered password. The passwords on the SSSD join were changed with `adcli`, not by SSSD's own 30-day change. Tests: 1320 pass on Python 3.13, 1304 on 3.12 (2 skipped). The lab found four things that are now handled: a winbind password that nmcli can't take as text, a refusal that NetworkManager doesn't notice, a password change found at boot before NetworkManager runs, and nmcli's echo cutting a character in two, which made the daemon lose track of about every second winbind change. Details, and what was learned for #109, are in 1.5. The errors name `pardus-connector fix samba-password`, which only comes with #109. The Turkish texts need a native speaker's review.
+- **2026-12-24**: Created #108 (`DirectoryService` connector) and #109 (`fix samba-password`), the first issues from "Later". The user approved both drafts with their proposed defaults ("Create both"), which answers Q82, Q83 and Q84 *(Claude's reading of the answer)*. Q82: the daemon watches `secrets.tdb` for a changed computer account password, with the daily run as a fallback. Q83: the fix may correct `workgroup` in `smb.conf`, shown before asking. Q84: a separate one-time service writes the system files, not the daemon. Found while drafting that the `adcli` command planned in 1.5 has to change the machine password to write Samba's copy (from its manual, not tried yet), and that the daily run covers only `enrolled-certificate` profiles today.
 - **2026-12-24**: The user decided to close #63 after its last test passed in the lab, as with #72 and #73. A renewal by the timer hasn't been tried with a real AD CS; there, a renewal started by hand worked on 2026-12-21.
 - **2026-12-24**: Ran the last test of #63 in a temporary copy of the lab, with the package built from `main`: the daily timer renews without anyone doing anything. Instead of waiting a day, both VMs' clocks were moved, as the user suggested. Before the certificate was due, the timer had nothing to renew. In the first night after it was due, it got a new certificate, and the switch accepted the login with it 3 seconds later. After 11 months off, the timer caught up when the PC started, with a new key, and reached the CA through the 802.1X port only. systemd draws the timer's random delay again each time the clock is set, so the clock was set again until the delay was short; the timer's own settings stayed as they are. Tests: 1212 pass on Python 3.13, 3 skipped. Also found: `tests/test_service.py` fails when it is run alone as root in a container, though not in the whole suite; not looked into.
 - **2026-12-24**: Solved #101: the language can be set in the system-wide settings file and in a user's own, as Q73 and Q76 decided. The user picked the issue as drafted. The choices Claude made are marked Proposed in 3.5; the Turkish texts need a native speaker's review. Recorded in 3.5.
