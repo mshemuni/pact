@@ -66,6 +66,8 @@ DEFAULT_PASSWORD_METHOD = "peap-mschapv2"
 # Whose name and password DirectoryService uses (Q12).
 ENTERED_CREDENTIALS = "entered"
 COMPUTER_ACCOUNT = "computer-account"
+# A domain's name in DNS, such as example.org, also in capitals as Kerberos writes it.
+DOMAIN_NAME = re.compile(r"(?!-)[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
 # user@realm and DOMAIN\user. A user's name may have spaces inside, but neither @ nor a backslash.
 DIRECTORY_NAME = re.compile(r"[^@\\]+@[A-Za-z0-9._-]+|[A-Za-z0-9._-]+\\[^@\\]+")
 
@@ -83,3 +85,8 @@ class Checker(_Checker):
         if not isinstance(value, str) or not value.isprintable() or value != value.strip():
             return False
         return DIRECTORY_NAME.fullmatch(value) is not None
+
+    @staticmethod
+    def is_domain_name(value: object) -> bool:
+        """``True`` for a domain's name, such as ``example.org``."""
+        return isinstance(value, str) and DOMAIN_NAME.fullmatch(value) is not None

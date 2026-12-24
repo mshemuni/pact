@@ -5,6 +5,7 @@ import re
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
+from pardus_connector import login_hook
 from pardus_connector import utils as root_utils
 from pardus_connector.daemon import utils
 from pardus_connector.enrollment import utils as enrollment_utils
@@ -107,3 +108,39 @@ def test_the_one_time_service_may_write_what_the_daemon_may_not():
         assert any(path.is_relative_to(directory) for directory in writable), path
     install = (SYSTEM.parent / "debian" / "pardus-connector.install").read_text()
     assert f"system/{root_utils.SAMBA_PASSWORD_UNIT} usr/lib/systemd/system/" in install
+
+
+def pam_profile():
+    """The PAM profile's fields; the lines of Auth and Password are lists."""
+    fields, field = {}, None
+    for line in (SYSTEM / "pardus-connector.pam-config").read_text(encoding="utf-8").splitlines():
+        if line.startswith("\t"):
+            fields[field].append(line.split())
+        else:
+            field, _, value = line.partition(":")
+            fields[field] = value.strip() or []
+    return fields
+
+
+def test_the_pam_hook_runs_for_domain_users_at_the_login_screen_only():
+    profile = pam_profile()
+    assert profile["Default"] == "yes"  # Q90
+    assert (profile["Auth-Type"], profile["Password-Type"]) == ("Additional", "Primary")
+    assert profile["Auth"] == profile["Password"]
+    services = ":".join(root_utils.LOGIN_SERVICES)
+    others, local, hook = profile["Auth"]
+    assert others[2:] == ["pam_succeed_if.so", "quiet", "service", "notin", services]
+    assert local[2:] == ["pam_localuser.so"]
+    assert hook[:4] == ["optional", "pam_exec.so", "expose_authtok", "quiet"]
+    assert hook[4:] == ["/usr/bin/python3", "-I", "-m", login_hook.__spec__.name]
+
+
+def test_the_pam_guards_jump_only_when_they_succeed():
+    """As PAM's own profiles do. So no failure of theirs can become the result of a login or of a changed password."""
+    others, local, _ = pam_profile()["Auth"]
+    assert [others[:2], local[:2]] == [["[success=2", "default=ignore]"], ["[success=1", "default=ignore]"]]
+
+
+def test_the_pam_hook_is_between_winbind_and_sssd():
+    """After SSSD's module a password change is over, and before winbind's pam_exec would ask for a password itself."""
+    assert 128 < int(pam_profile()["Priority"]) < 192

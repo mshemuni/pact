@@ -48,6 +48,10 @@ RECEIVED_FILES = "files-"
 # front: logind doesn't tell when they log out then.
 LOCKED_CHECK = 5
 
+# Seconds a password from the login screen is kept in memory until the person is at the screen (#113). 9 were seen
+# between the two; making somebody's home directory at their first login takes longer.
+LOGIN_KEPT = 120
+
 # Seconds a stopping daemon waits for the change it is making.
 STOP_TIMEOUT = 5
 
@@ -131,6 +135,11 @@ BUS_XML = f"""
     <method name="FixDnsName"><arg name="changed" type="b" direction="out"/></method>
     <method name="GetSambaPassword"><arg name="copy" type="a{{sv}}" direction="out"/></method>
     <method name="FixSambaPassword"><arg name="changed" type="b" direction="out"/></method>
+    <method name="LogIn">
+      <arg name="user" type="s" direction="in"/>
+      <arg name="password" type="s" direction="in"/>
+      <arg name="kept" type="b" direction="out"/>
+    </method>
     <signal name="LoginFailed">
       <arg name="profile" type="s"/>
       <arg name="machine_connected" type="b"/>

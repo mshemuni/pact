@@ -53,7 +53,7 @@ from pardus_connector.backends.supplicant import (
 )
 from pardus_connector.backends.utils import Checker, State, TargetKind
 from pardus_connector.backup import backup
-from pardus_connector.connectors import EapSettings
+from pardus_connector.connectors import EapSettings, Login
 from pardus_connector.connectors.utils import Scope
 from pardus_connector.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed, PardusConnectorError
 
@@ -138,6 +138,14 @@ def _pairs(properties: dict[str, str]) -> list[str]:
 
 def _auth_timeout(owner: Owner) -> int:
     return utils.AUTH_TIMEOUT if owner.scope is Scope.MACHINE else utils.USER_AUTH_TIMEOUT
+
+
+def _from_bytes(value: str) -> str:
+    """A password that was stored as bytes, in hexadecimal. Empty if that isn't what it is."""
+    try:
+        return bytes.fromhex(value).decode()
+    except ValueError:
+        return ""
 
 
 def _check_secret(name: str, value: str) -> None:
@@ -227,7 +235,8 @@ class NetworkManager(Backend):
             if not changed and not changed_secrets and not renamed:
                 log.debug("profile %s for %s is up to date", name, target)
                 return False
-            backup(*self._files(uid))
+            if settings.person is None:  # the password of a login to the PC is gone when they log out (Q86)
+                backup(*self._files(uid))
             if renamed:
                 self._nmcli("connection", "modify", "uuid", uid, utils.CONNECTION_NAME, name)
                 log.info("renamed profile %s for %s to %s", old_name, target, name)
@@ -257,11 +266,12 @@ class NetworkManager(Backend):
             raise
         return True
 
-    def remove(self, target: Target, owner: Owner) -> bool:
+    def remove(self, target: Target, owner: Owner, back_up: bool = True) -> bool:
         uid, name = self.profile_uuid(target, owner), self.profile_name(target, owner)
         if uid not in self._uuids():
             return False
-        backup(*self._files(uid))
+        if back_up:
+            backup(*self._files(uid))
         self._nmcli("connection", "delete", "uuid", uid)
         self._logins.forget(uid)
         log.info("deleted profile %s for %s", name, target)
@@ -339,6 +349,14 @@ class NetworkManager(Backend):
         current = self._read(self.profile_uuid(target, owner)) or {}
         return {field: current[key] for key, field in utils.SECRET_FIELDS.items() if current.get(key)}
 
+    def stored_login(self, target: Target, owner: Owner) -> Login | None:
+        current = self._read(self.profile_uuid(target, owner))
+        if current is None:
+            return None
+        password = current.get("802-1x.password", "") or _from_bytes(current.get(utils.RAW_PASSWORD, ""))
+        person = current.get(utils.PERMISSIONS, "").strip().removeprefix("user:").removesuffix(":")
+        return Login(person, current.get("802-1x.identity", ""), password)
+
     # --- profile settings ----------------------------------------------------
 
     @staticmethod
@@ -349,13 +367,15 @@ class NetworkManager(Backend):
         # A control character isn't refused here but stored as bytes: people can't type one, so it is from a
         # computer account. Connectors refuse one in a password that was given.
         raw = s.password is not None and not Checker.is_secret(s.password)
+        only_for = s.person or owner.user
         password = "" if raw or s.password is None else s.password
         properties = {
             # The daemon connects a user's profile while that user is at the screen.
             "connection.autoconnect": "yes" if owner.scope is Scope.MACHINE else "no",
             "connection.autoconnect-priority": str(utils.AUTOCONNECT_PRIORITY),
-            # A named user's profile is for that user alone. The others are for every user.
-            "connection.permissions": f"user:{owner.user}" if owner.user is not None else "",
+            # A named user's profile is for that user alone, and so is one with the password somebody logged in
+            # to the PC with (Q88). The others are for every user.
+            utils.PERMISSIONS: f"user:{only_for}" if only_for is not None else "",
         }
         if target.kind is TargetKind.WIFI:
             properties |= {

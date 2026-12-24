@@ -8,7 +8,8 @@ delete_connections() {
 	# pardus-connector's code is gone by now, so this finds its connections as the NetworkManager backend
 	# names them (src/pardus_connector/backends/networkmanager.py: profile_uuid), from the profiles left in
 	# /etc/pardus-connector/profiles. The names start with "pact", the program's first name (#100).
-	# Each connection's file is backed up first, and nmcli deletes it.
+	# Each connection's file is backed up first, unless it has the password of a login to the PC, and nmcli
+	# deletes it.
 	command -v python3 >/dev/null 2>&1 || { echo "pardus-connector: python3 is missing; its connections stay" >&2; return 0; }
 	command -v nmcli >/dev/null 2>&1 || { echo "pardus-connector: nmcli is missing; its connections stay" >&2; return 0; }
 	python3 -I - <<'PYTHON' || echo "pardus-connector: some of its connections could not be deleted" >&2
@@ -20,7 +21,7 @@ if not profiles or not machine.is_file():
     sys.exit(0)
 machine_id = machine.read_text().strip()
 
-wanted = set()
+wanted, not_backed_up = set(), set()
 for path in profiles:
     parser = configparser.ConfigParser(interpolation=None)
     try:
@@ -36,7 +37,10 @@ for path in profiles:
     else:
         continue
     owner = "machine" if profile.get("scope", "machine") == "machine" else f"user:{profile.get('user') or '*'}"
-    wanted.add(str(uuid.uuid5(uuid.NAMESPACE_DNS, f"pact/{machine_id}/{target}/{owner}")))
+    uid = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"pact/{machine_id}/{target}/{owner}"))
+    wanted.add(uid)
+    if profile.get("connector", "").strip() == "domain-login":  # it has the password somebody logged in with (#113)
+        not_backed_up.add(uid)
 
 result = subprocess.run(["nmcli", "--terse", "--fields", "UUID,FILENAME", "connection", "show"],
                         capture_output=True, text=True)
@@ -64,7 +68,7 @@ for n in range(2, 1000):
 
 failed = False
 for uid, filename in sorted(found.items()):
-    if filename:
+    if filename and uid not in not_backed_up:
         source = pathlib.Path(filename)
         copy = directory / source.relative_to("/")
         copy.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

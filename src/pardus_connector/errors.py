@@ -66,6 +66,23 @@ class OnlyTheirOwn(AccessDenied):
     template = N_("only {user} can create a profile for {user}")
 
 
+class NoLogin(PardusConnectorError):
+    """A profile that uses the login to the PC has no password yet, so it can't be connected with (#113).
+
+    Its status says so too. A fingerprint or an automatic login gives no password.
+    """
+
+    code = "no-login"
+    template = N_("no password from a domain login yet; log in at the screen, or lock and unlock it")
+
+
+class LoginDomainUnknown(PardusConnectorError):
+    """Somebody logged in without a domain in their name, and there is none to add (Q87). Values: ``user``."""
+
+    code = "login-domain-unknown"
+    template = N_("{user} logged in without a domain, and this machine's isn't known; set the domain in the profile")
+
+
 class TooManyRequests(PardusConnectorError):
     """One user has too many requests waiting in the daemon."""
 

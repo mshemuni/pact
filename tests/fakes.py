@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from pardus_connector.backends import Backend, State, Status
-from pardus_connector.connectors import Connector, EapSettings, Field, FieldKind, Scope
+from pardus_connector.connectors import Connector, EapSettings, Field, FieldKind, Login, Scope
 from pardus_connector.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
 
 
@@ -94,6 +94,7 @@ class FakeBackend(Backend):
         self.refused_again = set()  # targets whose network refused a login that NetworkManager didn't notice
         self.refused_files = set()  # client certificates that every network refuses
         self.retries = False  # NetworkManager tries a login that failed again at once, and for ever
+        self.backed_up = []  # the passwords that a backup has
         self.checked_files = None  # what checks_private_files() says (#83)
 
     def apply(self, target, owner, settings, connect=True):
@@ -102,6 +103,8 @@ class FakeBackend(Backend):
         old = self.profiles.get(key)
         if old == settings:
             return False
+        if old is not None and settings.person is None:
+            self.backed_up.append(old.password)
         was_in_use = self.in_use.get(target) == owner
         self.profiles[key] = settings
         if connect:
@@ -153,8 +156,10 @@ class FakeBackend(Backend):
     def can_connect(self, target):
         return target not in self.away | self.busy
 
-    def remove(self, target, owner):
+    def remove(self, target, owner, back_up=True):
         self.calls.append(("remove", target, owner))
+        if (target, owner) in self.profiles:
+            self.backed_up.append(self.profiles[target, owner].password) if back_up else None
         if self.in_use.get(target) == owner:
             del self.in_use[target]
         return self.profiles.pop((target, owner), None) is not None
@@ -174,3 +179,7 @@ class FakeBackend(Backend):
         settings = self.profiles.get((target, owner))
         names = ("password", "private_key_password")
         return {name: getattr(settings, name) for name in names if settings and getattr(settings, name)}
+
+    def stored_login(self, target, owner):
+        settings = self.profiles.get((target, owner))
+        return Login(settings.person, settings.identity, settings.password) if settings else None

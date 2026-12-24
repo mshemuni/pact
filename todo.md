@@ -238,6 +238,17 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - **Decided (Q88):** while an any-user connection holds someone's password, only that person may use it, until they log out. Otherwise another user of the PC could be on the network as them.
   - **Decided (Q89):** only the login screen and its unlock (GDM, LightDM) pass on a password, not `sudo`, `su`, SSH or polkit.
   - **Decided (Q90):** installing the package turns the PAM hook on. Without a `domain-login` profile it does nothing, and it never blocks or refuses a login.
+- **Proposed (#113's implementation)** *(Claude's choices)*:
+  - The connector is `domain-login` (`DomainLoginSSO`), a subclass of `DirectoryService` with its method and server settings, plus `domain` for Q87. It sets `from_login`: `build()` gives nothing, so the profile has no connection, and `build_from_login()` is called when somebody logs in. A connector from another package can do the same.
+  - The hook, `pardus_connector.login_hook`, calls the D-Bus method `LogIn`, which only root may call. It waits 3 seconds at most, and ends itself after 5. It looks for a `domain-login` profile before it reads the password.
+  - The daemon keeps the password in memory for at most 2 minutes, until the person's session is at the screen (about 9 seconds in the lab). Only then is it written to NetworkManager. It is dropped for an account in `/etc/passwd`, or without such a profile.
+  - `connection.permissions` limits the connection to the account that logged in (Q88), also where a profile is for any user. The switcher uses such a connection for that person only. If somebody else logs in meanwhile, their login replaces it, and the first person is on the machine's connection until they unlock the screen again.
+  - No backup is made of a connection with a login's password: `/var/backups` would keep it after the logout, against Q86. When such a profile gets another connector, the connection is deleted first, so the password is used for nothing else.
+  - The same password again changes nothing, so a refused one isn't repeated at each unlock, which could lock the account. A new password doesn't interrupt a connection that works.
+  - The PAM profile's guards skip other services and local accounts before `pam_exec` runs, because `pam_exec` with `expose_authtok` asks for a password itself when there is none. They jump only on success, as PAM's own profiles do.
+  - Its priority is 160: after winbind's (192) and before SSSD's (128). SSSD ends a password change with `sufficient`, so the hook must come before it to get the new password. `libpam-sss` depends on `libpam-pwquality`, which has asked for it by then. On a winbind PC nothing may have asked yet, so there the hook is skipped, and a password changed at the login screen is used from the next unlock on.
+  - Removing the package takes the hook out of PAM first, and deletes connections with a login's password, as no daemon is left to do it at logout.
+- **How PAM, GDM and SSSD behave** (lab, Pardus 25.2, GDM 48, SSSD 2.10.1, 2026-12-24): `pam_exec` runs only after a right password, as root, at login and at unlock, also while the domain can't be reached. `PAM_USER` is what was typed, such as `ayse@lab.test` or `LAB\ayse`. An expired password is sent first as the old one, then as the new one, and only then does the session start.
 - *Enrolled certificate*: works for machine and user, then EAP-TLS, as in Certificate mode. Certificates must be renewed before they expire. AD CS can be reached two ways: over RPC (MS-ICPR), which every AD CS offers and which the existing code uses (1.4), or through the optional CEP/CES web services, which is all `cepces` speaks.
 - **As approved in #61, #62 and #63**, by accepting the drafted defaults *(Claude's reading of the answer)*:
   - ~~renewal starts 30 days before expiry, adjustable, or when a third of a short lifetime is left~~: replaced by #75, below;
@@ -725,7 +736,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Solve the next issues:
   - [x] #108 `DirectoryService` connector: log in with a directory account or the computer account (2026-12-24)
   - [x] #109 `pardus-connector fix samba-password`: give Samba a current copy of the machine password (2026-12-24)
-  - [ ] #113 `DomainLoginSSO` connector: use the password from the domain login (password way)
+  - [x] #113 `DomainLoginSSO` connector: use the password from the domain login (password way) (2026-12-24)
 
 ### Later (after the open questions are answered)
 - [x] Abstract auth connector base class (#17)
@@ -737,11 +748,12 @@ If the tests fail, stop and report instead of merging.
 - [x] Connector `DirectoryService` (#108)
 - [ ] Connector `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
-- [ ] Domain-login SSO: the PAM hook (password way) (#113), user certificate enrollment (certificate way) and the `auto` choice
+- [x] Domain-login SSO, password way: the PAM hook and the connector `domain-login` (#113)
+- [ ] Domain-login SSO: user certificate enrollment (certificate way) and the `auto` choice
 - [x] Choose the final package and import names: `pardus-connector` (Q74), for everything (Q75)
 - [x] Rename pact to `pardus-connector`, and upgrade from `pact` 0.1.0 (#100)
 - [ ] Debian packaging (`debian/`, `dh-python`), split into `pardus-connector` (#70), `pardus-connector-tui` and `pardus-connector-gui`
-- [ ] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`) (#70), PAM hook through `pam-auth-update`
+- [ ] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`) (#70), PAM hook through `pam-auth-update` (#113)
 - [ ] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases (#71)
 - [x] Check which runtime dependencies are packaged in Debian 13 (results in 1.8)
 - [ ] Test user certificate enrollment with the user's Kerberos ticket (pardus-connector's RPC client, or `certmonger-session`)
@@ -763,15 +775,19 @@ If the tests fail, stop and report instead of merging.
 
 Numbers are never reused. An answered question leaves this table and gets a History line.
 
-None are open.
+| # | Question | Options |
+|---|----------|---------|
+| Q91 | A PC may offer the fingerprint reader for the same login as the password (`libpam-fprintd` in `common-auth`; GDM's own fingerprint login is separate). After a fingerprint there is no password, and `pam_exec` then asks a domain user for one ("Password:"). Enter goes on without it. What should pardus-connector do? | (a) leave it, as only such PCs with a `pardus-connector` PAM profile are concerned, and write it down *(Claude's recommendation)*; (b) replace `pam_exec` with a small PAM module of its own, which never asks, but makes the package depend on the architecture |
 
-The next number is Q91.
+The next number is Q92.
 
 ---
 
 ## History
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
+
+- **2026-12-24**: Wrote #113: the connector `domain-login`, the daemon's part, the PAM hook and its packaging, as version 0.3.0. The choices Claude made are marked Proposed in 1.6, and Q91 is new. 1476 tests pass on Python 3.12 (two skipped there), and all 1492 in the package build on Debian 13 (Python 3.13), whose package passes lintian. Tried on a copy of the virtual lab, at the real login screen. Joined with SSSD: two domain users in turn connected as themselves through one any-user profile, the switch opened the port, and after each logout the machine's connection was back and the password gone; a password the network refused was tried once, not again when unlocking with the same one, and unlocking with the new one connected; an expired password was changed at the login screen, and the new one connected; a login with the daemon stopped, a power cut while somebody was logged in, a local account, `passwd` for a domain user, removing the package while somebody was logged in, logging in without it, and installing it again. Joined with winbind, without `libpam-pwquality`: logins as `LAB\mehmet` and as `mehmet`, and LightDM; a password changed at the login screen was refused at first, as expected there, and the user was logged out before the unlock that should repair it had its turn. No password was found in the journal's messages of pardus-connector, its files or `/var/backups`. Not tried: LightDM's unlock, a fingerprint reader, and a real machine. The switch of the lab keeps a refused port shut for up to a minute, so the machine's connection needed 34 seconds to come back.
 
 - **2026-12-24**: Created #113 (`DomainLoginSSO` connector, the password way of domain-login SSO). The user approved the draft with its proposed defaults, which answers Q86 to Q90; they were asked with the draft, so they were never in the table above. Q86: the password is deleted at logout, and when the daemon starts and that user isn't logged in. Q87: a short name gets the PC's domain, unless the profile names another. Q88: an any-user connection is limited to the person whose password it holds. Q89: only the login screen and its unlock pass on a password. Q90: installing the package turns the PAM hook on. Recorded in 1.6. How PAM, GDM and SSSD behave isn't tried yet; the issue starts with that. No code is written.
 - **2026-12-24**: Answered Q85 with option (a): `fix samba-password` may also change `realm`, `security` and `server role` in `smb.conf`, shown before asking. That is how it already works, so no code changed. Recorded in 1.5. The user also decided to publish version 0.2.0 from `main` with the tag `v0.2.0`, with release notes that say what was tested only in the lab.

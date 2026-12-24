@@ -108,6 +108,9 @@ REASON_AUTH_TIMEOUT = 11
 # The name people see of a NetworkManager profile.
 CONNECTION_NAME = "connection.id"
 
+# Who may use a NetworkManager profile: user:NAME, or empty for everyone.
+PERMISSIONS = "connection.permissions"
+
 # What the system calls itself when nobody has named it.
 NO_HOST_NAME = {"", "localhost", "(none)"}
 

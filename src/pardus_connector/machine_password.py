@@ -173,6 +173,19 @@ def sssd_domain() -> tuple[str, Mapping[str, str]] | None:
     return None
 
 
+def joined_domain(run: Runner = run_tool) -> str | None:
+    """The name of the Active Directory domain that the PC has joined, such as ``example.org``, or ``None``."""
+    sssd = sssd_domain()
+    if sssd is not None:
+        name, options = sssd
+        return (options.get("krb5_realm", "").strip() or options.get("ad_domain", "").strip() or name).lower()
+    try:
+        return samba_setting("realm", run).lower() or None
+    except CommandFailed as error:
+        log.warning("can't tell which domain this PC has joined: %s", error)
+        return None
+
+
 # --- the keytab -----------------------------------------------------------------------------------------
 
 

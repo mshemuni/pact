@@ -6,9 +6,9 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: pardus-connector 0.2.0\n"
+"Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-24 14:26+0300\n"
+"POT-Creation-Date: 2026-12-24 15:13+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -896,6 +896,26 @@ msgstr ""
 msgid "only a machine profile can use the computer account"
 msgstr ""
 
+#: src/pardus_connector/connectors/domain_login.py
+msgid "Domain login (single sign-on)"
+msgstr ""
+
+#: src/pardus_connector/connectors/domain_login.py
+msgid "If your password changed, lock the screen and unlock it with the new one, or log out and in again."
+msgstr ""
+
+#: src/pardus_connector/connectors/domain_login.py
+msgid "Domain"
+msgstr ""
+
+#: src/pardus_connector/connectors/domain_login.py
+msgid "Added to the name of a user who logs in without one, such as example.org for user@example.org. Leave it empty for the domain this machine has joined."
+msgstr ""
+
+#: src/pardus_connector/connectors/domain_login.py
+msgid "must be a domain's name, such as example.org"
+msgstr ""
+
 #: src/pardus_connector/connectors/enrolled.py
 msgid "Certificate requested by pardus-connector"
 msgstr ""
@@ -1118,6 +1138,15 @@ msgstr ""
 #: src/pardus_connector/errors.py
 #, python-brace-format
 msgid "only {user} can create a profile for {user}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+msgid "no password from a domain login yet; log in at the screen, or lock and unlock it"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{user} logged in without a domain, and this machine's isn't known; set the domain in the profile"
 msgstr ""
 
 #: src/pardus_connector/errors.py

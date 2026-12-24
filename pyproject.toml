@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pardus-connector"
-version = "0.2.0"
+version = "0.3.0"
 description = "Pardus Connectivity: manages 802.1X authentication on Pardus"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -31,6 +31,7 @@ none = "pardus_connector.connectors.none:NoAuth"
 user-password = "pardus_connector.connectors.password:UserPassword"
 directory-service = "pardus_connector.connectors.directory:DirectoryService"
 certificate = "pardus_connector.connectors.certificate:Certificate"
+domain-login = "pardus_connector.connectors.domain_login:DomainLoginSSO"
 enrolled-certificate = "pardus_connector.connectors.enrolled:EnrolledCertificateSSO"
 
 [project.optional-dependencies]

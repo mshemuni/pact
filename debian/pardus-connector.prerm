@@ -1,0 +1,17 @@
+#!/bin/sh
+# Before the program is deleted, PAM stops running it at every login (#113).
+set -e
+
+if [ "$1" = "remove" ]; then
+	pam-auth-update --package --remove pardus-connector
+fi
+
+#DEBHELPER#
+
+# The daemon is stopped by now, so nothing would delete the password of whoever is logged in when they log out.
+if [ "$1" = "remove" ]; then
+	python3 -I -B -m pardus_connector.package_removal ||
+		echo "pardus-connector: the password of a login may still be in a connection of NetworkManager" >&2
+fi
+
+exit 0

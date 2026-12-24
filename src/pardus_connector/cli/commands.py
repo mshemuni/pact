@@ -77,7 +77,7 @@ def build(app: App) -> click.Group:
     def status(name: str | None) -> None:
         if name is not None:
             found = app.call(app.client.status, name)
-            app.echo(app.state(found) + (f": {found.reason}" if found.reason else ""))
+            app.echo(app.state(found) + (f": {app.text(found.reason)}" if found.reason else ""))
             info = _find(app, name) if found.refused else None
             what_to_do = _what_to_do(app, dataclasses.replace(info, status=found)) if info is not None else None
             if what_to_do:
@@ -89,7 +89,7 @@ def build(app: App) -> click.Group:
             return
         app.table(
             (N_("NAME"), N_("STATUS"), N_("REASON")),
-            [(info.name, app.state(info.status), info.status.reason if info.status else "") for info in infos],
+            [(info.name, app.state(info.status), app.text(info.status.reason) if info.status and info.status.reason else "") for info in infos],
         )
         for info in infos:
             what_to_do = _what_to_do(app, info)
@@ -556,7 +556,7 @@ def _say_status(app: App, name: str) -> None:
     except PardusConnectorError:
         return
     if status.state is not State.NOT_CONFIGURED:  # "no authentication" has nothing to connect with
-        app.say(N_("Status: {status}"), status=app.state(status) + (f": {status.reason}" if status.reason else ""))
+        app.say(N_("Status: {status}"), status=app.state(status) + (f": {app.text(status.reason)}" if status.reason else ""))
 
 
 def _show_certificate(app: App, info: CertificateInfo) -> None:

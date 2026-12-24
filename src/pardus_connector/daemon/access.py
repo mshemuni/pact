@@ -10,7 +10,9 @@ import logging
 import pwd
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
+from pardus_connector import utils as root_utils
 from pardus_connector.connectors.utils import Scope
 from pardus_connector.daemon.utils import Right
 from pardus_connector.errors import AccessDenied, OnlyTheirOwn
@@ -53,6 +55,21 @@ def user_id(name: str) -> int | None:
         return pwd.getpwnam(name).pw_uid
     except (KeyError, ValueError):  # ValueError: a name with a null byte
         return None
+
+
+def is_account(name: str, uid: int) -> bool:
+    """Whether an account's name is that of a user ID. It also works for the name the system gives while the domain can't be reached."""
+    return name == account_name(uid) or user_id(name) == uid
+
+
+def is_local(name: str) -> bool:
+    """Whether an account is this PC's own, not one from a directory. ``True`` if that can't be told."""
+    try:
+        lines = Path(root_utils.LOCAL_ACCOUNTS).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as error:
+        log.error("can't read %s: %s", root_utils.LOCAL_ACCOUNTS, error)
+        return True
+    return any(line.partition(":")[0] == name for line in lines)
 
 
 def same_user(profile: Profile, other: Profile) -> bool:

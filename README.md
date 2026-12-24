@@ -70,6 +70,18 @@ sudo pardus-connector fix samba-password
 
 It lists what it will change first: this gives the computer account a new password in Active Directory, makes the PC a member of the domain in `/etc/samba/smb.conf`, and tells SSSD to keep Samba's copy current. It needs the packages `adcli`, `samba-common-bin` and `sssd-tools`. Joining the domain again can undo it; `pardus-connector check` then reports it.
 
+Users of a domain can be logged in to the network with the name and password they give at the login screen. One profile serves everybody who logs in to the PC:
+
+```bash
+sudo pardus-connector create users --any-user --wired eno1 --connector domain-login --ca-cert radius-ca.pem --server-name radius.example.org
+```
+
+- Before a login and after a logout, the machine's connection is in use. The password is in NetworkManager's connection, which only root can read, until the user logs out. It is never backed up.
+- Someone who logs in without a domain in their name, as `alice`, is `alice@<domain>` on the network, with the domain the PC has joined. `--domain` names another.
+- The password comes from the login screen and its unlock (GDM or LightDM), through a PAM profile that the package turns on. A fingerprint or an automatic login gives none, and neither does an account of the PC itself; the machine's connection stays in use then.
+- If the network refuses a password, the machine's connection is used again. After the password has changed, lock the screen and unlock it with the new one.
+- An administrator can turn the PAM profile off with `sudo pam-auth-update`.
+
 `pardus-connector create` asks for the password, which is never accepted as an argument. `pardus-connector --help` lists every command.
 
 ## Language

@@ -82,7 +82,7 @@ pardus-connector speaks English and Turkish (`todo.md` 3.5). Texts are written i
 After adding or changing a text, update the template and the Turkish file, then translate whatever `msgmerge` marks as new or fuzzy:
 
 ```bash
-xgettext --language=Python --keyword=N_ --from-code=UTF-8 --add-comments=Translators: --add-location=file --no-wrap --package-name=pardus-connector --package-version=0.2.0 --copyright-holder="the pardus-connector authors" --msgid-bugs-address=https://github.com/mshemuni/pardus-connector/issues --output=po/pardus-connector.pot $(find src -name '*.py' | sort)
+xgettext --language=Python --keyword=N_ --from-code=UTF-8 --add-comments=Translators: --add-location=file --no-wrap --package-name=pardus-connector --package-version=0.3.0 --copyright-holder="the pardus-connector authors" --msgid-bugs-address=https://github.com/mshemuni/pardus-connector/issues --output=po/pardus-connector.pot $(find src -name '*.py' | sort)
 ```
 
 ```bash
@@ -170,10 +170,10 @@ dpkg-buildpackage -us -uc -b
 ```
 
 ```bash
-lintian --info ../pardus-connector_0.2.0_all.deb
+lintian --info ../pardus-connector_0.3.0_all.deb
 ```
 
-The package is `../pardus-connector_0.2.0_all.deb`; `../pact_0.2.0_all.deb` is the empty one that brings it to PCs with `pact` 0.1.0. Without such a machine, build it in a clean Debian 13 container, e.g. `podman run --rm -it -v "$PWD":/src:ro docker.io/library/debian:trixie`, with the same commands on a copy of `/src`.
+The package is `../pardus-connector_0.3.0_all.deb`; `../pact_0.3.0_all.deb` is the empty one that brings it to PCs with `pact` 0.1.0. Without such a machine, build it in a clean Debian 13 container, e.g. `podman run --rm -it -v "$PWD":/src:ro docker.io/library/debian:trixie`, with the same commands on a copy of `/src`.
 
 - The units and the D-Bus and polkit files come from `system/`, through `debian/pardus-connector.install`. The Turkish `.mo` file and the shell completion for bash, zsh and fish are made during the build, in `debian/rules`.
 - `debian/pardus-connector.postrm` deletes pardus-connector's connections when the package is purged. pardus-connector's code is gone by then, so it finds them as `profile_uuid` in `src/pardus_connector/backends/networkmanager.py` names them, from the profiles left in `/etc/pardus-connector/profiles`: change both together.
