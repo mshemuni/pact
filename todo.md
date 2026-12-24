@@ -225,13 +225,19 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
 **Proposed:**
 - *Domain login* is user-only, because a machine has no login. Machine SSO is the enrolled-certificate kind.
 - *Domain login*: no common EAP method accepts a Kerberos ticket, so the ticket can't be handed to the supplicant directly. There are two ways around that. **Decided (Q14):** pardus-connector supports both, plus an automatic choice between them:
-  - **password**: a PAM hook passes the login password to the pardus-connector daemon, which uses it for PEAP-MSCHAPv2 or EAP-TTLS, as in LDAP mode. It is stored in pardus-connector's root-only NetworkManager profile while the user is logged in (Q38). Removing it at logout is Proposed.
+  - **password**: a PAM hook passes the login password to the pardus-connector daemon, which uses it for PEAP-MSCHAPv2 or EAP-TTLS, as in LDAP mode. It is stored in pardus-connector's root-only NetworkManager profile while the user is logged in (Q38), and removed at logout (Q86).
   - **certificate**: the Kerberos login is used to enroll a user certificate from AD CS, and then EAP-TLS is used. No password is handled.
   - **auto**: the certificate way where AD CS is available, the password way otherwise.
 - *Domain login*, further proposals:
   - Each profile has a setting `password` / `certificate` / `auto`, defaulting to `auto`. `auto` uses the certificate way when the profile has an AD CS enrollment source and enrollment succeeds, and falls back to the password way otherwise.
   - The PAM hook (e.g. `pam_exec` with `expose_authtok`) hands the password only to the daemon, over its local API. The daemon accepts it only from root and never logs it. The only place it is written is that root-only profile (Q38).
   - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking. pardus-connector's own RPC client (Q23) can use the user's ticket just as it uses the machine's; `certmonger-session` (1.8) is the other option.
+- *Domain login*, the password way (#113), as the user approved with the draft:
+  - **Decided (Q86):** the password is deleted from the NetworkManager profile at logout, and also when the daemon starts and that user isn't logged in, such as after a power cut.
+  - **Decided (Q87):** a full name is sent to the network as PAM gives it. If PAM gives only `alice`, it is `alice@<domain>`, with the PC's domain unless the profile names another.
+  - **Decided (Q88):** while an any-user connection holds someone's password, only that person may use it, until they log out. Otherwise another user of the PC could be on the network as them.
+  - **Decided (Q89):** only the login screen and its unlock (GDM, LightDM) pass on a password, not `sudo`, `su`, SSH or polkit.
+  - **Decided (Q90):** installing the package turns the PAM hook on. Without a `domain-login` profile it does nothing, and it never blocks or refuses a login.
 - *Enrolled certificate*: works for machine and user, then EAP-TLS, as in Certificate mode. Certificates must be renewed before they expire. AD CS can be reached two ways: over RPC (MS-ICPR), which every AD CS offers and which the existing code uses (1.4), or through the optional CEP/CES web services, which is all `cepces` speaks.
 - **As approved in #61, #62 and #63**, by accepting the drafted defaults *(Claude's reading of the answer)*:
   - ~~renewal starts 30 days before expiry, adjustable, or when a third of a short lifetime is left~~: replaced by #75, below;
@@ -719,6 +725,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Solve the next issues:
   - [x] #108 `DirectoryService` connector: log in with a directory account or the computer account (2026-12-24)
   - [x] #109 `pardus-connector fix samba-password`: give Samba a current copy of the machine password (2026-12-24)
+  - [ ] #113 `DomainLoginSSO` connector: use the password from the domain login (password way)
 
 ### Later (after the open questions are answered)
 - [x] Abstract auth connector base class (#17)
@@ -730,7 +737,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Connector `DirectoryService` (#108)
 - [ ] Connector `SingleSignOn`
 - [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
-- [ ] Domain-login SSO: the PAM hook (password way), user certificate enrollment (certificate way) and the `auto` choice
+- [ ] Domain-login SSO: the PAM hook (password way) (#113), user certificate enrollment (certificate way) and the `auto` choice
 - [x] Choose the final package and import names: `pardus-connector` (Q74), for everything (Q75)
 - [x] Rename pact to `pardus-connector`, and upgrade from `pact` 0.1.0 (#100)
 - [ ] Debian packaging (`debian/`, `dh-python`), split into `pardus-connector` (#70), `pardus-connector-tui` and `pardus-connector-gui`
@@ -758,7 +765,7 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 
 None are open.
 
-The next number is Q86.
+The next number is Q91.
 
 ---
 
@@ -766,6 +773,7 @@ The next number is Q86.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-24**: Created #113 (`DomainLoginSSO` connector, the password way of domain-login SSO). The user approved the draft with its proposed defaults, which answers Q86 to Q90; they were asked with the draft, so they were never in the table above. Q86: the password is deleted at logout, and when the daemon starts and that user isn't logged in. Q87: a short name gets the PC's domain, unless the profile names another. Q88: an any-user connection is limited to the person whose password it holds. Q89: only the login screen and its unlock pass on a password. Q90: installing the package turns the PAM hook on. Recorded in 1.6. How PAM, GDM and SSSD behave isn't tried yet; the issue starts with that. No code is written.
 - **2026-12-24**: Answered Q85 with option (a): `fix samba-password` may also change `realm`, `security` and `server role` in `smb.conf`, shown before asking. That is how it already works, so no code changed. Recorded in 1.5. The user also decided to publish version 0.2.0 from `main` with the tag `v0.2.0`, with release notes that say what was tested only in the lab.
 - **2026-12-24**: Solved #109: `pardus-connector fix samba-password`. Its questions were first tried in a copy of the virtual lab (results in 1.5), then the command itself, with the package built on Debian 13, on a PC joined with `realm join`. Afterwards domain users logged in with their passwords, a computer-account profile connected on the switch, and a second run changed nothing. With the clocks 40 days ahead, SSSD changed the password itself: Samba's copy followed, and the daemon connected with the new password. Faults tried there: a domain controller that is down, adcli failing before the change, a file in `conf.d` that overrides the option, `net` failing after the change, and a keytab that wasn't written. The fourth found a mistake, now fixed: the starter entry counted as a current copy. Tests: 1396 pass on Python 3.13, 1380 on 3.12 (2 skipped). Not tried: Microsoft's Active Directory, a PC with a running Samba server, and a real registration with Ahenk. The choices Claude made are marked Proposed in 1.5; opened Q85 (more settings in `smb.conf` than Q83 names). The Turkish texts need a native speaker's review.
 - **2026-12-24**: Solved #108: the `DirectoryService` connector. Tried in a copy of the virtual lab, on an SSSD join and a winbind join: login with the computer account, password changes while connected, a switch that asks again, a restart of the PC, and a domain user with an entered password. The passwords on the SSSD join were changed with `adcli`, not by SSSD's own 30-day change. Tests: 1320 pass on Python 3.13, 1304 on 3.12 (2 skipped). The lab found four things that are now handled: a winbind password that nmcli can't take as text, a refusal that NetworkManager doesn't notice, a password change found at boot before NetworkManager runs, and nmcli's echo cutting a character in two, which made the daemon lose track of about every second winbind change. Details, and what was learned for #109, are in 1.5. The errors name `pardus-connector fix samba-password`, which only comes with #109. The Turkish texts need a native speaker's review.
