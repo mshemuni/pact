@@ -14,6 +14,7 @@ SITE = $$(echo debian/pardus-connector/usr/lib/python3*/dist-packages)
 override_dh_auto_install:
 	dh_auto_install
 	install -d debian/pardus-connector/usr/share/locale/tr/LC_MESSAGES
+	install -D -m 644 system/pardus-connector.pam-config debian/pardus-connector/usr/share/pam-configs/pardus-connector
 	msgfmt --check --output-file=debian/pardus-connector/usr/share/locale/tr/LC_MESSAGES/pardus-connector.mo po/tr.po
 	install -d debian/pardus-connector/usr/share/bash-completion/completions \
 		debian/pardus-connector/usr/share/zsh/vendor-completions \

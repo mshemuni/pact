@@ -33,6 +33,12 @@ class Person:
     session: str
 
 
+def _is_person(session: Session) -> bool:
+    """Whether it is someone logged in at the PC itself, who hasn't logged out."""
+    s = session
+    return s.seat == utils.SEAT and s.kind in utils.PERSON_CLASSES and not s.remote and s.state != "closing"
+
+
 def person_at(sessions: Iterable[Session], before: Person | None, first: bool = False) -> tuple[Person | None, bool]:
     """Who is at the screen, and whether they are really in the foreground.
 
@@ -41,9 +47,7 @@ def person_at(sessions: Iterable[Session], before: Person | None, first: bool = 
     the screen that way. When the daemon has just started, nobody was there
     before, and the latest login counts.
     """
-    people = [
-        s for s in sessions if s.seat == utils.SEAT and s.kind in utils.PERSON_CLASSES and not s.remote and s.state != "closing"
-    ]
+    people = [s for s in sessions if _is_person(s)]
     for s in people:
         if s.active:
             return Person(s.uid, s.id), True
@@ -81,6 +85,19 @@ class Screen:
                 log.info("at the screen now: %s", f"user ID {person.uid}" if person is not None else "nobody")
             self._before, self._first, self.in_front = person, False, in_front or person is None
             return person
+
+
+    def is_logged_in(self, belongs: Callable[[int], bool]) -> bool:
+        """Whether someone whose user ID ``belongs`` accepts is logged in at the PC, in the foreground or not.
+
+        ``True`` if logind doesn't answer: nothing is taken from anybody then.
+        """
+        try:
+            sessions = list(self._sessions())
+        except OSError as error:
+            log.error("can't ask who is logged in: %s", error)
+            return True
+        return any(belongs(s.uid) for s in sessions if _is_person(s))
 
 
 class Logind:

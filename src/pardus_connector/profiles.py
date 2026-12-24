@@ -33,6 +33,10 @@ A Wi-Fi profile has ``wifi = <SSID>`` instead of ``wired``. A user profile has
   hash, so applying the same file again changes nothing. ``save`` writes the
   copies' paths into the profile, so the original files may then go.
 - Every changed or deleted file is backed up first (1.10).
+- **Logins to the PC (#113):** a connector with ``from_login`` has no settings to
+  connect with until somebody logs in. ``apply`` with their ``Login`` makes the
+  backend's profile, and ``forget_login`` deletes it when they log out. The
+  password in it is never backed up.
 """
 
 import configparser
@@ -51,9 +55,9 @@ from pardus_connector.backends import Backend, Owner, Status, Target
 from pardus_connector.backends import utils as backends_utils
 from pardus_connector.backends.utils import State, TargetKind
 from pardus_connector.backup import backup
-from pardus_connector.connectors import Connector, EapSettings, Problem, discover
+from pardus_connector.connectors import Connector, EapSettings, Login, Problem, discover
 from pardus_connector.connectors.utils import FieldKind, Scope
-from pardus_connector.errors import CommandFailed, InvalidProfile, PardusConnectorError, ProfileNotFound
+from pardus_connector.errors import CommandFailed, InvalidProfile, NoLogin, PardusConnectorError, ProfileNotFound
 from pardus_connector.files import share, write_file
 from pardus_connector.i18n import N_
 from pardus_connector.utils import Checker, Fixer
@@ -193,7 +197,9 @@ class Profiles:
         """
         return self._apply(profile, write=True)
 
-    def apply(self, profile: Profile | str, build: Build | None = None, connect: bool = True) -> bool:
+    def apply(
+        self, profile: Profile | str, build: Build | None = None, connect: bool = True, login: Login | None = None
+    ) -> bool:
         """Apply a profile, or the stored profile of that name, through the backend. Return whether anything changed.
 
         Copies its files (Q42), gets missing secrets back from the backend
@@ -203,12 +209,28 @@ class Profiles:
         connector, for example with an older certificate (#73); then the
         connector doesn't ``prepare`` anything. With ``connect=False`` a
         connection in use stays as it is, and the settings count from its next
-        login on (#108). Raises ``ProfileNotFound``,
+        login on (#108). ``login`` is for a connector that uses the login to the
+        PC; without it, the one whose password is stored counts. Raises ``ProfileNotFound``,
         ``InvalidProfile``, or the connector's or the backend's errors.
         """
         if isinstance(profile, str):
             profile = self.load(profile)
-        return self._apply(profile, write=False, build=build, connect=connect)
+        return self._apply(profile, write=False, build=build, connect=connect, login=login)
+
+    def uses_login(self, profile: Profile) -> bool:
+        """Whether the profile logs in to the network with a person's login to the PC (#113)."""
+        cls = self.connectors.get(profile.connector)
+        return cls is not None and cls.from_login
+
+    def stored_login(self, profile: Profile) -> Login | None:
+        """The login to the PC that the profile is used with now, or ``None``."""
+        return self._backend.stored_login(profile.target, profile.owner) if self.uses_login(profile) else None
+
+    def forget_login(self, profile: Profile) -> bool:
+        """Delete the backend profile with somebody's login to the PC, and so their password (Q86). Return whether there was one."""
+        removed = self._backend.remove(profile.target, profile.owner, back_up=False)
+        self._share_stored(profile.name)
+        return removed
 
     def delete(self, name: str) -> bool:
         """Delete a stored profile, its backend profile and its copied files. Return whether it existed.
@@ -221,7 +243,7 @@ class Profiles:
             return False
         profile, problems = self._parse(name)
         if profile is not None:
-            self._backend.remove(profile.target, profile.owner)
+            self._backend.remove(profile.target, profile.owner, back_up=not self.uses_login(profile))
         else:
             log.warning("profile %s can't be read, so its backend profile, if any, is left alone", name)
         backup(path)
@@ -233,10 +255,13 @@ class Profiles:
     # --- status ----------------------------------------------------------------------
 
     def status(self, profile: Profile | str) -> Status:
-        """The state of a profile's backend profile."""
+        """The state of a profile's backend profile. One that waits for a login to the PC says so."""
         if isinstance(profile, str):
             profile = self.load(profile)
-        return self._backend.status(profile.target, profile.owner)
+        status = self._backend.status(profile.target, profile.owner)
+        if status.state is State.NOT_CONFIGURED and self.uses_login(profile):
+            return Status(State.DISCONNECTED, NoLogin.template)
+        return status
 
     def active(self, target: Target) -> Profile | None:
         """The stored profile in use on ``target`` (connected or connecting), if any."""
@@ -247,7 +272,9 @@ class Profiles:
 
     # --- applying ----------------------------------------------------------------------
 
-    def _apply(self, profile: Profile, write: bool, build: Build | None = None, connect: bool = True) -> bool:
+    def _apply(
+        self, profile: Profile, write: bool, build: Build | None = None, connect: bool = True, login: Login | None = None
+    ) -> bool:
         connector, settings, problems = self._prepare(profile)
         if connector is None or problems:
             # Nothing is copied for a profile that is wrong as a whole, e.g. with a bad name.
@@ -262,8 +289,13 @@ class Profiles:
             raise InvalidProfile(problems, name=profile.name)
 
         target, owner = profile.target, profile.owner
+        if self._was_from_login(profile):
+            if connector.from_login:
+                login = login or self._backend.stored_login(target, owner)
+            else:  # the password of a login to the PC is used for nothing else, and not backed up
+                self._backend.remove(target, owner, back_up=False)
         existed = self._backend.status(target, owner).state is not State.NOT_CONFIGURED
-        self._share(profile, connector, settings)  # before the backend uses the copies
+        self._share(profile, connector, settings, login)  # before the backend uses the copies
         path = self._path(profile.name)
         assert path is not None
         moved_from, old_text, wrote = None, None, False
@@ -283,7 +315,9 @@ class Profiles:
         changed = wrote or bool(created)
 
         try:
-            if build is None:
+            if login is not None and connector.from_login:
+                eap = connector.build_from_login(settings, login)
+            elif build is None:
                 connector.prepare(settings)
                 eap = connector.build(settings, profile.scope)
             else:
@@ -310,12 +344,20 @@ class Profiles:
         self._prune(profile.name, used)
         if moved_from is not None:
             log.info("profile %s was for %s and %s before", profile.name, moved_from.target, moved_from.owner)
-            changed |= self._backend.remove(moved_from.target, moved_from.owner)
+            changed |= self._backend.remove(moved_from.target, moved_from.owner, back_up=not self.uses_login(moved_from))
         if changed:
             log.info("applied profile %s", profile.name)
         else:
             log.debug("profile %s is up to date", profile.name)
         return changed
+
+    def _was_from_login(self, profile: Profile) -> bool:
+        """Whether the backend's profile, if there is one, has the password of a login to the PC."""
+        try:
+            stored, _ = self._parse(profile.name)
+        except ProfileNotFound:
+            return False
+        return stored is not None and (stored.target, stored.owner) == (profile.target, profile.owner) and self.uses_login(stored)
 
     def _undo_move(self, target: Target, owner: Owner) -> None:
         """Remove the backend profile that a moved profile just got and that doesn't work. Never raises."""
@@ -451,14 +493,17 @@ class Profiles:
             result[f.name] = str(copy)
         return result, created, used, problems
 
-    def _share(self, profile: Profile, connector: Connector, settings: Mapping[str, object]) -> None:
+    def _share(
+        self, profile: Profile, connector: Connector, settings: Mapping[str, object], login: Login | None = None
+    ) -> None:
         """Let a named user read the public certificates among their profile's copies, and nobody else (#90).
 
         Its private keys stay readable only by root (Q59), and so does every
         copy of a machine or any-user profile. Copies of a profile that is
-        now someone else's become theirs.
+        now someone else's become theirs. Those of an any-user profile are
+        for the person whose ``login`` it has, who alone may use it then (Q88).
         """
-        uid = self._reader(profile)
+        uid = self._reader(profile, login)
         public = set()
         if uid is not None:
             for f in connector.fields:
@@ -474,17 +519,18 @@ class Profiles:
         if profile is None or cls is None:
             _share_copies(name, None, set())  # nobody can be told
         else:
-            self._share(profile, cls(), profile.settings)
+            self._share(profile, cls(), profile.settings, self.stored_login(profile))
 
     @staticmethod
-    def _reader(profile: Profile) -> int | None:
+    def _reader(profile: Profile, login: Login | None) -> int | None:
         """The user ID of the account that may read the profile's public certificates, or ``None``."""
-        if profile.scope is not Scope.USER or profile.user is None:
+        user = profile.user or (login.person if login is not None else None)
+        if profile.scope is not Scope.USER or user is None:
             return None
         try:
-            return pwd.getpwnam(profile.user).pw_uid
+            return pwd.getpwnam(user).pw_uid
         except (KeyError, ValueError):
-            log.warning("profile %s: the system doesn't know user %s, so its copies stay readable only by root until the next apply", profile.name, profile.user)  # fmt: skip
+            log.warning("profile %s: the system doesn't know user %s, so its copies stay readable only by root until the next apply", profile.name, user)  # fmt: skip
             return None
 
     def _prune(self, name: str, keep: set[Path]) -> None:

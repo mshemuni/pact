@@ -87,6 +87,7 @@ class Server:
             "FixDnsName": self._fix_dns_name,
             "GetSambaPassword": self._get_samba_password,
             "FixSambaPassword": self._fix_samba_password,
+            "LogIn": self._log_in,
         }
 
     def start(self, service: Service) -> None:
@@ -234,6 +235,9 @@ class Server:
 
     def _fix_samba_password(self, caller: Caller) -> GLib.Variant:
         return GLib.Variant("(b)", (self._service.fix_samba_password(caller),))
+
+    def _log_in(self, caller: Caller, user: str, password: str) -> GLib.Variant:
+        return GLib.Variant("(b)", (self._service.log_in(caller, user, password),))
 
 
 def _dictionary(item: Any) -> GLib.Variant:

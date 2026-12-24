@@ -7,6 +7,9 @@ Someone without one             the any-user profile, or else the machine's
 The network refuses them        the machine's (Q56)
 ==============================  ==========================================
 
+A profile that uses the login to the PC (#113) counts only for the person whose
+password its connection has, and has no connection before somebody logged in.
+
 What should be in use is worked out again each time something may have changed,
 and a connection is only changed if it is the wrong one. So a restart of the
 daemon or a missed event corrects itself.
@@ -25,7 +28,7 @@ from pardus_connector.backends import utils as backends_utils
 from pardus_connector.backends.utils import State
 from pardus_connector.connectors.utils import Scope
 from pardus_connector.daemon import utils
-from pardus_connector.daemon.access import account_name, user_id
+from pardus_connector.daemon.access import account_name, is_account, user_id
 from pardus_connector.daemon.screen import Person, Screen
 from pardus_connector.errors import AuthenticationFailed, PardusConnectorError, ProfileNotFound
 from pardus_connector.files import write_file
@@ -116,7 +119,7 @@ class Switcher:
         """
         person = self._screen.person()
         if owner.scope is Scope.USER:
-            theirs = _theirs(self._stored(target), person)
+            theirs = _theirs(self._usable(self._stored(target), person), person)
             return theirs is not None and theirs.owner == owner
         wanted = self._wanted(target, self._connections(target), person)
         return wanted is None or wanted.scope is Scope.MACHINE
@@ -124,6 +127,22 @@ class Switcher:
     def is_at_the_screen(self, uid: int) -> bool:
         person = self._screen.person()
         return person is not None and person.uid == uid
+
+    def person(self) -> Person | None:
+        return self._screen.person()
+
+    def is_logged_in(self, account: str) -> bool:
+        """Whether an account is logged in at the PC, also while somebody else is at the screen."""
+        return self._screen.is_logged_in(lambda uid: is_account(account, uid))
+
+    def login_profiles(self, person: Person) -> list[Profile]:
+        """The profiles that are to be used with this person's login to the PC, on every network (#113)."""
+        found = []
+        for target in sorted({profile.target for profile in self.all()}, key=str):
+            theirs = _theirs(self._stored(target), person)
+            if theirs is not None and self._profiles.uses_login(theirs):
+                found.append(theirs)
+        return found
 
     # --- acting ------------------------------------------------------------------------------------
 
@@ -134,7 +153,7 @@ class Switcher:
         screen or a locked screen is in front makes no event.
         """
         person, to_try = self._screen.person(), []
-        targets = {profile.target for profile in self._all() if profile.scope is Scope.USER}
+        targets = {profile.target for profile in self.all() if profile.scope is Scope.USER}
         for target in sorted(targets, key=str):
             try:
                 theirs = self._settle(target, person)
@@ -212,7 +231,7 @@ class Switcher:
             state = connections[in_use.owner][1]
             if state is State.CONNECTED:
                 self._failures.forget(target, in_use.owner)  # it works after all
-            elif _theirs({owner: p for owner, (p, _) in connections.items()}, person) == in_use:
+            elif _theirs(self._usable({owner: p for owner, (p, _) in connections.items()}, person), person) == in_use:
                 return None  # still being tried, by a daemon that was stopped meanwhile. Its end is an event.
 
         wanted = self._wanted(target, connections, person)
@@ -258,7 +277,7 @@ class Switcher:
 
     # --- looking -----------------------------------------------------------------------------------------
 
-    def _all(self) -> list[Profile]:
+    def all(self) -> list[Profile]:
         """The stored profiles, also those whose file has a mistake: they may still have their connection (Q49)."""
         found = []
         for name in self._profiles.names():
@@ -271,7 +290,20 @@ class Switcher:
         return found
 
     def _stored(self, target: Target) -> dict[Owner, Profile]:
-        return {profile.owner: profile for profile in self._all() if profile.target == target}
+        return {profile.owner: profile for profile in self.all() if profile.target == target}
+
+    def _usable(self, profiles: Mapping[Owner, Profile], person: Person | None) -> dict[Owner, Profile]:
+        """The profiles without those that use the login of somebody else than ``person``, or of nobody yet (Q88)."""
+        if person is None:
+            return dict(profiles)  # none of them is anybody's then
+        usable = {}
+        for owner, profile in profiles.items():
+            if self._profiles.uses_login(profile):
+                login = self._profiles.stored_login(profile)
+                if login is None or not is_account(login.person, person.uid):
+                    continue
+            usable[owner] = profile
+        return usable
 
     def _connections(self, target: Target) -> dict[Owner, tuple[Profile, State]]:
         """The network's profiles that have a connection, with its state."""
@@ -286,7 +318,7 @@ class Switcher:
     ) -> Profile | None:
         """The profile that should be in use. ``None`` if the machine's should be, but there is none."""
         profiles = {owner: profile for owner, (profile, _) in connections.items()}
-        theirs = _theirs(profiles, person)
+        theirs = _theirs(self._usable(profiles, person), person)
         if theirs is not None and person is not None:
             if _Attempt(person.session, target, theirs.owner) not in self._failures:
                 return theirs

@@ -38,6 +38,18 @@ ACL_XATTR = "system.posix_acl_access"
 # Certificates that pardus-connector requested itself, and their keys (pardus_connector/certificate_store.py).
 CERTIFICATES_DIR = Path("/var/lib/pardus-connector/certificates")
 
+# Logging in to the network with the login to the PC (#113): the connector that does it.
+DOMAIN_LOGIN = "domain-login"
+# The PAM hook that passes the password on (pardus_connector/login_hook.py), in system/pardus-connector.pam-config.
+# Which kinds of PAM call it answers, from which services: the login screen and its unlock (Q89).
+LOGIN_HOOK_TYPES = ("auth", "password")
+LOGIN_SERVICES = ("gdm-password", "lightdm")
+# Seconds it waits for the daemon, and after which it is ended whatever it does: a login never waits longer.
+LOGIN_HOOK_ANSWER = 3
+LOGIN_HOOK_TIMEOUT = 5
+# The accounts of this PC itself. Their passwords are never used for the network.
+LOCAL_ACCOUNTS = Path("/etc/passwd")
+
 # pardus-connector's system-wide settings (pardus_connector/settings.py). Cable connections are named
 # <prefix>-<interface> (Q50, Q52); this is the prefix when none is set.
 SETTINGS_FILE = Path("/etc/pardus-connector/pardus-connector.ini")

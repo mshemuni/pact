@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 from fakes import Dummy, FakeBackend, MachineOnly
 
-from pardus_connector import utils
+from pardus_connector import login_hook, utils
 from pardus_connector.backends import State, Status, Target
 from pardus_connector.backends.logins import Logins, LoginWatcher
 from pardus_connector.client import Client
@@ -707,3 +707,51 @@ def test_what_samba_needs_arrives_as_it_is(client, daemon, allowed, monkeypatch,
     monkeypatch.setattr("pardus_connector.daemon.service.run_service", lambda: True)
     assert client.samba_password() == copy
     assert client.fix_samba_password() is True
+
+
+# --- the login to the PC (#113) ----------------------------------------------------------------------
+
+
+def test_only_root_passes_on_a_login(daemon, connect, caplog):
+    """These tests aren't root, so the daemon refuses the hook."""
+    if os.getuid() == 0:
+        pytest.skip("needs a user other than root")
+    name, body = raw(connect(), "LogIn", GLib.Variant("(ss)", ("alice@example.org", PASSWORD)))
+    assert name == "tr.org.pardus.connector.Error.AccessDenied"
+    assert PASSWORD not in str(body) + caplog.text
+    assert daemon.service._logins == {}
+
+
+@pytest.fixture
+def hook_bus(connect, monkeypatch):
+    connection = connect()
+    monkeypatch.setattr(Gio, "bus_get_sync", lambda *_: connection)
+    return connection
+
+
+def test_the_hook_reaches_the_daemon(daemon, hook_bus, monkeypatch):
+    logins = []
+    monkeypatch.setattr(daemon.service, "log_in", lambda caller, *login: logins.append((caller.uid, *login)) or True)
+    login_hook.pass_on("DOMAIN\\alice", PASSWORD)
+    assert logins == [(os.getuid(), "DOMAIN\\alice", PASSWORD)]
+
+
+def test_the_hook_without_a_daemon(hook_bus):
+    with pytest.raises(GLib.Error) as caught:
+        login_hook.pass_on("alice@example.org", PASSWORD)
+    assert "org.freedesktop.DBus.Error" in login_hook.describe(caught.value)
+    assert PASSWORD not in login_hook.describe(caught.value)
+
+
+def test_the_hook_doesnt_wait_for_a_slow_daemon(daemon, hook_bus, monkeypatch):
+    released = threading.Event()
+    monkeypatch.setattr(daemon.service, "log_in", lambda *_: released.wait(10))
+    monkeypatch.setattr(utils, "LOGIN_HOOK_ANSWER", 0.1)
+    start = time.monotonic()
+    try:
+        with pytest.raises(GLib.Error) as caught:
+            login_hook.pass_on("alice@example.org", PASSWORD)
+        assert time.monotonic() - start < 5
+        assert login_hook.describe(caught.value)
+    finally:
+        released.set()

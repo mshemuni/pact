@@ -14,6 +14,7 @@ import stat
 import shutil
 import tempfile
 import threading
+import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -23,22 +24,25 @@ from pardus_connector import utils as root_utils
 from pardus_connector.backends import Status
 from pardus_connector.backends import utils as backends_utils
 from pardus_connector.backends.utils import State, TargetKind
-from pardus_connector.connectors import Connector, Problem
+from pardus_connector.connectors import Connector, Login, Problem
 from pardus_connector.connectors.directory import DirectoryService
 from pardus_connector.connectors.enrolled import EnrolledCertificateSSO
 from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.daemon import utils
-from pardus_connector.daemon.access import Access, Caller, account_name, same_user, user_id
+from pardus_connector.daemon.access import Access, Caller, account_name, is_local, same_user, user_id
 from pardus_connector.daemon.switching import Switcher
-from pardus_connector.daemon.utils import Right
+from pardus_connector.daemon.utils import Checker, Right
 from pardus_connector.daemon.wire import CertificateInfo, ProfileInfo
 from pardus_connector.enrollment.dns_name import DnsHostName, DnsName
 from pardus_connector.enrollment.machine import MachineCertificate
 from pardus_connector.errors import (
+    AccessDenied,
     AuthenticationFailed,
+    CommandFailed,
     InvalidProfile,
     NoCertificateRequest,
     NoDomainController,
+    NoLogin,
     PardusConnectorError,
     ProfileNotFound,
 )
@@ -130,6 +134,11 @@ class Service:
         # that got a new one without a login that shows whether it works.
         self._password_state: tuple[object, ...] | None = None
         self._password_untried = _Untried()
+        # Logins to the PC (#113), by user ID: who has just logged in and isn't at the screen yet, and until when
+        # their password is kept. And the profiles that got another password while they were connected.
+        self._logins: dict[int, tuple[Login, float]] = {}
+        self._logins_lock = threading.Lock()
+        self._login_untried: set[str] = set()
 
     # --- for everyone ------------------------------------------------------------------
 
@@ -254,8 +263,40 @@ class Service:
             return needed if self._switcher.is_at_the_screen(caller.uid) else Right.ALL
 
         return self._change(
-            caller, f"connect with profile {name!r}", right, lambda: self._switcher.connect(self._profiles.load(name))
+            caller, f"connect with profile {name!r}", right, lambda: self._connect(self._profiles.load(name))
         )
+
+    def _connect(self, profile: Profile) -> bool:
+        if self._profiles.uses_login(profile) and self._profiles.stored_login(profile) is None:
+            raise NoLogin
+        return self._switcher.connect(profile)
+
+    # --- for root alone: logins to the PC (1.6, #113) ------------------------------------------------------------------
+
+    def log_in(self, caller: Caller, user: str, password: str) -> bool:
+        """Somebody's name and password were right at the login screen, or they are changing an expired one there.
+
+        Their session may not have started yet, so the login is only kept in
+        memory here, and used once they are at the screen (``settle``). Return
+        whether it is kept: not that of an account of this PC, nor without a
+        profile that uses it.
+        """
+        if caller.uid != 0:
+            log.warning("refused %s: only root passes on a login to the PC", caller)
+            raise AccessDenied
+        if not password or not any(map(self._profiles.uses_login, self._switcher.all())):
+            return False
+        uid = user_id(user)
+        person = account_name(uid) if uid is not None else None
+        if uid is None or person is None or not Checker.is_user_name(person):
+            log.warning("a login to the PC can't be used for the network: the system doesn't know the account")
+            return False
+        if is_local(person):
+            return False
+        with self._logins_lock:
+            self._logins[uid] = (Login(person, user, password), time.monotonic() + utils.LOGIN_KEPT)
+        self._changed()
+        return True
 
     # --- certificates that pardus-connector requests itself (1.6) ----------------------------------------------------
 
@@ -423,13 +464,18 @@ class Service:
         """Put the right connection into use on every network, when no change is being made (#41).
 
         Then see how the profiles that got a new certificate without a login fared since (#73), and whether
-        the computer account's password has changed (#108).
+        the computer account's password has changed (#108). Logins to the PC are put to use first, and
+        forgotten once their person is on the machine's connection again (#113).
         """
         with self._changing:
+            self._use_logins()
             pause = self._switcher.settle()
+            self._forget_logins()
             self._follow_untested()
             self._follow_password()
-            return pause
+            with self._logins_lock:
+                waits = [until - time.monotonic() for _, until in self._logins.values()]
+            return min([max(wait, 0) for wait in waits] + ([pause] if pause is not None else []), default=None)
 
     def clean_up(self) -> None:
         """Delete clients' files that a crashed daemon left behind. Only call it before the first request."""
@@ -553,6 +599,80 @@ class Service:
         self._switcher.changed(profile)
 
     # --- the computer account's password (#108) ---------------------------------------------------------------
+
+    # --- logins to the PC (#113) ---------------------------------------------------------------------------------------
+
+    def _use_logins(self) -> None:
+        """Give the login of whoever is at the screen to their profiles. The switcher then connects with them."""
+        person = self._switcher.person()
+        with self._logins_lock:
+            now = time.monotonic()
+            for uid in [uid for uid, (_, until) in self._logins.items() if until <= now]:
+                del self._logins[uid]
+                log.info("user ID %s didn't get to the screen, so their login is forgotten", uid)
+            login, until = self._logins.pop(person.uid, (None, 0.0)) if person is not None else (None, 0.0)
+        if login is None or person is None:
+            return
+        for profile in self._switcher.login_profiles(person):
+            try:
+                self._use_login(profile, login)
+            except PardusConnectorError as error:
+                log.error("profile %s can't use the login of %s: %s", profile.name, login.person, error)
+                if isinstance(error, CommandFailed):  # such as while NetworkManager starts: the next event tries again
+                    with self._logins_lock:
+                        self._logins.setdefault(person.uid, (login, until))
+
+    def _use_login(self, profile: Profile, login: Login) -> None:
+        """Store somebody's login in the profile's connection. A connection that works isn't interrupted.
+
+        The same password again changes nothing, so one that was refused isn't
+        repeated each time they unlock the screen: that could lock their account.
+        """
+        before = self._profiles.stored_login(profile)
+        if before is not None and before.person != login.person:
+            self._profiles.forget_login(profile)  # also if it is in use: the network must not take one for the other
+            before = None
+        if before is not None and before.password == login.password:
+            return
+        connected = self._profiles.status(profile).state is State.CONNECTED
+        self._profiles.apply(profile, login=login, connect=False)
+        self._switcher.changed(profile)
+        if connected:
+            self._login_untried.add(profile.name)
+        else:
+            self._login_untried.discard(profile.name)
+        log.info("profile %s is used with the login of %s", profile.name, login.person)
+
+    def _forget_logins(self) -> None:
+        """Delete the password of everybody who has logged out (Q86), also what a stopped daemon or a power cut left."""
+        for profile in self._switcher.all():
+            try:
+                login = self._profiles.stored_login(profile)
+                if login is None:
+                    self._login_untried.discard(profile.name)
+                elif not self._switcher.is_logged_in(login.person):
+                    self._profiles.forget_login(profile)
+                    self._login_untried.discard(profile.name)
+                    log.info("%s has logged out, so profile %s has no password any more", login.person, profile.name)
+                elif profile.name in self._login_untried:
+                    self._try_login_again(profile)
+            except PardusConnectorError as error:
+                log.error("can't look after the login in profile %s: %s", profile.name, error)
+
+    def _try_login_again(self, profile: Profile) -> None:
+        """If the switch asked a connected person again and refused the old password, connect once with the new one.
+
+        As with the computer account, wpa_supplicant keeps the old one until the next connection (#108).
+        """
+        status = self._profiles.status(profile)
+        if status.state is State.CONNECTED and not status.refused:
+            return
+        self._login_untried.discard(profile.name)
+        if status.state is State.CONNECTED and self._switcher.connects(profile.target, profile.owner):
+            log.info("the network refused profile %s, whose password changed: trying once more", profile.name)
+            self._switcher.connect(profile)
+
+    # --- the computer account (#108) ---------------------------------------------------------------------------------
 
     def _with_computer_account(self) -> list[Profile]:
         """The machine profiles that log in with the computer account."""

@@ -5,9 +5,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: pardus-connector 0.2.0\n"
+"Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-24 14:26+0300\n"
+"POT-Creation-Date: 2026-12-24 15:13+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -896,6 +896,26 @@ msgstr "user@example.org ya da DOMAIN\\user biçiminde olmalı"
 msgid "only a machine profile can use the computer account"
 msgstr "bilgisayar hesabını yalnızca makine profilleri kullanabilir"
 
+#: src/pardus_connector/connectors/domain_login.py
+msgid "Domain login (single sign-on)"
+msgstr "Etki alanı oturumu (tek oturum açma)"
+
+#: src/pardus_connector/connectors/domain_login.py
+msgid "If your password changed, lock the screen and unlock it with the new one, or log out and in again."
+msgstr "Parolanız değiştiyse ekranı kilitleyip yeni parolanızla açın ya da oturumu kapatıp yeniden açın."
+
+#: src/pardus_connector/connectors/domain_login.py
+msgid "Domain"
+msgstr "Etki alanı"
+
+#: src/pardus_connector/connectors/domain_login.py
+msgid "Added to the name of a user who logs in without one, such as example.org for user@example.org. Leave it empty for the domain this machine has joined."
+msgstr "Etki alanı yazmadan oturum açan kullanıcının adına eklenir; örneğin kullanici@example.org için example.org. Bu makinenin katıldığı etki alanı için boş bırakın."
+
+#: src/pardus_connector/connectors/domain_login.py
+msgid "must be a domain's name, such as example.org"
+msgstr "example.org gibi bir etki alanı adı olmalı"
+
 #: src/pardus_connector/connectors/enrolled.py
 msgid "Certificate requested by pardus-connector"
 msgstr "pardus-connector tarafından istenen sertifika"
@@ -1121,6 +1141,15 @@ msgid "only {user} can create a profile for {user}"
 msgstr "{user} için profili yalnızca {user} oluşturabilir"
 
 #: src/pardus_connector/errors.py
+msgid "no password from a domain login yet; log in at the screen, or lock and unlock it"
+msgstr "etki alanı oturumundan henüz parola alınmadı; ekrandan oturum açın ya da ekranı kilitleyip açın"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{user} logged in without a domain, and this machine's isn't known; set the domain in the profile"
+msgstr "{user} etki alanı belirtmeden oturum açtı ve bu makinenin etki alanı bilinmiyor; profilde etki alanını belirtin"
+
+#: src/pardus_connector/errors.py
 msgid "too many requests are waiting; try again when they are done"
 msgstr "çok fazla istek bekliyor; bunlar bitince yeniden deneyin"
 
@@ -1306,6 +1335,7 @@ msgid "nothing was changed: SSSD doesn't accept the change to {path}: {reason}"
 msgstr "hiçbir şey değiştirilmedi: SSSD, {path} dosyasındaki değişikliği kabul etmiyor: {reason}"
 
 #: src/pardus_connector/errors.py
+#, python-brace-format
 msgid "the password of {account} couldn't be changed, and everything is as it was: {reason}"
 msgstr "{account} hesabının parolası değiştirilemedi ve her şey eskisi gibi: {reason}"
 

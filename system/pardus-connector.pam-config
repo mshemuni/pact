@@ -1,0 +1,13 @@
+Name: Network login with the domain login (pardus-connector)
+Default: yes
+Priority: 160
+Auth-Type: Additional
+Auth:
+	[success=2 default=ignore]	pam_succeed_if.so quiet service notin gdm-password:lightdm
+	[success=1 default=ignore]	pam_localuser.so
+	optional	pam_exec.so expose_authtok quiet /usr/bin/python3 -I -m pardus_connector.login_hook
+Password-Type: Primary
+Password:
+	[success=2 default=ignore]	pam_succeed_if.so quiet service notin gdm-password:lightdm
+	[success=1 default=ignore]	pam_localuser.so
+	optional	pam_exec.so expose_authtok quiet /usr/bin/python3 -I -m pardus_connector.login_hook

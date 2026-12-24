@@ -8,7 +8,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from pardus_connector.backends.utils import State, TargetKind
-from pardus_connector.connectors import EapSettings
+from pardus_connector.connectors import EapSettings, Login
 from pardus_connector.connectors.utils import Scope
 from pardus_connector.utils import Checker
 
@@ -95,11 +95,17 @@ class Backend(ABC):
         ``connect=False`` the settings are only stored, for example while
         another owner's profile is in use. A mistake in them then shows only
         when they are used, and the previous settings aren't put back.
+
+        Settings with a ``person`` hold the password of their login to the PC:
+        only they may use the profile, and it is never backed up.
         """
 
     @abstractmethod
-    def remove(self, target: Target, owner: Owner) -> bool:
-        """Delete the profile of ``owner`` for ``target``, leaving the connection to the system. Return whether one existed."""
+    def remove(self, target: Target, owner: Owner, back_up: bool = True) -> bool:
+        """Delete the profile of ``owner`` for ``target``, leaving the connection to the system. Return whether one existed.
+
+        ``back_up=False`` is for one with the password of a login to the PC.
+        """
 
     @abstractmethod
     def connect(self, target: Target, owner: Owner) -> bool:
@@ -128,6 +134,13 @@ class Backend(ABC):
         Secrets live only in the backend's profile (Q44), so a later ``apply``
         without them, such as the daily run, gets them from here. Secrets that
         aren't stored are left out; no profile gives an empty dict.
+        """
+
+    @abstractmethod
+    def stored_login(self, target: Target, owner: Owner) -> Login | None:
+        """The login to the PC whose password that profile holds, or ``None`` if there is no such profile.
+
+        Only asked about a profile that was made from a login: another one doesn't say whose password it has.
         """
 
     def checks_private_files(self) -> bool | None:

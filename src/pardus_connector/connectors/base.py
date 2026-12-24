@@ -87,6 +87,10 @@ class EapSettings:
     ``server_name``. Leaving them out needs ``check_server=False``: turning the
     check off must be an explicit, visible choice (todo.md 1.5).
 
+    With ``person``, the password is the one that account logged in to the PC
+    with (#113). Then only that person may use the connection, and no copy of
+    it is ever kept.
+
     Secrets are left out of ``repr``, so they can't leak into logs.
     """
 
@@ -101,6 +105,7 @@ class EapSettings:
     ca_cert: Path | None = None
     server_name: str | None = None
     check_server: bool = True
+    person: str | None = None
 
     def __post_init__(self) -> None:
         # Accept plain strings, as connectors read them from settings.
@@ -132,6 +137,15 @@ class EapSettings:
             )
 
 
+@dataclass(frozen=True)
+class Login:
+    """Somebody's login to the PC, for a connector that logs in to the network with it (#113)."""
+
+    person: str  # the account, as the system names it
+    name: str  # the name they logged in with
+    password: str = field(repr=False)
+
+
 class Connector(ABC):
     """Base class of every auth connector (todo.md 1.3, 2.2).
 
@@ -155,6 +169,9 @@ class Connector(ABC):
     # What a user can do when the network refuses their profile, such as give a new password (#81). English,
     # marked with N_(), with {profile} for the profile's name. Empty when there is nothing to tell.
     after_refusal: ClassVar[str] = ""
+    # Whether it logs in to the network with a person's login to the PC (#113). Then ``build`` gives nothing, and
+    # ``build_from_login`` is called when somebody logs in. Their connection exists only until they log out.
+    from_login: ClassVar[bool] = False
     domain: ClassVar[str] = utils.TEXT_DOMAIN  # gettext domain of the texts above
 
     def __init__(self) -> None:
@@ -245,6 +262,10 @@ class Connector(ABC):
 
         Called only with settings that ``validate`` accepted and a scope in ``scopes``.
         """
+
+    def build_from_login(self, settings: Mapping[str, object], login: Login) -> EapSettings:
+        """Return the EAP settings for somebody who logged in to the PC. Only for a connector with ``from_login``."""
+        raise NotImplementedError(f"{type(self).__name__} doesn't use the login to the PC")
 
 
 def discover() -> dict[str, type[Connector]]:

@@ -28,6 +28,8 @@ Architecture: all
 Depends:
  acl,
  gir1.2-glib-2.0,
+ libpam-modules,
+ libpam-runtime,
  network-manager,
  polkitd,
  python3-click,
@@ -62,6 +64,8 @@ Description: 802.1X network authentication for Pardus
  password, an account in a directory such as Active Directory, which can be the
  machine's own, a certificate, and a machine certificate that pardus-connector
  requests from Active Directory Certificate Services itself and renews in time.
+ Users of a domain can also be logged in to the network with the name and
+ password they give at the login screen.
  .
  This package has the daemon, the command pardus-connector and the connectors
  that come with it. Until version 0.2.0 it was called pact.

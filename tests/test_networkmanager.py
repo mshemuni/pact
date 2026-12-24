@@ -17,7 +17,7 @@ from pardus_connector.backends import Owner, State, Status, Target, supplicant
 from pardus_connector.backends.logins import Logins
 from pardus_connector.backends.networkmanager import NetworkManager
 from pardus_connector.backends.supplicant import Result, run_command
-from pardus_connector.connectors import EapSettings
+from pardus_connector.connectors import EapSettings, Login
 from pardus_connector.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
 
 PASSWORD = "s3cret-pass"
@@ -1448,3 +1448,27 @@ def test_input_and_output_are_utf_8(monkeypatch):
     result = run_command([sys.executable, "-c", "import sys; b = sys.stdin.buffer.read(); sys.stderr.buffer.write(b)"], "ş漢\n")
     assert (result.stdout, result.stderr) == ("", "ş漢\n")
     assert run_command([sys.executable, "-c", "pass"]).stdout == ""
+
+
+# --- the login to the PC (#113) -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("password", ["logins-s3cret", " şifre with spaces ", "tab\there"])
+def test_a_login_is_stored_for_that_person_alone_and_never_backed_up(fake, backend, backup_dir, password):
+    assert backend.stored_login(WIRED, ANY_USER) is None
+    settings = ttls(identity="alice@example.org", password=password, person="alice")
+    assert backend.apply(WIRED, ANY_USER, settings, connect=False) is True
+    assert fake.profile(backend.profile_uuid(WIRED, ANY_USER))["connection.permissions"] == "user:alice"  # Q88
+    assert backend.stored_login(WIRED, ANY_USER) == Login("alice", "alice@example.org", password)
+    assert backend.apply(WIRED, ANY_USER, settings, connect=False) is False
+
+    assert backend.apply(WIRED, ANY_USER, ttls(password="another", person="alice"), connect=False) is True
+    assert backend.remove(WIRED, ANY_USER, back_up=False) is True
+    assert backend.stored_login(WIRED, ANY_USER) is None
+    assert not backup_dir.exists()
+    assert password not in " ".join(fake.all_arguments())
+
+
+def test_a_named_users_login_is_stored_for_the_account_that_logged_in(fake, backend):
+    backend.apply(WIRED, ALICE, ttls(person="alice@example.org"), connect=False)
+    assert fake.profile(backend.profile_uuid(WIRED, ALICE))["connection.permissions"] == "user:alice@example.org"

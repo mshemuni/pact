@@ -63,14 +63,20 @@ class UserPassword(Connector):
 
     def build(self, settings: Mapping[str, object], scope: Scope) -> EapSettings:
         values = self.with_defaults(settings)
+        return self.build_with(values, values["identity"], values["password"])
+
+    @staticmethod
+    def build_with(values: Mapping[str, object], identity: str, password: str, person: str | None = None) -> EapSettings:
+        """The EAP settings for a name and a password. ``values`` has the other settings, defaults included."""
         method, inner_method = utils.PASSWORD_METHODS[values["method"]]
         return EapSettings(
             method=method,
             inner_method=inner_method,
-            identity=values["identity"],
+            identity=identity,
             anonymous_identity=values["anonymous_identity"],
-            password=values["password"],
+            password=password,
             ca_cert=values["ca_cert"],
             server_name=values["server_name"],
             check_server=values["check_server"],
+            person=person,
         )
