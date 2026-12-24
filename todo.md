@@ -197,7 +197,7 @@ What it does:
   - **Decided (Q83):** if `workgroup` in `smb.conf` is wrong, the subcommand corrects it too, and shows that before asking. `smb.conf` is then backed up as well.
   - **Decided (Q84):** the daemon can't write these files and stays restricted. It starts a separate one-time systemd service that may.
   - **Proposed (#109's implementation, `pardus_connector.samba_password`):**
-    - *`smb.conf`:* besides `workgroup` (Q83), the command also corrects `realm`, `security` and `server role`, because `net` needs all four. Each is shown before asking. Whether that is wanted is Q85. If Samba is a domain controller there, nothing is changed.
+    - *`smb.conf`:* besides `workgroup` (Q83), the command also corrects `realm`, `security` and `server role`, because `net` needs all four. Each is shown before asking. **Decided (Q85):** that is wanted, also on a PC that shares folders itself, where Samba then acts as a member of the domain. If Samba is a domain controller there, nothing is changed.
     - *The password* is only changed if Samba has no current copy. If only a setting is wrong, only that is corrected.
     - *The controller:* the first one in DNS that answers on the ports for Kerberos, LDAP and password changes, and isn't read-only.
     - *Rehearsal:* before the password changes, `net` writes a random one into a temporary copy of `secrets.tdb`. If it can't, nothing has happened yet.
@@ -756,9 +756,7 @@ If the tests fail, stop and report instead of merging.
 
 Numbers are never reused. An answered question leaves this table and gets a History line.
 
-| # | Question | Options | Current default |
-|---|---|---|---|
-| Q85 | May `fix samba-password` also change `realm`, `security` and `server role` in `smb.conf`, not only `workgroup` (Q83)? Without them, Samba stores no password. On a PC that shares folders itself, Samba then acts as a member of the domain instead of on its own. | (a) yes, shown before asking; (b) only if no Samba server (`smbd`) is installed, otherwise refuse and say why | (a) |
+None are open.
 
 The next number is Q86.
 
@@ -768,6 +766,7 @@ The next number is Q86.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-24**: Answered Q85 with option (a): `fix samba-password` may also change `realm`, `security` and `server role` in `smb.conf`, shown before asking. That is how it already works, so no code changed. Recorded in 1.5. The user also decided to publish version 0.2.0 from `main` with the tag `v0.2.0`, with release notes that say what was tested only in the lab.
 - **2026-12-24**: Solved #109: `pardus-connector fix samba-password`. Its questions were first tried in a copy of the virtual lab (results in 1.5), then the command itself, with the package built on Debian 13, on a PC joined with `realm join`. Afterwards domain users logged in with their passwords, a computer-account profile connected on the switch, and a second run changed nothing. With the clocks 40 days ahead, SSSD changed the password itself: Samba's copy followed, and the daemon connected with the new password. Faults tried there: a domain controller that is down, adcli failing before the change, a file in `conf.d` that overrides the option, `net` failing after the change, and a keytab that wasn't written. The fourth found a mistake, now fixed: the starter entry counted as a current copy. Tests: 1396 pass on Python 3.13, 1380 on 3.12 (2 skipped). Not tried: Microsoft's Active Directory, a PC with a running Samba server, and a real registration with Ahenk. The choices Claude made are marked Proposed in 1.5; opened Q85 (more settings in `smb.conf` than Q83 names). The Turkish texts need a native speaker's review.
 - **2026-12-24**: Solved #108: the `DirectoryService` connector. Tried in a copy of the virtual lab, on an SSSD join and a winbind join: login with the computer account, password changes while connected, a switch that asks again, a restart of the PC, and a domain user with an entered password. The passwords on the SSSD join were changed with `adcli`, not by SSSD's own 30-day change. Tests: 1320 pass on Python 3.13, 1304 on 3.12 (2 skipped). The lab found four things that are now handled: a winbind password that nmcli can't take as text, a refusal that NetworkManager doesn't notice, a password change found at boot before NetworkManager runs, and nmcli's echo cutting a character in two, which made the daemon lose track of about every second winbind change. Details, and what was learned for #109, are in 1.5. The errors name `pardus-connector fix samba-password`, which only comes with #109. The Turkish texts need a native speaker's review.
 - **2026-12-24**: Created #108 (`DirectoryService` connector) and #109 (`fix samba-password`), the first issues from "Later". The user approved both drafts with their proposed defaults ("Create both"), which answers Q82, Q83 and Q84 *(Claude's reading of the answer)*. Q82: the daemon watches `secrets.tdb` for a changed computer account password, with the daily run as a fallback. Q83: the fix may correct `workgroup` in `smb.conf`, shown before asking. Q84: a separate one-time service writes the system files, not the daemon. Found while drafting that the `adcli` command planned in 1.5 has to change the machine password to write Samba's copy (from its manual, not tried yet), and that the daily run covers only `enrolled-certificate` profiles today.
