@@ -51,7 +51,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pardus_connector import ini, utils
-from pardus_connector.backends import Backend, Owner, Status, Target
+from pardus_connector.backends import Backend, Network, Owner, Status, Target
 from pardus_connector.backends import utils as backends_utils
 from pardus_connector.backends.utils import State, TargetKind
 from pardus_connector.backup import backup
@@ -235,6 +235,10 @@ class Profiles:
         removed = self._backend.remove(profile.target, profile.owner, back_up=False)
         self._share_stored(profile.name)
         return removed
+
+    def networks(self) -> list[Network]:
+        """The networks to choose from for a profile (#117)."""
+        return self._backend.networks()
 
     def checks_private_files(self) -> bool | None:
         """Whether the backend refuses a private key only root can read in a connection for one person (#83).

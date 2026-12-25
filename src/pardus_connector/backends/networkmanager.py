@@ -38,7 +38,7 @@ from pathlib import Path
 
 from pardus_connector import utils as root_utils
 from pardus_connector.backends import utils
-from pardus_connector.backends.base import Backend, Owner, Status, Target
+from pardus_connector.backends.base import Backend, Network, Owner, Status, Target
 from pardus_connector.backends.logins import Logins
 from pardus_connector.backends.supplicant import (
     checks_private_files,
@@ -345,6 +345,44 @@ class NetworkManager(Backend):
         reason = info.get("GENERAL.REASON", "")
         return Status(State.DISCONNECTED, _reason_text(reason) if _code(reason) else "")
 
+    def networks(self) -> list[Network]:
+        """The interfaces that NetworkManager leaves alone aren't in it: a profile for one would never be used.
+
+        Docker's virtual cables are such, and nmcli shows them like real ones.
+        """
+        devices = [(name, kind, state) for name, kind, state, _ in self._devices() if not state.startswith(utils.UNMANAGED)]
+        found = [
+            Network(Target.wired(name), available=not state.startswith(utils.UNAVAILABLE))
+            for name, kind, state in sorted(devices) if kind == "ethernet"
+        ]  # fmt: skip
+        if any(kind == "wifi" and not state.startswith(utils.UNAVAILABLE) for _, kind, state in devices):
+            found += self._wifi_networks()
+        return found
+
+    def _wifi_networks(self) -> list[Network]:
+        """The Wi-Fi networks in range, one for all access points of the same name.
+
+        nmcli looks for them again if the list is older than 30 seconds. While a
+        network is in use, NetworkManager itself hardly ever does. The names
+        are taken as bytes: one can hold a line break, which would look like
+        another network.
+        """
+        fields = "SSID-HEX,SECURITY,SIGNAL"
+        output = self._nmcli("--terse", "--fields", fields, "device", "wifi", "list", "--rescan", "auto").stdout
+        seen: dict[Target, tuple[int, bool]] = {}
+        for line in map(_split, output.splitlines()):
+            if len(line) != 3:  # nmcli prints an empty line between two Wi-Fi cards
+                continue
+            name, security, signal = line
+            try:
+                target = Target.wifi(bytes.fromhex(name).decode())
+            except ValueError:  # hidden, or a name that a profile can't have, such as one that isn't UTF-8
+                continue
+            strength, is_8021x = seen.get(target, (0, False))
+            seen[target] = (max(strength, _code(signal) or 0), is_8021x or utils.WIFI_8021X in security)
+        ordered = sorted(seen.items(), key=lambda item: (-item[1][0], item[0].name))
+        return [Network(target, available=True, is_8021x=is_8021x) for target, (_, is_8021x) in ordered]
+
     def stored_secrets(self, target: Target, owner: Owner) -> dict[str, str]:
         current = self._read(self.profile_uuid(target, owner)) or {}
         return {field: current[key] for key, field in utils.SECRET_FIELDS.items() if current.get(key)}
@@ -533,7 +571,7 @@ class NetworkManager(Backend):
         usable = [
             (device, kind)
             for device, kind, state, _ in self._devices()
-            if not state.startswith(("unavailable", "unmanaged"))
+            if not state.startswith((utils.UNAVAILABLE, utils.UNMANAGED))
         ]
         if target.kind is TargetKind.WIRED:
             return target.name if any(device == target.name for device, _ in usable) else None

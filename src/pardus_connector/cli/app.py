@@ -6,16 +6,13 @@ from typing import TypeVar
 
 import click
 
-from pardus_connector.backends import Status
-from pardus_connector.backends.utils import TargetKind
 from pardus_connector.cli.agent import Agent
-from pardus_connector.cli.utils import Fixer
-from pardus_connector.client import Client, ConnectorInfo, ProfileInfo
+from pardus_connector.client import Client, ConnectorInfo
 from pardus_connector.connectors import Problem
-from pardus_connector.connectors.utils import Scope
 from pardus_connector.errors import InvalidProfile, PardusConnectorError
-from pardus_connector.i18n import N_, translate
-from pardus_connector.profiles import Profile
+from pardus_connector.frontends.texts import Texts
+from pardus_connector.frontends.utils import Fixer
+from pardus_connector.i18n import N_
 
 Answer = TypeVar("Answer")
 
@@ -26,6 +23,7 @@ class App:
     def __init__(self, client: Client, language: str, terminal: bool, agent: Agent | None = None) -> None:
         self.client = client
         self.language = language
+        self.texts = Texts(language)
         self.terminal = terminal
         self._agent = agent
         self._connectors: dict[str, ConnectorInfo] | None = None
@@ -80,7 +78,7 @@ class App:
 
     def text(self, text: str, **values: object) -> str:
         """One of pardus-connector's texts in the user's language."""
-        return translate(text, self.language, values=values or None)
+        return self.texts.text(text, **values)
 
     def echo(self, text: str, err: bool = False) -> None:
         """Print a finished text, whose lines are made safe for the terminal."""
@@ -105,21 +103,3 @@ class App:
     def problems(self, problems: Iterable[Problem], err: bool = False) -> None:
         for problem in problems:
             self.echo(f"  {problem.field}: {problem.message(self.language)}", err=err)
-
-    # --- describing ----------------------------------------------------------------------------------
-
-    def network(self, profile: Profile | ProfileInfo) -> str:
-        if profile.target is None:
-            return "?"
-        template = N_("{name} (cable)") if profile.target.kind is TargetKind.WIRED else N_("{name} (Wi-Fi)")
-        return self.text(template, name=profile.target.name)
-
-    def owner(self, profile: Profile | ProfileInfo) -> str:
-        if profile.scope is None:
-            return "?"
-        if profile.scope is Scope.MACHINE:
-            return self.text(N_("the machine"))
-        return profile.user if profile.user is not None else self.text(N_("any user"))
-
-    def state(self, status: Status | None) -> str:
-        return self.text(status.state) if status is not None else self.text(N_("unknown"))

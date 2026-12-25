@@ -5,7 +5,6 @@ when a command is made.
 """
 
 import dataclasses
-import grp
 import os
 import pwd
 
@@ -17,14 +16,17 @@ from pardus_connector.backends import utils as backends_utils
 from pardus_connector.backends.utils import State
 from pardus_connector.cli import utils
 from pardus_connector.cli.app import App
-from pardus_connector.cli.settings import Command, SettingsCommand, ask, describe, given, secrets, shown
-from pardus_connector.cli.utils import Checker
-from pardus_connector.client import CertificateInfo, ConnectorInfo, ProfileInfo
+from pardus_connector.cli.settings import Command, SettingsCommand, ask, describe, given, secrets
+from pardus_connector.client import ConnectorInfo, ProfileInfo
 from pardus_connector.connectors import Connector, Problem
 from pardus_connector.connectors.utils import Scope
 from pardus_connector.enrollment import utils as enrollment_utils
 from pardus_connector.errors import InvalidProfile, NoCertificateRequest, PardusConnectorError, ProfileNotFound
-from pardus_connector.i18n import N_, translate
+from pardus_connector.frontends import fields as shared_fields
+from pardus_connector.frontends import notices
+from pardus_connector.frontends import utils as frontends_utils
+from pardus_connector.frontends.utils import Checker, Fixer
+from pardus_connector.i18n import N_
 from pardus_connector.profiles import Profile
 
 def build(app: App) -> click.Group:
@@ -63,10 +65,10 @@ def build(app: App) -> click.Group:
             [
                 (
                     info.name,
-                    app.network(info),
-                    app.owner(info),
+                    app.texts.network(info.target),
+                    app.texts.owner(info),
                     info.connector or "?",
-                    _(N_("{state} (broken file)"), state=app.state(info.status)) if info.broken else app.state(info.status),
+                    _(N_("{state} (broken file)"), state=app.texts.state(info.status)) if info.broken else app.texts.state(info.status),
                 )
                 for info in infos
             ],
@@ -77,7 +79,7 @@ def build(app: App) -> click.Group:
     def status(name: str | None) -> None:
         if name is not None:
             found = app.call(app.client.status, name)
-            app.echo(app.state(found) + (f": {app.text(found.reason)}" if found.reason else ""))
+            app.echo(app.texts.status(found))
             info = _find(app, name) if found.refused else None
             what_to_do = _what_to_do(app, dataclasses.replace(info, status=found)) if info is not None else None
             if what_to_do:
@@ -89,7 +91,7 @@ def build(app: App) -> click.Group:
             return
         app.table(
             (N_("NAME"), N_("STATUS"), N_("REASON")),
-            [(info.name, app.state(info.status), app.text(info.status.reason) if info.status and info.status.reason else "") for info in infos],
+            [(info.name, app.texts.state(info.status), app.texts.reason(info.status)) for info in infos],
         )
         for info in infos:
             what_to_do = _what_to_do(app, info)
@@ -103,15 +105,15 @@ def build(app: App) -> click.Group:
         info = app.connectors().get(profile.connector)
         label = info.text(info.label, app.language) if info is not None else profile.connector
         app.say(N_("Name: {name}"), name=profile.name)
-        app.say(N_("Network: {network}"), network=app.network(profile))
-        app.say(N_("For: {owner}"), owner=app.owner(profile))
+        app.say(N_("Network: {network}"), network=app.texts.network(profile.target))
+        app.say(N_("For: {owner}"), owner=app.texts.owner(profile))
         app.say(N_("Connector: {label} ({connector})"), label=label, connector=profile.connector)
         fields = {field.name: field for field in info.fields} if info is not None else {}
         for key, value in profile.settings.items():
             field = fields.get(key)
             if field is None or field.secret:  # the daemon never sends a secret; don't rely on it
                 continue
-            app.echo(f"{info.text(field.label, app.language)} ({key}): {shown(app, value)}")  # type: ignore[union-attr]
+            app.echo(f"{info.text(field.label, app.language)} ({key}): {app.texts.value(value)}")  # type: ignore[union-attr]
 
     @command("connectors", N_("List the installed connectors, or one connector's settings."))
     @any_name
@@ -120,14 +122,14 @@ def build(app: App) -> click.Group:
             app.table(
                 (N_("CONNECTOR"), N_("DESCRIPTION"), N_("FOR")),
                 [
-                    (info.name, info.text(info.label, app.language), _scopes(app, info))
+                    (info.name, info.text(info.label, app.language), app.texts.scopes(info))
                     for info in app.connectors().values()
                 ],
             )
             return
         info = _connector(app, name, None)
         app.echo(f"{info.text(info.label, app.language)} ({info.name})")
-        app.say(N_("For: {owner}"), owner=_scopes(app, info))
+        app.say(N_("For: {owner}"), owner=app.texts.scopes(info))
         for field in info.fields:
             secret = " (" + _(N_("secret")) + ")" if field.secret else ""
             choices = f" ({', '.join(field.choices)})" if field.choices else ""
@@ -177,15 +179,15 @@ def build(app: App) -> click.Group:
         profile = _complete(app, info, profile)
         try:
             app.change(app.client.save, profile)
-        except (*backends_utils.LOGIN_ERRORS, *utils.NO_CERTIFICATE_ERRORS) as error:
+        except (*backends_utils.LOGIN_ERRORS, *frontends_utils.NO_CERTIFICATE_ERRORS) as error:
             app.error(error)
             if _find(app, name) is not None:
-                if isinstance(error, utils.NO_CERTIFICATE_ERRORS):
+                if isinstance(error, frontends_utils.NO_CERTIFICATE_ERRORS):
                     app.say(N_("The profile is stored, and pardus-connector asks for its certificate again every day. `pardus-connector certificate` shows how that goes."), err=True)  # fmt: skip
                 else:
                     app.say(N_("The profile is stored. Correct it with `pardus-connector change`, or remove it with `pardus-connector delete`."), err=True)
             raise click.exceptions.Exit(utils.FAILURE) from None
-        app.say(N_("Created profile {name} for {owner}."), name=name, owner=app.owner(profile))
+        app.say(N_("Created profile {name} for {owner}."), name=name, owner=app.texts.owner(profile))
         _say_status(app, name)
 
     @command(
@@ -209,11 +211,7 @@ def build(app: App) -> click.Group:
         fields = {field.name: field for field in info.fields}
         settings = dict(old.settings)
         if info.name != old.connector:
-            before = {field.name: field.kind for field in _connector(app, old.connector, name).fields}
-            settings = {
-                k: v for k, v in settings.items()
-                if k in fields and fields[k].kind is before.get(k) and (not fields[k].choices or v in fields[k].choices)
-            }  # fmt: skip
+            settings = shared_fields.kept(settings, _connector(app, old.connector, name), info)
         for key in clear:
             field = fields.get(key)
             if field is None:
@@ -284,7 +282,10 @@ def build(app: App) -> click.Group:
         for number, info in enumerate(infos):
             if number:
                 app.echo("")
-            _show_certificate(app, info)
+            title, lines = notices.certificate(app.texts, info)
+            app.echo(title)
+            for line in lines:
+                app.echo(f"  {line}")
 
     @certificate.command(
         "renew", cls=Command, app=app, options_metavar=metavar,
@@ -439,11 +440,8 @@ def build(app: App) -> click.Group:
         if left_out:
             app.say(N_("Not checked, because that needs an administrator: {names}"), names=", ".join(left_out))
         _warn_about_certificates(app)
-        for user in outsiders():
-            app.say(
-                N_("Warning: {user} is in the group {group} without being an administrator, and can read every stored network password."),
-                err=True, user=user, group=utils.NETWORK_GROUP,
-            )  # fmt: skip
+        for warning in notices.group_warnings(app.texts):
+            app.echo(warning, err=True)
         return utils.FAILURE if found else utils.SUCCESS
 
     return main
@@ -470,18 +468,8 @@ def _find(app: App, name: str) -> ProfileInfo | None:
 
 
 def _what_to_do(app: App, info: ProfileInfo) -> str | None:
-    """What the user can do about a user profile whose last login the network refused (#81), or ``None``.
-
-    The connector says it, such as to give a new password. A network that
-    didn't answer gets nothing: that has nothing to do with the password.
-    """
-    status = info.status
-    if status is None or status.state is not State.FAILED or not status.refused or info.scope is not Scope.USER:
-        return None
-    connector = app.connectors().get(info.connector or "")
-    if connector is None or not connector.after_refusal:
-        return None
-    return translate(connector.after_refusal, app.language, connector.domain, {"profile": info.name})
+    """What the user can do about a profile whose last login the network refused (#81), or ``None``."""
+    return app.texts.what_to_do(info, app.connectors().get(info.connector or "")) if info.is_refused else None
 
 
 def _connector(app: App, connector: str, profile: str | None) -> ConnectorInfo:
@@ -492,11 +480,6 @@ def _connector(app: App, connector: str, profile: str | None) -> ConnectorInfo:
         raise click.UsageError(app.text(N_("no connector named {connector} is installed"), connector=connector))
     problem = Problem("connector", N_("no connector named {connector} is installed"), {"connector": connector})
     raise InvalidProfile([problem], name=profile)
-
-
-def _scopes(app: App, info: ConnectorInfo) -> str:
-    texts = {Scope.MACHINE: N_("the machine"), Scope.USER: N_("users")}
-    return ", ".join(app.text(texts[scope]) for scope in Scope if scope in info.scopes)
 
 
 def _target(app: App, options: dict[str, object]) -> Target | None:
@@ -553,7 +536,7 @@ def _complete(app: App, info: ConnectorInfo, profile: Profile) -> Profile:
 
 def _confirm(app: App, info: ProfileInfo) -> bool:
     """Ask whether to delete a profile."""
-    question = app.text(N_("Delete profile {name}, {network}, for {owner}?"), name=info.name, network=app.network(info), owner=app.owner(info))  # fmt: skip
+    question = app.text(N_("Delete profile {name}, {network}, for {owner}?"), name=info.name, network=app.texts.network(info.target), owner=app.texts.owner(info))  # fmt: skip
     return _yes(app, question)
 
 
@@ -562,7 +545,7 @@ def _yes(app: App, question: str) -> bool:
     yes, no = app.text(N_("yes")), app.text(N_("no"))
     while True:
         answer = click.prompt(
-            utils.Fixer.to_printable(f"{question} [{yes}/{no}]"), default="", show_default=False, err=True
+            Fixer.to_printable(f"{question} [{yes}/{no}]"), default="", show_default=False, err=True
         )
         word = answer.strip().lower()
         if word in ("yes", "y", yes, yes[0]):
@@ -578,83 +561,14 @@ def _say_status(app: App, name: str) -> None:
     except PardusConnectorError:
         return
     if status.state is not State.NOT_CONFIGURED:  # "no authentication" has nothing to connect with
-        app.say(N_("Status: {status}"), status=app.state(status) + (f": {app.text(status.reason)}" if status.reason else ""))
-
-
-def _show_certificate(app: App, info: CertificateInfo) -> None:
-    profiles = ", ".join(info.profiles)
-    if info.user:
-        app.say(N_("Certificate of {user} from {source}, for {profiles}"), user=info.user, source=info.source, profiles=profiles)  # fmt: skip
-    else:
-        app.say(N_("Certificate from {source}, for {profiles}"), source=info.source, profiles=profiles)
-    time = utils.Fixer.to_local_time
-    if not info.expires:
-        app.say(N_("  There is no certificate yet."))
-    elif info.expired:
-        app.say(N_("  Expired: {time}"), time=time(info.expires))
-        if not info.user:
-            app.say(N_("  If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the domain."))  # fmt: skip
-    else:
-        app.say(N_("  Expires: {time}"), time=time(info.expires))
-        app.say(N_("  Renewal: from {time}"), time=time(info.renewal))
-    if info.wanted:
-        app.say(N_("  pardus-connector requests one while {user} is at the screen and the domain can be reached."), user=info.user)
-    if info.attempted:
-        if info.problem is None:
-            result = app.text(N_("it worked"))
-        else:
-            result = info.problem.message(app.language)
-            if info.problem.field:
-                result = f"{info.problem.field}: {result}"
-        app.say(N_("  Last attempt: {time}: {result}"), time=time(info.attempted), result=result)
-    if info.request_id:
-        app.say(N_("  Request: waiting for approval at the CA, as number {request}"), request=info.request_id)
-    elif info.requested and info.user:
-        app.say(N_("  Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear --user {user}`."), user=info.user)  # fmt: skip
-    elif info.requested:
-        app.say(N_("  Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear`."))
-    if info.refused:
-        app.say(N_("  Still using the certificate before it: {profiles}"), profiles=", ".join(info.refused))
-    if info.untested:
-        app.say(N_("  Not logged in with yet, as they weren't in use: {profiles}"), profiles=", ".join(info.untested))
+        app.say(N_("Status: {status}"), status=app.texts.status(status))
 
 
 def _warn_about_certificates(app: App) -> None:
-    """Warn when a certificate should have been renewed, or when a network refused the new one."""
-    time = utils.Fixer.to_local_time
     try:
         infos = app.call(app.client.certificates)
     except PardusConnectorError as error:  # what was checked is still worth showing
         app.error(error)
         return
-    for info in infos:
-        profiles = ", ".join(info.profiles)
-        if info.user:
-            _warn_about_a_users(app, info, profiles)
-            continue
-        if info.expired:
-            app.say(N_("Warning: the certificate for {profiles} expired on {time} and wasn't renewed; see `pardus-connector certificate`."), err=True, profiles=profiles, time=time(info.expires))  # fmt: skip
-        elif info.overdue:
-            app.say(N_("Warning: renewing the certificate for {profiles} is overdue; it expires on {time}. See `pardus-connector certificate`."), err=True, profiles=profiles, time=time(info.expires))  # fmt: skip
-        if info.refused:
-            until = time(info.previous_expires) if info.previous_expires else "?"
-            app.say(N_("Warning: the new certificate didn't work for {profiles}, so the old one is still used there; it expires on {time}."), err=True, profiles=", ".join(info.refused), time=until)  # fmt: skip
-
-
-def _warn_about_a_users(app: App, info: CertificateInfo, profiles: str) -> None:
-    """The same for a user's certificate. An old one is nothing to warn about while they are away."""
-    if info.overdue:
-        app.say(N_("Warning: renewing the certificate of {user} for {profiles} is overdue; see `pardus-connector certificate`."), err=True, user=info.user, profiles=profiles)  # fmt: skip
-    if info.refused:
-        until = utils.Fixer.to_local_time(info.previous_expires) if info.previous_expires else "?"
-        app.say(N_("Warning: the new certificate of {user} didn't work for {profiles}, so the old one is still used there; it expires on {time}."), err=True, user=info.user, profiles=", ".join(info.refused), time=until)  # fmt: skip
-
-
-def outsiders() -> list[str]:
-    """The members of ``netdev`` who aren't administrators (Q54)."""
-    try:
-        group = grp.getgrnam(utils.NETWORK_GROUP)
-    except KeyError:
-        return []
-    members = set(group.gr_mem) | {account.pw_name for account in pwd.getpwall() if account.pw_gid == group.gr_gid}
-    return sorted(user for user in members if not Checker.is_administrator(user))
+    for warning in notices.certificate_warnings(app.texts, infos):
+        app.echo(warning, err=True)

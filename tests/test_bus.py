@@ -16,7 +16,7 @@ import pytest
 from fakes import Dummy, FakeBackend, MachineOnly
 
 from pardus_connector import login_hook, utils
-from pardus_connector.backends import State, Status, Target
+from pardus_connector.backends import Network, State, Status, Target
 from pardus_connector.backends.logins import Logins, LoginWatcher
 from pardus_connector.client import Client
 from pardus_connector.connectors import FieldKind, Problem, Scope
@@ -48,7 +48,7 @@ if shutil.which("dbus-daemon") is None:
 
 from gi.repository import Gio, GLib  # noqa: E402
 
-from pardus_connector.daemon.bus import Polkit, Server  # noqa: E402
+from pardus_connector.daemon.bus import Pacer, Polkit, Server  # noqa: E402
 
 PASSWORD = "s3cret-pass"
 ME = pwd.getpwuid(os.getuid()).pw_name
@@ -147,7 +147,9 @@ def sessions():
 
 
 @pytest.fixture
-def daemon(connect, backend, allowed, callers, sessions):
+def daemon(connect, backend, allowed, callers, sessions, monkeypatch):
+    monkeypatch.setattr(daemon_utils, "CHANGED_PAUSE", 0.05)  # so that the tests don't wait long
+
     def authorize(caller, right):
         callers.append(caller)
         return right in allowed
@@ -156,7 +158,7 @@ def daemon(connect, backend, allowed, callers, sessions):
     profiles, server = Profiles(backend, {"dummy": Dummy, "machine-only": MachineOnly, "none": NoAuth}), Server(connection)
     switcher = Switcher(profiles, backend, Screen(lambda: sessions), server.announce)
     profiles.connects = switcher.connects
-    service = Service(profiles, Access(authorize), switcher)
+    service = Service(profiles, Access(authorize), switcher, announce=server.announce_change)
     server.start(service)
     own(connection, daemon_utils.BUS_NAME)
     return SimpleNamespace(connection=connection, service=service, server=server)
@@ -319,6 +321,95 @@ def test_listening_can_be_stopped_twice(client):
     stop = client.on_login_failed(print)
     stop()
     stop()
+
+
+# --- what both the GUI and the TUI need (#117) -------------------------------------------------------
+
+
+def test_networks_arrive_as_they_are(client, backend, callers):
+    assert client.networks() == []  # no network card at all
+    backend.around = [
+        Network(Target.wired("eno1"), available=True),
+        Network(Target.wired("eno2"), available=False),
+        Network(Target.wifi("Corp"), available=True, is_8021x=True),
+        Network(Target.wifi("Çalışma \x1b[2J"), available=True, is_8021x=False),
+    ]
+    assert client.networks() == backend.around
+    assert callers == []  # nobody is asked for a password
+
+
+def test_every_change_is_announced(client, connect, daemon, backend):
+    """Whoever listens isn't the one who makes the change."""
+    heard, listener = [], Client(connect())
+    stop = listener.on_changed(lambda: heard.append(1))
+    listener.profiles()  # by now the bus knows that it listens
+
+    def is_heard(work, *arguments):
+        heard.clear()
+        work(*arguments)
+        wait_for(lambda: heard)
+        time.sleep(3 * daemon_utils.CHANGED_PAUSE)  # one that comes late isn't taken for that of the next change
+
+    is_heard(client.save, make())
+    is_heard(client.save, make(identity="alice2@example.org"))
+    is_heard(daemon.server.announce_change)  # as when a cable is pulled out
+    is_heard(client.delete, "office")
+
+    heard.clear()
+    listener.profiles(), listener.connectors()
+    time.sleep(3 * daemon_utils.CHANGED_PAUSE)
+    assert heard == []  # asking for the list is no change, or it would never end
+    stop()
+    client.save(make())
+    client.profiles()
+    time.sleep(3 * daemon_utils.CHANGED_PAUSE)
+    assert heard == []
+
+
+def test_the_signal_says_nothing_about_the_change(client, connect, daemon):
+    """Everyone on the PC gets it."""
+    signals, listener = [], connect()
+    listener.signal_subscribe(
+        daemon_utils.BUS_NAME, None, None, None, None, Gio.DBusSignalFlags.NONE,
+        lambda _connection, _sender, path, interface, signal, parameters, *_: signals.append((path, interface, signal, parameters.unpack())),
+    )  # fmt: skip
+    Client(listener).profiles()
+    client.save(make())
+    wait_for(lambda: signals)
+    assert set(signals) == {(daemon_utils.OBJECT_PATH, daemon_utils.INTERFACE, "Changed", ())}
+
+
+def test_many_changes_at_once_give_one_signal_a_second(connect):
+    """The first comes at once. The one after the last change is never left out."""
+    server, times = Server(connect()), []
+    listener = connect()
+    own(server._connection, daemon_utils.BUS_NAME)
+    stop = Client(listener).on_changed(lambda: times.append(time.monotonic()))
+    listener.call_sync(*daemon_utils.DBUS, "GetId", None, None, Gio.DBusCallFlags.NONE, -1, None)  # the bus knows it listens
+    started = time.monotonic()
+    threads = [threading.Thread(target=lambda: [server.announce_change() for _ in range(50)]) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    wait_for(lambda: len(times) == 2)
+    time.sleep(0.2)
+    stop()
+    assert len(times) == 2
+    assert times[0] - started < 0.5
+    assert times[1] - times[0] > 0.95
+
+
+def test_a_change_after_a_pause_is_told_at_once():
+    times = []
+    pacer = Pacer(lambda: times.append(time.monotonic()), pause=0.5)
+    for number in (1, 2):
+        woken = time.monotonic()
+        pacer.wake()
+        wait_for(lambda number=number: len(times) == number)
+        assert times[-1] - woken < 0.4
+        time.sleep(0.55)
+    assert len(times) == 2
 
 
 def test_the_interactive_flag_reaches_polkit(daemon, connect, callers):

@@ -7,8 +7,10 @@ user from filling the daemon with requests.
 """
 
 import logging
+import math
 import os
 import threading
+import time
 import uuid
 from collections import Counter
 from collections.abc import Callable
@@ -63,16 +65,55 @@ class Polkit:
         )
 
 
+class Pacer:
+    """Does ``work`` soon after ``wake``, but at most once in ``pause`` seconds, and always once after the last ``wake``.
+
+    Any thread may call ``wake``. ``work`` runs in the main loop.
+    """
+
+    def __init__(self, work: Callable[[], None], pause: float) -> None:
+        self._work = work
+        self._pause = pause
+        # Only the main loop uses these two.
+        self._last = -math.inf
+        self._is_coming = False
+
+    def wake(self) -> None:
+        GLib.idle_add(self._woken)
+
+    def _woken(self) -> bool:
+        if not self._is_coming:
+            self._is_coming = True
+            wait = self._last + self._pause - time.monotonic()
+            if wait > 0:
+                GLib.timeout_add(math.ceil(wait * 1000), self._run)
+            else:
+                self._run()
+        return GLib.SOURCE_REMOVE
+
+    def _run(self) -> bool:
+        self._is_coming = False
+        self._last = time.monotonic()
+        self._work()
+        return GLib.SOURCE_REMOVE
+
+
 class Server:
-    """Offers a ``Service`` on a D-Bus connection."""
+    """Offers a ``Service`` on a D-Bus connection.
+
+    ``announce_change`` tells every front end that there is another list of
+    profiles, or another status, to ask for (#117). Any thread may call it.
+    """
 
     def __init__(self, connection: Gio.DBusConnection) -> None:
         self._connection = connection
+        self.announce_change = Pacer(self._emit_changed, utils.CHANGED_PAUSE).wake
         self._service: Service  # from start()
         self._waiting: Counter[int] = Counter()  # requests by user ID; only the main loop uses it
         self._methods: dict[str, Callable[..., GLib.Variant]] = {
             "ListConnectors": self._list_connectors,
             "ListProfiles": self._list_profiles,
+            "ListNetworks": self._list_networks,
             "GetStatus": self._get_status,
             "ReadProfile": self._read_profile,
             "CheckProfile": self._check_profile,
@@ -102,13 +143,17 @@ class Server:
         """Tell every front end that a person's login failed, as ``pardus_connector.daemon.switching.Announce``."""
         name, text, plain = wire.pack_error(error)
         details = wire.variants(plain | {"name": name})
+        self._emit("LoginFailed", GLib.Variant("(sbsa{sv})", (profile, machine_connected, text, details)))
+
+    def _emit_changed(self) -> None:
+        # Everyone on the PC gets it, so it doesn't say what changed.
+        self._emit("Changed", None)
+
+    def _emit(self, signal: str, parameters: GLib.Variant | None) -> None:
         try:
-            self._connection.emit_signal(
-                None, utils.OBJECT_PATH, utils.INTERFACE, "LoginFailed",
-                GLib.Variant("(sbsa{sv})", (profile, machine_connected, text, details)),
-            )  # fmt: skip
+            self._connection.emit_signal(None, utils.OBJECT_PATH, utils.INTERFACE, signal, parameters)
         except GLib.Error as problem:
-            log.error("can't announce a failed login: %s", problem.message)
+            log.error("can't send the signal %s: %s", signal, problem.message)
 
     # --- requests ------------------------------------------------------------------------
 
@@ -194,6 +239,9 @@ class Server:
 
     def _list_profiles(self, caller: Caller) -> GLib.Variant:
         return _dictionaries(wire.pack_info(info) for info in self._service.profiles(caller))
+
+    def _list_networks(self, caller: Caller) -> GLib.Variant:
+        return _dictionaries(wire.pack_network(network) for network in self._service.networks(caller))
 
     def _get_status(self, caller: Caller, name: str) -> GLib.Variant:
         status = self._service.status(caller, name)

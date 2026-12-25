@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-25 11:08+0300\n"
+"POT-Creation-Date: 2026-12-25 13:57+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -125,28 +125,6 @@ msgstr "Bekleme bırakıldı. pardus-connector servisi değişikliği yine de ta
 #, python-brace-format
 msgid "Error: {message}"
 msgstr "Hata: {message}"
-
-#: src/pardus_connector/cli/app.py
-#, python-brace-format
-msgid "{name} (cable)"
-msgstr "{name} (kablo)"
-
-#: src/pardus_connector/cli/app.py
-#, python-brace-format
-msgid "{name} (Wi-Fi)"
-msgstr "{name} (kablosuz)"
-
-#: src/pardus_connector/cli/app.py src/pardus_connector/cli/commands.py
-msgid "the machine"
-msgstr "makine"
-
-#: src/pardus_connector/cli/app.py
-msgid "any user"
-msgstr "her kullanıcı"
-
-#: src/pardus_connector/cli/app.py
-msgid "unknown"
-msgstr "bilinmiyor"
 
 #: src/pardus_connector/cli/commands.py
 msgid "[OPTIONS]"
@@ -570,20 +548,11 @@ msgstr "Denetlenecek profiliniz yok."
 msgid "Not checked, because that needs an administrator: {names}"
 msgstr "Yönetici gerektirdiği için denetlenmedi: {names}"
 
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "Warning: {user} is in the group {group} without being an administrator, and can read every stored network password."
-msgstr "Uyarı: {user}, yönetici olmadığı halde {group} grubunda ve kayıtlı tüm ağ parolalarını okuyabilir."
-
 #: src/pardus_connector/cli/commands.py src/pardus_connector/daemon/service.py
 #: src/pardus_connector/profiles.py
 #, python-brace-format
 msgid "no connector named {connector} is installed"
 msgstr "{connector} adında bir bağlayıcı kurulu değil"
-
-#: src/pardus_connector/cli/commands.py
-msgid "users"
-msgstr "kullanıcılar"
 
 #: src/pardus_connector/cli/commands.py
 msgid "give only one of --wired and --wifi"
@@ -607,11 +576,11 @@ msgstr "geçerli bir kullanıcı adı değil"
 msgid "Delete profile {name}, {network}, for {owner}?"
 msgstr "{name} profili silinsin mi? Ağ: {network}, kimin için: {owner}"
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/cli/settings.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/texts.py
 msgid "yes"
 msgstr "evet"
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/cli/settings.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/texts.py
 msgid "no"
 msgstr "hayır"
 
@@ -619,102 +588,6 @@ msgstr "hayır"
 #, python-brace-format
 msgid "Status: {status}"
 msgstr "Durum: {status}"
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "Certificate of {user} from {source}, for {profiles}"
-msgstr "{user} için {source} kaynağından sertifika; kullanan profiller: {profiles}"
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "Certificate from {source}, for {profiles}"
-msgstr "{source} kaynağından sertifika; kullanan profiller: {profiles}"
-
-#: src/pardus_connector/cli/commands.py
-msgid "  There is no certificate yet."
-msgstr "  Henüz sertifika yok."
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "  Expired: {time}"
-msgstr "  Süresinin dolduğu zaman: {time}"
-
-#: src/pardus_connector/cli/commands.py
-msgid "  If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the domain."
-msgstr "  Ağ yalnızca geçerli sertifikası olan makineleri kabul ediyorsa pardus-connector sertifikayı o ağda yenileyemez. Bu bilgisayarı etki alanına erişebilen başka bir ağa bağlayın."
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "  Expires: {time}"
-msgstr "  Süresinin dolacağı zaman: {time}"
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "  Renewal: from {time}"
-msgstr "  Yenilemenin başlayacağı zaman: {time}"
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "  pardus-connector requests one while {user} is at the screen and the domain can be reached."
-msgstr "  pardus-connector, {user} ekran başındayken ve etki alanına erişilebildiğinde sertifika ister."
-
-#: src/pardus_connector/cli/commands.py
-msgid "it worked"
-msgstr "başarılı"
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "  Last attempt: {time}: {result}"
-msgstr "  Son deneme: {time}: {result}"
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "  Request: waiting for approval at the CA, as number {request}"
-msgstr "  İstek: CA'da onay bekliyor, istek numarası: {request}"
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "  Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear --user {user}`."
-msgstr "  İstek: sonucu bilinmiyor. CA'ya bakın, ardından `pardus-connector certificate clear --user {user}` kullanın."
-
-#: src/pardus_connector/cli/commands.py
-msgid "  Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear`."
-msgstr "  İstek: sonucu bilinmiyor. CA'ya bakın, ardından `pardus-connector certificate clear` kullanın."
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "  Still using the certificate before it: {profiles}"
-msgstr "  Hâlâ önceki sertifikayı kullanan profiller: {profiles}"
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "  Not logged in with yet, as they weren't in use: {profiles}"
-msgstr "  Kullanımda olmadıkları için henüz bu sertifikayla oturum açmayan profiller: {profiles}"
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "Warning: the certificate for {profiles} expired on {time} and wasn't renewed; see `pardus-connector certificate`."
-msgstr "Uyarı: {profiles} için kullanılan sertifikanın süresi {time} tarihinde doldu ve sertifika yenilenmedi; `pardus-connector certificate` çıktısına bakın."
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "Warning: renewing the certificate for {profiles} is overdue; it expires on {time}. See `pardus-connector certificate`."
-msgstr "Uyarı: {profiles} için kullanılan sertifikanın yenilenmesi gecikti; süresi {time} tarihinde doluyor. `pardus-connector certificate` çıktısına bakın."
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "Warning: the new certificate didn't work for {profiles}, so the old one is still used there; it expires on {time}."
-msgstr "Uyarı: yeni sertifika şu profillerde çalışmadı: {profiles}. Orada hâlâ eskisi kullanılıyor; eskisinin süresi {time} tarihinde doluyor."
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "Warning: renewing the certificate of {user} for {profiles} is overdue; see `pardus-connector certificate`."
-msgstr "Uyarı: {user} kullanıcısının {profiles} için kullanılan sertifikasının yenilenmesi gecikti; `pardus-connector certificate` çıktısına bakın."
-
-#: src/pardus_connector/cli/commands.py
-#, python-brace-format
-msgid "Warning: the new certificate of {user} didn't work for {profiles}, so the old one is still used there; it expires on {time}."
-msgstr "Uyarı: {user} kullanıcısının yeni sertifikası şu profillerde çalışmadı: {profiles}. Orada hâlâ eskisi kullanılıyor; eskisinin süresi {time} tarihinde doluyor."
 
 #: src/pardus_connector/cli/__main__.py
 #, python-brace-format
@@ -773,20 +646,6 @@ msgstr "zorunlu"
 msgid "default: {default}"
 msgstr "varsayılan: {default}"
 
-#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
-msgid "must be yes or no"
-msgstr "evet ya da hayır olmalı"
-
-#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
-msgid "must be a number"
-msgstr "sayı olmalı"
-
-#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
-#: src/pardus_connector/daemon/wire.py src/pardus_connector/profiles.py
-#, python-brace-format
-msgid "must be one of: {choices}"
-msgstr "şunlardan biri olmalı: {choices}"
-
 #: src/pardus_connector/cli/settings.py
 msgid "--secrets-stdin and the --ask options can't be used together"
 msgstr "--secrets-stdin ile --ask seçenekleri birlikte kullanılamaz"
@@ -803,10 +662,6 @@ msgstr "burada kimseye gizli bilgi sorulamaz; --secrets-stdin kullanın"
 #, python-brace-format
 msgid "line {line} of standard input must be SETTING=VALUE, once for each of: {names}"
 msgstr "standart girdinin {line}. satırı AYAR=DEĞER biçiminde olmalı; her biri bir kez verilebilir: {names}"
-
-#: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
-msgid "can't hold control characters, or start or end with a space"
-msgstr "denetim karakteri içeremez, boşlukla başlayamaz veya bitemez"
 
 #: src/pardus_connector/cli/utils.py
 msgid "Usage:"
@@ -864,6 +719,27 @@ msgstr "DOSYA"
 #: src/pardus_connector/connectors/base.py
 msgid "must be text"
 msgstr "metin olmalı"
+
+#: src/pardus_connector/connectors/base.py
+#: src/pardus_connector/frontends/fields.py
+msgid "can't hold control characters, or start or end with a space"
+msgstr "denetim karakteri içeremez, boşlukla başlayamaz veya bitemez"
+
+#: src/pardus_connector/connectors/base.py
+#: src/pardus_connector/frontends/fields.py
+msgid "must be a number"
+msgstr "sayı olmalı"
+
+#: src/pardus_connector/connectors/base.py
+#: src/pardus_connector/frontends/fields.py
+msgid "must be yes or no"
+msgstr "evet ya da hayır olmalı"
+
+#: src/pardus_connector/connectors/base.py src/pardus_connector/daemon/wire.py
+#: src/pardus_connector/frontends/fields.py src/pardus_connector/profiles.py
+#, python-brace-format
+msgid "must be one of: {choices}"
+msgstr "şunlardan biri olmalı: {choices}"
 
 #: src/pardus_connector/connectors/base.py
 msgid "must be an existing file"
@@ -1429,6 +1305,133 @@ msgstr "{name} adında bir profil yok"
 #, python-brace-format
 msgid "profile {name} can't be used as it is"
 msgstr "{name} profili bu haliyle kullanılamaz"
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Certificate of {user} from {source}, for {profiles}"
+msgstr "{user} için {source} kaynağından sertifika; kullanan profiller: {profiles}"
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Certificate from {source}, for {profiles}"
+msgstr "{source} kaynağından sertifika; kullanan profiller: {profiles}"
+
+#: src/pardus_connector/frontends/notices.py
+msgid "There is no certificate yet."
+msgstr "Henüz sertifika yok."
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Expired: {time}"
+msgstr "Süresinin dolduğu zaman: {time}"
+
+#: src/pardus_connector/frontends/notices.py
+msgid "If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the domain."
+msgstr "Ağ yalnızca geçerli sertifikası olan makineleri kabul ediyorsa pardus-connector sertifikayı o ağda yenileyemez. Bu bilgisayarı etki alanına erişebilen başka bir ağa bağlayın."
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Expires: {time}"
+msgstr "Süresinin dolacağı zaman: {time}"
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Renewal: from {time}"
+msgstr "Yenilemenin başlayacağı zaman: {time}"
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "pardus-connector requests one while {user} is at the screen and the domain can be reached."
+msgstr "pardus-connector, {user} ekran başındayken ve etki alanına erişilebildiğinde sertifika ister."
+
+#: src/pardus_connector/frontends/notices.py
+msgid "it worked"
+msgstr "başarılı"
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Last attempt: {time}: {result}"
+msgstr "Son deneme: {time}: {result}"
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Request: waiting for approval at the CA, as number {request}"
+msgstr "İstek: CA'da onay bekliyor, istek numarası: {request}"
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear --user {user}`."
+msgstr "İstek: sonucu bilinmiyor. CA'ya bakın, ardından `pardus-connector certificate clear --user {user}` kullanın."
+
+#: src/pardus_connector/frontends/notices.py
+msgid "Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear`."
+msgstr "İstek: sonucu bilinmiyor. CA'ya bakın, ardından `pardus-connector certificate clear` kullanın."
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Still using the certificate before it: {profiles}"
+msgstr "Hâlâ önceki sertifikayı kullanan profiller: {profiles}"
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Not logged in with yet, as they weren't in use: {profiles}"
+msgstr "Kullanımda olmadıkları için henüz bu sertifikayla oturum açmayan profiller: {profiles}"
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Warning: renewing the certificate of {user} for {profiles} is overdue; see `pardus-connector certificate`."
+msgstr "Uyarı: {user} kullanıcısının {profiles} için kullanılan sertifikasının yenilenmesi gecikti; `pardus-connector certificate` çıktısına bakın."
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Warning: the new certificate of {user} didn't work for {profiles}, so the old one is still used there; it expires on {time}."
+msgstr "Uyarı: {user} kullanıcısının yeni sertifikası şu profillerde çalışmadı: {profiles}. Orada hâlâ eskisi kullanılıyor; eskisinin süresi {time} tarihinde doluyor."
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Warning: the certificate for {profiles} expired on {time} and wasn't renewed; see `pardus-connector certificate`."
+msgstr "Uyarı: {profiles} için kullanılan sertifikanın süresi {time} tarihinde doldu ve sertifika yenilenmedi; `pardus-connector certificate` çıktısına bakın."
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Warning: renewing the certificate for {profiles} is overdue; it expires on {time}. See `pardus-connector certificate`."
+msgstr "Uyarı: {profiles} için kullanılan sertifikanın yenilenmesi gecikti; süresi {time} tarihinde doluyor. `pardus-connector certificate` çıktısına bakın."
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Warning: the new certificate didn't work for {profiles}, so the old one is still used there; it expires on {time}."
+msgstr "Uyarı: yeni sertifika şu profillerde çalışmadı: {profiles}. Orada hâlâ eskisi kullanılıyor; eskisinin süresi {time} tarihinde doluyor."
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Warning: {user} is in the group {group} without being an administrator, and can read every stored network password."
+msgstr "Uyarı: {user}, yönetici olmadığı halde {group} grubunda ve kayıtlı tüm ağ parolalarını okuyabilir."
+
+#: src/pardus_connector/frontends/texts.py
+#, python-brace-format
+msgid "{name} (cable)"
+msgstr "{name} (kablo)"
+
+#: src/pardus_connector/frontends/texts.py
+#, python-brace-format
+msgid "{name} (Wi-Fi)"
+msgstr "{name} (kablosuz)"
+
+#: src/pardus_connector/frontends/texts.py
+msgid "the machine"
+msgstr "makine"
+
+#: src/pardus_connector/frontends/texts.py
+msgid "any user"
+msgstr "her kullanıcı"
+
+#: src/pardus_connector/frontends/texts.py
+msgid "users"
+msgstr "kullanıcılar"
+
+#: src/pardus_connector/frontends/texts.py
+msgid "unknown"
+msgstr "bilinmiyor"
 
 #: src/pardus_connector/profiles.py
 #, python-brace-format

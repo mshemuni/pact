@@ -71,10 +71,18 @@ MACHINE_ID_FILE = Path("/etc/machine-id")
 # nmcli's exit status when a connection or device doesn't exist.
 NOT_FOUND = 10
 
+# What nmcli calls a Wi-Fi network's security if it uses 802.1X, such as "WPA2 802.1X".
+WIFI_8021X = "802.1X"
+
+# How the states start of devices that can't connect now: the cable is out, or NetworkManager leaves the device alone.
+UNAVAILABLE = "unavailable"
+UNMANAGED = "unmanaged"
+
 # NetworkManager's D-Bus names, and where its object manager is.
 NM = "org.freedesktop.NetworkManager"
 NM_DEVICE = f"{NM}.Device"
 NM_ACTIVE = f"{NM}.Connection.Active"
+NM_CONNECTION = f"{NM}.Settings.Connection"
 NM_ROOT = "/org/freedesktop"
 
 # wpa_supplicant's own D-Bus service. Its signal "EAP" says how a login ended: "completion", then the result.
@@ -86,12 +94,13 @@ DBUS_OBJECT_MANAGER = "org.freedesktop.DBus.ObjectManager"
 
 # NMDeviceState. From DEVICE_DISCONNECTED on, a device can connect: below it, the cable is out, for
 # example. From DEVICE_IP_CONFIG to DEVICE_ACTIVATED, 802.1X is done and only the address is missing.
+DEVICE_UNMANAGED = 10
 DEVICE_DISCONNECTED = 30
 DEVICE_IP_CONFIG = 70
 DEVICE_ACTIVATED = 100
 DEVICE_FAILED = 120
 # Where a device stays until something happens: unmanaged, unavailable, disconnected, activated or failed.
-DEVICE_AT_REST = {10, 20, DEVICE_DISCONNECTED, DEVICE_ACTIVATED, DEVICE_FAILED}
+DEVICE_AT_REST = {DEVICE_UNMANAGED, 20, DEVICE_DISCONNECTED, DEVICE_ACTIVATED, DEVICE_FAILED}
 
 # NMDeviceStateReason values that mean 802.1X failed: no secrets (refused, no answer, or a stored secret
 # is wrong), the others with what they mean, and the one for a supplicant that took too long.

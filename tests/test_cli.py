@@ -2,7 +2,6 @@
 
 import dataclasses
 import gettext
-import grp
 import os
 import pwd
 import subprocess
@@ -17,10 +16,10 @@ from test_i18n import TR_PO, compile_po
 
 from pardus_connector import utils as root_utils
 from pardus_connector.backends import State, Status, Target
-from pardus_connector.cli import commands, utils
+from pardus_connector.cli import utils
 from pardus_connector.cli.__main__ import run
 from pardus_connector.cli.agent import Agent
-from pardus_connector.cli.utils import Checker, Fixer
+from pardus_connector.cli.utils import Checker
 from pardus_connector.client import CertificateInfo, Client, ConnectorInfo, DnsName, ProfileInfo
 from pardus_connector.connectors import Field, FieldKind, Problem, Scope
 from pardus_connector.errors import (
@@ -33,6 +32,7 @@ from pardus_connector.errors import (
     ProfileNotFound,
     ServiceUnavailable,
 )
+from pardus_connector.frontends import notices
 from pardus_connector.profiles import Profile, Profiles
 from pardus_connector.samba_password import SambaCopy, SambaSetting
 
@@ -159,7 +159,7 @@ def system(tmp_path, monkeypatch):
     for name in ("PROFILE_DIR", "FILES_DIR", "BACKUP_DIR", "LOCALE_DIR", "SETTINGS_FILE"):
         monkeypatch.setattr(root_utils, name, tmp_path / name)
     monkeypatch.setattr("pardus_connector.ini.read_safely", lambda path, **options: path.read_text())  # the test's user isn't root
-    monkeypatch.setattr(commands, "outsiders", list)
+    monkeypatch.setattr(notices, "outsiders", list)
     for name in ("LC_ALL", "LC_MESSAGES"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
@@ -572,41 +572,15 @@ def test_check_goes_on_after_a_refusal(cli, client, monkeypatch):
 
 
 def test_check_warns_about_the_network_group(cli, monkeypatch):
-    monkeypatch.setattr(commands, "outsiders", lambda: ["eve"])
+    monkeypatch.setattr(notices, "outsiders", lambda: ["eve"])
     result = cli("check")
     assert result.code == 0  # a warning is no problem with a profile
     assert "Warning: eve is in the group netdev" in result.err
 
 
-@pytest.fixture
-def accounts(monkeypatch):
-    """eve and adam are in netdev, and so is ivy through her primary group; adam is in sudo as well."""
-    groups = {"netdev": SimpleNamespace(gr_gid=50, gr_mem=["eve", "adam", "root"]), "sudo": SimpleNamespace(gr_gid=27)}
-    users = {"root": (0, 0), "eve": (1001, 1001), "adam": (1002, 1002), "ivy": (1003, 50)}
-    accounts = {n: SimpleNamespace(pw_name=n, pw_uid=u, pw_gid=g) for n, (u, g) in users.items()}
-    monkeypatch.setattr(grp, "getgrnam", groups.__getitem__)
-    monkeypatch.setattr(pwd, "getpwnam", accounts.__getitem__)
-    monkeypatch.setattr(pwd, "getpwall", lambda: list(accounts.values()))
-    monkeypatch.setattr(os, "getgrouplist", lambda name, gid: [gid, 27] if name == "adam" else [gid])
-    return groups
-
-
-def test_outsiders_are_the_members_who_are_no_administrators(accounts):
-    from importlib import reload
-
-    outsiders = reload(commands).outsiders
-    assert outsiders() == ["eve", "ivy"]
-    del accounts["netdev"]
-    assert outsiders() == []
-
-
 @pytest.mark.parametrize("value", [None, 5, "", "nobody-has-this-name", "a\0b"])
 def test_is_administrator_never_raises(value):
     assert Checker.is_administrator(value) is False
-
-
-def test_to_printable():
-    assert Fixer.to_printable("Çalışma\n\x07") == r"Çalışma\n\x07"
 
 
 # --- errors, language and the rest ----------------------------------------------------------------------

@@ -80,6 +80,15 @@ class Status:
     refused: bool = False  # the last login failed because the network refused it, not because nobody answered
 
 
+@dataclass(frozen=True)
+class Network:
+    """A network that a profile can be for, as the PC sees it now (#117)."""
+
+    target: Target
+    available: bool  # False while the cable is out
+    is_8021x: bool | None = None  # of a Wi-Fi network. A switch doesn't tell beforehand, so None for a cable
+
+
 class Backend(ABC):
     """Base class of every supplicant backend.
 
@@ -126,6 +135,14 @@ class Backend(ABC):
     @abstractmethod
     def status(self, target: Target, owner: Owner) -> Status:
         """Report the state of the profile of ``owner`` for ``target``."""
+
+    @abstractmethod
+    def networks(self) -> list[Network]:
+        """The networks to choose from for a profile: the cable interfaces, then the Wi-Fi networks in range, the strongest first.
+
+        It may look for Wi-Fi networks first, which takes some seconds. A
+        network without a name (a hidden one) is left out.
+        """
 
     @abstractmethod
     def stored_secrets(self, target: Target, owner: Owner) -> dict[str, str]:

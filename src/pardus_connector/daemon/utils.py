@@ -85,6 +85,10 @@ SEAT = "seat0"
 # Sessions of people. Others are the login screen, screen lockers and background services.
 PERSON_CLASSES = {"user", "user-early", "user-light", "user-early-light"}
 
+# The least number of seconds between two signals that something changed (#117). For each, a front end asks for the list
+# of profiles, and for that the daemon runs nmcli two or three times for every profile.
+CHANGED_PAUSE = 1
+
 # The journal's priorities, from syslog.
 JOURNAL_PRIORITIES = {logging.CRITICAL: 2, logging.ERROR: 3, logging.WARNING: 4, logging.INFO: 6, logging.DEBUG: 7}
 
@@ -106,6 +110,7 @@ BUS_XML = f"""
   <interface name="{INTERFACE}">
     <method name="ListConnectors"><arg name="connectors" type="aa{{sv}}" direction="out"/></method>
     <method name="ListProfiles"><arg name="profiles" type="aa{{sv}}" direction="out"/></method>
+    <method name="ListNetworks"><arg name="networks" type="aa{{sv}}" direction="out"/></method>
     <method name="GetStatus">
       <arg name="name" type="s" direction="in"/>
       <arg name="state" type="s" direction="out"/>
@@ -175,6 +180,7 @@ BUS_XML = f"""
       <arg name="text" type="s"/>
       <arg name="error" type="a{{sv}}"/>
     </signal>
+    <signal name="Changed"/>
   </interface>
 </node>
 """

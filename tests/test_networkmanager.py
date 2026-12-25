@@ -13,7 +13,7 @@ import pytest
 
 import pardus_connector.backends.networkmanager as nm_module
 from pardus_connector import utils
-from pardus_connector.backends import Owner, State, Status, Target, supplicant
+from pardus_connector.backends import Network, Owner, State, Status, Target, supplicant
 from pardus_connector.backends.logins import Logins
 from pardus_connector.backends.networkmanager import NetworkManager
 from pardus_connector.backends.supplicant import Result, run_command
@@ -78,6 +78,7 @@ class FakeNmcli:
         self.device_info = {}  # device -> {"GENERAL.STATE": ..., "GENERAL.REASON": ...}
         self.active = {}  # device -> uuid of the profile active on it
         self.ssids = ["Corp"]
+        self.access_points = [[]]  # for each Wi-Fi card: (the network's name in bytes, its security, the signal)
         self.up_results = []  # exit statuses for the next `connection up` calls; 0 when empty
         self.fail_reason = "9 (802.1X supplicant failed)"
         self.fail_error = "Error: Connection activation failed."
@@ -172,6 +173,9 @@ class FakeNmcli:
                 return Result(0, "".join(f"{d}:{t}:{s}:{escape(c)}\n" for d, (t, s, c) in self.devices.items()), "")
             case ["--terse", "--fields", "SSID", "device", "wifi", "list", "--rescan", "no"]:
                 return Result(0, "".join(f"{escape(s)}\n" for s in self.ssids), "")
+            case ["--terse", "--fields", "SSID-HEX,SECURITY,SIGNAL", "device", "wifi", "list", "--rescan", "auto"]:
+                cards = ["".join(f"{n.hex().upper()}:{security}:{signal}\n" for n, security, signal in card) for card in self.access_points]  # fmt: skip
+                return Result(0, "\n".join(cards), "")  # with an empty line between two cards
             case ["--terse", "--fields", "GENERAL.STATE,GENERAL.REASON,GENERAL.CON-UUID", "device", "show", dev]:
                 if dev not in self.devices:
                     return Result(10, "", f"Error: Device '{dev}' not found.")
@@ -683,6 +687,68 @@ def test_wifi_out_of_range_skips_connecting(fake, backend):
     fake.ssids = ["Other"]
     backend.apply(WIFI, MACHINE, ttls())
     assert fake.commands("--wait") == []
+
+
+# --- networks to choose from (#117) ---------------------------------------------------------
+
+
+def wifi(name, is_8021x):
+    return Network(Target.wifi(name), available=True, is_8021x=is_8021x)
+
+
+def test_networks(fake, backend):
+    """Virtual cables have the type of real ones, as on Pardus 25. NetworkManager leaves Docker's alone."""
+    fake.devices = {
+        "lo": ["loopback", "connected (externally)", "lo"],
+        "wlp2s0": ["wifi", "connected", "Corp (pc1)"],
+        "p2p-dev-wlp2s0": ["wifi-p2p", "disconnected", ""],
+        "eno2": ["ethernet", "unavailable", ""],
+        "eno1": ["ethernet", "connected", "Corp-eno1 (pc1)"],
+        "vethf3a1": ["ethernet", "unmanaged", ""],
+        "docker0": ["bridge", "connected (externally)", "docker0"],
+    }
+    fake.access_points = [[(b"Guest", "", 40), (b"Corp", "WPA2 802.1X", 71), (b"Home", "WPA2 WPA3", 90)]]
+    assert backend.networks() == [
+        Network(Target.wired("eno1"), available=True),
+        Network(Target.wired("eno2"), available=False),
+        wifi("Home", False),
+        wifi("Corp", True),
+        wifi("Guest", False),
+    ]
+
+
+def test_a_wifi_network_with_several_access_points_is_one(fake, backend):
+    """A foreign one with the same name doesn't hide that the real one uses 802.1X. The strongest signal counts."""
+    del fake.devices["eno1"]
+    fake.access_points = [[(b"Corp", "", 99), (b"Home", "WPA2", 80)], [], [(b"Corp", "WPA2 802.1X", 30)]]
+    assert backend.networks() == [wifi("Corp", True), wifi("Home", False)]
+
+
+def test_names_that_a_profile_cant_have_are_left_out(fake, backend):
+    del fake.devices["eno1"]
+    names = [b"", bytes(4), b"Caf\xe9", b"two\nlines", b"C:\\x: y", "Çalışma".encode(), b"\x1b[2J"]
+    fake.access_points = [[(name, "WPA2 802.1X", 50) for name in names]]
+    # Control characters stay: whoever shows the name makes it safe for a terminal.
+    assert backend.networks() == [wifi("\x1b[2J", True), wifi("C:\\x: y", True), wifi("Çalışma", True)]
+
+
+def test_no_network_card_at_all(fake, backend):
+    fake.devices = {"lo": ["loopback", "connected (externally)", "lo"]}
+    assert backend.networks() == []
+
+
+@pytest.mark.parametrize("state", ["unavailable", "unmanaged"])
+def test_wifi_that_is_switched_off(fake, backend, state):
+    fake.devices["wlp2s0"][1] = state
+    fake.access_points = [[(b"Corp", "WPA2 802.1X", 71)]]
+    assert backend.networks() == [Network(Target.wired("eno1"), available=True)]
+    assert not fake.commands("--terse", "--fields", "SSID-HEX,SECURITY,SIGNAL")  # nobody waits for a scan
+
+
+def test_networks_without_networkmanager():
+    stopped = NetworkManager(run=lambda args, stdin: Result(8, "", "Error: NetworkManager is not running."), machine_id=MACHINE_ID)
+    with pytest.raises(CommandFailed):
+        stopped.networks()
 
 
 # --- remove ------------------------------------------------------------------------------

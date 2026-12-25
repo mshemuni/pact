@@ -21,7 +21,7 @@ from pathlib import Path
 
 from pardus_connector import machine_password
 from pardus_connector import utils as root_utils
-from pardus_connector.backends import Status
+from pardus_connector.backends import Network, Status
 from pardus_connector.backends import utils as backends_utils
 from pardus_connector.backends.utils import State, TargetKind
 from pardus_connector.connectors import Connector, Login, Problem
@@ -108,7 +108,10 @@ class _Untried:
 
 
 class Service:
-    """``changed`` is called after every change, because another connection may be the right one now."""
+    """``changed`` is called after every change, because another connection may be the right one now.
+
+    ``announce`` tells the front ends that there is another list of profiles, or another status, to ask for (#117).
+    """
 
     def __init__(
         self,
@@ -117,11 +120,13 @@ class Service:
         switcher: Switcher,
         changed: Callable[[], None] = lambda: None,
         dns_host_name: Callable[[str], DnsHostName] = DnsHostName,
+        announce: Callable[[], None] = lambda: None,
     ) -> None:
         self._profiles = profiles
         self._access = access
         self._switcher = switcher
         self._changed = changed
+        self._announce = announce
         self._dns_host_name = dns_host_name  # for a domain controller
         self._changing = threading.Lock()
         # For profiles that use the computer account (#108): what its password was last read from, and the profiles
@@ -176,6 +181,13 @@ class Service:
         if profile is None:
             raise InvalidProfile(problems, name=name)
         return self._profiles.status(profile)
+
+    def networks(self, caller: Caller) -> list[Network]:
+        """The networks to choose from for a profile. NetworkManager shows the same to everyone.
+
+        No change waits for it, though it can take some seconds to look for Wi-Fi networks.
+        """
+        return self._profiles.networks()
 
     def certificates(self, caller: Caller) -> list[CertificateInfo]:
         """The certificates that pardus-connector requests itself, and how renewing them goes: the machine's and the caller's own.
@@ -579,6 +591,7 @@ class Service:
                 if granted is not Right.ALL and right() is not granted:
                     continue
                 log.info("%s: %s", caller, what)
+                changed = True  # also if it fails: a new profile stays stored after a login that failed
                 try:
                     changed = work()
                 except PardusConnectorError as error:
@@ -586,6 +599,8 @@ class Service:
                     raise
                 finally:
                     self._changed()
+                    if changed:
+                        self._announce()
                 log.info("%s: %s: %s", caller, what, "done" if changed else "nothing to change")
                 return changed
 

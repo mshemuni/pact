@@ -1,19 +1,6 @@
 """Utilities of the CLI package. See CONTRIBUTING.md for the convention."""
 
-from datetime import datetime
-
 from pardus_connector.connectors.utils import FieldKind
-from pardus_connector.errors import (
-    CertificateOutcomeUnknown,
-    CertificateRejected,
-    CertificateRequestPending,
-    CertificateRequestRefused,
-    CertificateRequestWaiting,
-    CertificateUnreadable,
-    DnsHostNameWrong,
-    EnrollmentFailed,
-    MachineAccountMissing,
-)
 from pardus_connector.i18n import N_
 from pardus_connector.utils import Checker as _Checker
 from pardus_connector.utils import Fixer as _Fixer
@@ -30,9 +17,6 @@ COMPLETE_VARIABLE = "_PARDUS_CONNECTOR_COMPLETE"
 # and how many seconds it may take to start.
 AGENT = "pkttyagent"
 AGENT_TIMEOUT = 5
-
-# NetworkManager shows every stored password to this group's members (Q54).
-NETWORK_GROUP = "netdev"
 
 # Click's own texts, for xgettext. Click translates them with gettext's default domain, which run() sets to
 # pardus-connector's.
@@ -52,19 +36,6 @@ CLICK_TEXTS = (
     N_("Error: {e.message}"),
 )
 
-# A new profile stays stored after these, and after a failed login (backends.utils.LOGIN_ERRORS).
-NO_CERTIFICATE_ERRORS = (
-    CertificateOutcomeUnknown,
-    CertificateRejected,
-    CertificateRequestPending,
-    CertificateRequestRefused,
-    CertificateRequestWaiting,
-    CertificateUnreadable,
-    DnsHostNameWrong,
-    EnrollmentFailed,
-    MachineAccountMissing,
-)
-
 # Where Click keeps an option's value for a connector's setting: the start of a name that no option of
 # pardus-connector's own has. One for a value given, one for a secret to ask for.
 GIVEN_PREFIX = "setting "
@@ -80,23 +51,8 @@ METAVARS = {
 
 
 class Fixer(_Fixer):
-    """CLI-specific fixers."""
-
-    @staticmethod
-    def to_printable(value: object) -> str:
-        """Text that is safe to print on one line: control characters are shown as escapes, such as ``\\x1b``.
-
-        Any user can choose a network name, and an administrator's terminal must not obey what is in it.
-        """
-        return "".join(c if c.isprintable() else c.encode("unicode_escape").decode() for c in str(value))
-
-    @staticmethod
-    def to_local_time(value: object) -> str:
-        """A time from the daemon (ISO 8601, in UTC) as the date and time here, such as ``2027-01-20 14:05``."""
-        if not isinstance(value, str):
-            raise ValueError(f"not a time: {value!r}")
-        return f"{datetime.fromisoformat(value).astimezone():%Y-%m-%d %H:%M}"
+    """CLI-specific fixers. Empty for now."""
 
 
 class Checker(_Checker):
-    """CLI-specific checkers."""
+    """CLI-specific checkers. Empty for now."""

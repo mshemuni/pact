@@ -8,17 +8,16 @@ secret is typed when asked for, or comes on standard input.
 """
 
 from collections.abc import Iterable, Mapping
-from pathlib import Path
 
 import click
 
 from pardus_connector.cli import utils
 from pardus_connector.cli.app import App
-from pardus_connector.cli.utils import Checker, Fixer
 from pardus_connector.client import ConnectorInfo
 from pardus_connector.connectors import Connector, Field, Problem
-from pardus_connector.connectors.utils import FieldKind
 from pardus_connector.errors import InvalidProfile, PardusConnectorError
+from pardus_connector.frontends.fields import typed, wrong
+from pardus_connector.frontends.utils import Fixer
 from pardus_connector.i18n import N_
 
 class SettingOption(click.Option):
@@ -133,16 +132,9 @@ def describe(app: App, info: ConnectorInfo, field: Field) -> str:
     if field.required:
         notes.append(app.text(N_("required")))
     if field.default is not None:
-        notes.append(app.text(N_("default: {default}"), default=shown(app, field.default)))
+        notes.append(app.text(N_("default: {default}"), default=app.texts.value(field.default)))
     note = f"[{'; '.join(notes)}]" if notes else ""
     return " ".join(part for part in (label, info.text(field.help, app.language), note) if part)
-
-
-def shown(app: App, value: object) -> str:
-    """A setting's value for people."""
-    if isinstance(value, bool):
-        return app.text(N_("yes")) if value else app.text(N_("no"))
-    return str(value)
 
 
 # --- reading what was given ------------------------------------------------------------------
@@ -162,37 +154,12 @@ def given(app: App, info: ConnectorInfo, options: Mapping[str, object]) -> dict[
             problems.append(Problem(name, N_("unknown setting")))
             continue
         try:
-            settings[name] = typed(app, field, str(value))
+            settings[name] = typed(app.texts, field, str(value))
         except ValueError:
-            problems.append(_wrong(field))
+            problems.append(wrong(field))
     if problems:
         raise InvalidProfile(problems, name=options.get("name"))
     return settings
-
-
-def typed(app: App, field: Field, text: str) -> object:
-    """What was typed, as the field's type. Raises ``ValueError``."""
-    if field.kind is FieldKind.BOOLEAN:
-        word = text.strip().lower()
-        for value in (True, False):
-            if word == shown(app, value).lower():
-                return value
-        return Fixer.to_boolean(text)
-    if field.kind is FieldKind.NUMBER:
-        return Fixer.to_number(text)
-    if field.kind is FieldKind.CHOICE and text not in field.choices:
-        raise ValueError("not one of the choices")
-    if field.kind is FieldKind.FILE and text.strip():
-        return str(Path(text).expanduser()) if text.startswith("~") else text
-    return text
-
-
-def _wrong(field: Field) -> Problem:
-    if field.kind is FieldKind.BOOLEAN:
-        return Problem(field.name, N_("must be yes or no"))
-    if field.kind is FieldKind.NUMBER:
-        return Problem(field.name, N_("must be a number"))
-    return Problem(field.name, N_("must be one of: {choices}"), {"choices": ", ".join(field.choices)})
 
 
 def secrets(app: App, info: ConnectorInfo, options: Mapping[str, object], from_stdin: bool) -> dict[str, object]:
@@ -247,12 +214,7 @@ def ask(app: App, info: ConnectorInfo, field: Field) -> object:
         answer = click.prompt(Fixer.to_printable(label), hide_input=field.secret, err=True, type=str)
         if Connector.is_missing(answer):
             continue
-        if field.secret:
-            if Checker.is_secret(answer):
-                return answer
-            app.say(N_("can't hold control characters, or start or end with a space"), err=True)
-            continue
         try:
-            return typed(app, field, answer)
+            return typed(app.texts, field, answer)
         except ValueError:
-            app.echo(_wrong(field).message(app.language), err=True)
+            app.echo(wrong(field).message(app.language), err=True)
