@@ -9,6 +9,11 @@ pardus-connector (0.3.0) unstable; urgency=medium
     Certificate Services, with the ticket of their domain login: a systemd
     user unit asks the CA in their session. The certificates and keys stay on
     the PC, readable only by root, and are renewed in time.
+  * An administrator can set defaults for new profiles, and lock settings, in
+    /etc/pardus-connector/pardus-connector.ini (#128). The service refuses
+    another value for a locked setting; stored profiles keep working.
+  * The CA's host and the domain controller must be names, not IP addresses,
+    in a profile that is created or changed (#128).
   * Removing the package takes it out of PAM first, and deletes the password of
     whoever is logged in from NetworkManager.
 

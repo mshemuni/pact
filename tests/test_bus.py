@@ -16,7 +16,7 @@ import pytest
 from fakes import Dummy, FakeBackend, MachineOnly
 
 from pardus_connector import login_hook, utils
-from pardus_connector.backends import Network, State, Status, Target
+from pardus_connector.backends import Network, State, Status, Target, TargetKind
 from pardus_connector.backends.logins import Logins, LoginWatcher
 from pardus_connector.client import Client
 from pardus_connector.connectors import FieldKind, Problem, Scope
@@ -40,6 +40,7 @@ from pardus_connector.errors import (
     ServiceUnavailable,
     TooManyRequests,
 )
+from pardus_connector.presets import Defaults
 from pardus_connector.profiles import Profile, Profiles
 
 gi = pytest.importorskip("gi")
@@ -123,6 +124,7 @@ def directories(tmp_path, monkeypatch):
     monkeypatch.setattr(utils, "USER_TASKS_DIR", tmp_path / "run-users")
     monkeypatch.setattr(utils, "CERTIFICATES_DIR", tmp_path / "lib" / "certificates")
     monkeypatch.setattr(utils, "BACKUP_DIR", tmp_path / "backups")
+    monkeypatch.setattr(utils, "SETTINGS_FILE", tmp_path / "etc" / "pardus-connector.ini")
 
 
 @pytest.fixture
@@ -321,6 +323,49 @@ def test_listening_can_be_stopped_twice(client):
     stop = client.on_login_failed(print)
     stop()
     stop()
+
+
+# --- what an administrator set (#128) -----------------------------------------------------------------
+
+
+def write_settings(text):
+    utils.SETTINGS_FILE.parent.mkdir(mode=0o755, exist_ok=True)
+    utils.SETTINGS_FILE.write_text(text)
+    utils.SETTINGS_FILE.chmod(0o644)
+
+
+def test_defaults_and_locks_arrive_as_they_are(client, callers):
+    assert client.defaults("dummy", TargetKind.WIRED) == Defaults()
+    write_settings("[defaults]\nidentity = pc\nretries = 3\n[defaults wifi]\nretries = 2.5\n[locked]\nsettings = check_server\n")
+    wired = Defaults({"identity": "pc", "retries": 3, "check_server": True}, frozenset({"check_server"}))
+    assert client.defaults("dummy", TargetKind.WIRED) == wired
+    assert client.defaults("dummy", "wifi").values["retries"] == 2.5
+    assert client.defaults("none", TargetKind.WIRED) == client.defaults("not-installed", TargetKind.WIRED) == Defaults()
+    assert callers == []  # nobody is asked for a password
+    write_settings("[defaults\n")
+    (problem,) = client.defaults("dummy", TargetKind.WIRED).problems
+    assert problem.field == str(utils.SETTINGS_FILE)
+
+
+def test_a_network_that_doesnt_exist_is_a_mistake_in_a_program(daemon, connect):
+    with pytest.raises(GLib.Error, match="wired or wifi"):
+        connect().call_sync(
+            daemon_utils.BUS_NAME, daemon_utils.OBJECT_PATH, daemon_utils.INTERFACE, "GetDefaults",
+            GLib.Variant("(ss)", ("dummy", "bluetooth")), None, Gio.DBusCallFlags.NONE, -1, None,
+        )  # fmt: skip
+
+
+def test_a_locked_setting_cant_be_changed_over_dbus(client, ca_cert, tmp_path):
+    """Whatever front end is used, or none: the client sends what it is told to."""
+    write_settings(f"[defaults]\nca_cert = {ca_cert}\n[locked]\nsettings = check_server, ca_cert\n")
+    own = tmp_path / "mine.pem"
+    own.write_bytes(b"my own CA")
+    with pytest.raises(InvalidProfile) as caught:
+        client.save(make(check_server=False, ca_cert=own))
+    assert [(problem.field, problem.locked) for problem in caught.value.problems] == [("ca_cert", True), ("check_server", True)]
+    assert client.profiles() == []
+    assert client.save(make(check_server=True, ca_cert=ca_cert)) is True
+    assert client.check(client.read("office")) == []  # with the profile's own copy of the file
 
 
 # --- what both the GUI and the TUI need (#117) -------------------------------------------------------

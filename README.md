@@ -103,6 +103,39 @@ sudo pardus-connector certificate clear --user alice
 
 `pardus-connector create` asks for the password, which is never accepted as an argument. `pardus-connector --help` lists every command.
 
+## Defaults and locked settings
+
+An administrator can give new profiles default values, and lock settings, in `/etc/pardus-connector/pardus-connector.ini`:
+
+```ini
+[defaults]
+server_name = radius.example.org
+ca_cert = /etc/pardus-connector/radius-ca.pem
+
+[defaults wifi]
+server_name = wifi-radius.example.org
+
+[locked]
+settings = server_name, ca_cert, check_server
+```
+
+With this file, users create a profile without knowing the server's name or its CA, and can't turn off the check of the server:
+
+```bash
+pardus-connector create office --wired eno1 --connector user-password --identity alice
+```
+
+- Every user must be able to read the file and the certificates it names, but only root may be able to change the file. So passwords and private keys can't have a default. pardus-connector logs such a line without its value, and ignores it.
+- The names are those of `pardus-connector connectors <connector>`. A default counts for every connector that has the setting. `[defaults wired]` and `[defaults wifi]` are for one kind of network and come before `[defaults]`.
+- `create` lists the defaults it uses, and an option comes before a default. A profile keeps the values it was saved with, so a new default doesn't change it.
+- A locked setting has its default in every profile that is created or changed from then on, also by administrators. Without a default it has the connector's own, such as `yes` for `check_server`. A lock without either is logged and ignored.
+- Profiles that already have another value keep working. `pardus-connector check` names them, and they get the locked value the next time they are changed.
+- A change of the file counts at once. If the file can't be read, or the default of a locked setting is wrong, stored profiles keep working, but none can be created or changed until the file is corrected.
+- What is wrong with the file is in the service's log: `journalctl -u pardus-connector`.
+- If the defaults name a CA (`ca_host`, `ca_name`, …), `domain-login` requests certificates, and also needs `issuer`. Where it should only use the password, add `credentials = password`.
+
+A lock counts for pardus-connector's profiles. It can't stop a connection that somebody makes in NetworkManager itself.
+
 ## Language
 
 pardus-connector speaks English and Turkish. It uses the system's language if that is one of the two, and English otherwise. To choose one, write it into a settings file:

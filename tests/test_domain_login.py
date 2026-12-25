@@ -83,6 +83,14 @@ def test_wrong_settings_of_the_ca(ca):
     assert set(messages(connector.validate(SETTINGS | CA | {"issuer": ca.file} | wrong))) == set(wrong)
 
 
+def test_an_ip_address_of_the_ca_only_stops_saving(ca):
+    """With ``auto`` such a profile works with the password, so it is still applied (#128)."""
+    settings = SETTINGS | CA | {"issuer": ca.file, "ca_host": "10.0.0.5"}
+    assert connector.validate(settings) == []
+    assert [problem.field for problem in connector.save_problems(settings)] == ["ca_host"]
+    assert connector.save_problems(SETTINGS) == []
+
+
 @pytest.mark.parametrize("domain", ["exa mple.org", "a@b", "EXAMPLE\\", "-x", ".org"])
 def test_a_domain_that_makes_no_sense(domain):
     assert set(messages(connector.validate(SETTINGS | {"domain": domain}))) == {"domain"}

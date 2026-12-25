@@ -15,7 +15,7 @@ from fakes import Dummy, FakeBackend, MachineOnly, extra_acl
 
 from pardus_connector import utils
 from pardus_connector.backends import Network, Owner, State, Status, Target
-from pardus_connector.connectors import Scope
+from pardus_connector.connectors import Problem, Scope
 from pardus_connector.connectors.none import NoAuth
 from pardus_connector.daemon import access
 from pardus_connector.daemon import utils as daemon_utils
@@ -60,6 +60,7 @@ def directories(tmp_path, monkeypatch):
     monkeypatch.setattr(utils, "FILES_DIR", tmp_path / "lib" / "files")
     monkeypatch.setattr(utils, "RUNTIME_DIR", tmp_path / "run")
     monkeypatch.setattr(utils, "BACKUP_DIR", tmp_path / "backups")
+    monkeypatch.setattr(utils, "SETTINGS_FILE", tmp_path / "etc" / "pardus-connector.ini")
 
 
 @pytest.fixture(autouse=True)
@@ -935,3 +936,97 @@ def test_the_front_ends_arent_told_of_what_was_refused(service, polkit, news):
     with pytest.raises(AccessDenied):
         service.save(ALICE, make(), {})
     assert news == []
+
+
+# --- what an administrator set (#128) --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def write_settings():
+    def write(text, mode=0o644):
+        utils.SETTINGS_FILE.parent.mkdir(mode=0o755, exist_ok=True)
+        utils.SETTINGS_FILE.write_text(text)
+        utils.SETTINGS_FILE.chmod(mode)
+
+    return write
+
+
+LOCKED = "[defaults]\nidentity = pc\n[locked]\nsettings = identity, check_server\n"
+DIFFERS = [("identity", True), ("check_server", True)]
+
+
+def found(problems):
+    return [(problem.field, problem.locked) for problem in problems]
+
+
+def test_everyone_sees_the_defaults(service, polkit, write_settings):
+    write_settings(LOCKED)
+    polkit.allowed = set()
+    defaults = service.defaults(BOB, "dummy", WIRED.kind)
+    assert (defaults.values, defaults.locked) == ({"identity": "pc", "check_server": True}, {"identity", "check_server"})
+    assert polkit.asked == []
+
+
+@pytest.mark.parametrize("caller", [ALICE, ROOT], ids=["the user", "an administrator"])
+def test_a_lock_counts_for_everyone(service, profiles, backend, polkit, write_settings, caller):
+    polkit.allowed = {Right.OWN, Right.ALL}
+    write_settings(LOCKED)
+    whose = {} if caller is ALICE else {"scope": Scope.MACHINE, "user": None}
+    assert found(service.check(caller, make(**whose), {})) == DIFFERS
+    with pytest.raises(InvalidProfile) as caught:
+        service.save(caller, make(**whose), {})
+    assert found(caught.value.problems) == DIFFERS
+    assert profiles.names() == [] and backend.profiles == {}
+    assert service.save(caller, make(**whose, identity="pc", check_server=True), {}) is True
+
+
+def test_a_stored_profile_that_differs_keeps_working(service, profiles, backend, write_settings):
+    """A lock never takes a PC off the network (Q104)."""
+    profiles.save(make())
+    write_settings(LOCKED)
+    assert service.apply(ALICE, "office") is False
+    backend.profiles.clear()  # as after somebody deleted the connection
+    profiles.save(make())
+    assert service.apply(ALICE, "office") is False
+    assert found(service.check(ALICE, service.read(ALICE, "office"), {})) == DIFFERS  # and it can be told
+    with pytest.raises(InvalidProfile):
+        service.save(ALICE, make(retries=3), {})  # but whoever changes it takes the locked values
+    assert service.save(ALICE, make(retries=3, identity="pc", check_server=True), {}) is True
+    assert service.delete(ALICE, "office") is True
+
+
+def test_a_real_problem_comes_before_the_lock(service, write_settings):
+    write_settings("[defaults]\nretries = 3\n[locked]\nsettings = retries\n")
+    assert found(service.check(ALICE, make(retries="many"), {})) == [("retries", False)]
+
+
+@pytest.mark.parametrize(("text", "mode"), [("[locked\n", 0o644), (LOCKED, 0o666)], ids=["damaged", "others could change it"])
+def test_without_a_usable_file_stored_profiles_work_and_nothing_changes(service, profiles, write_settings, text, mode):
+    profiles.save(make())
+    write_settings(text, mode)
+    assert service.apply(ALICE, "office") is False
+    assert found(service.check(ALICE, make(), {})) == [(str(utils.SETTINGS_FILE), False)]
+    with pytest.raises(InvalidProfile):
+        service.save(ALICE, make(retries=3), {})
+    assert "retries" not in profiles.load("office").settings
+    write_settings("")
+    assert service.save(ALICE, make(retries=3), {}) is True
+
+
+def test_a_new_default_changes_no_stored_profile(service, profiles, write_settings):
+    write_settings("[defaults]\nidentity = pc\n")
+    service.save(ALICE, make(identity="pc"), {})
+    write_settings("[defaults]\nidentity = pc2\n")
+    assert service.defaults(ALICE, "dummy", WIRED.kind).values == {"identity": "pc2"}
+    assert service.apply(ALICE, "office") is False
+    assert profiles.load("office").settings["identity"] == "pc"
+
+
+def test_what_only_stops_saving_leaves_a_stored_profile_alone(service, profiles, monkeypatch):
+    """Such as an IP address for the CA's host, which the daemon took until #128."""
+    profiles.save(make())
+    monkeypatch.setattr(Dummy, "save_problems", lambda self, settings: [Problem("identity", "must be a name")])
+    assert service.apply(ALICE, "office") is False
+    assert found(service.check(ALICE, make(), {})) == [("identity", False)]
+    with pytest.raises(InvalidProfile):
+        service.save(ALICE, make(retries=3), {})

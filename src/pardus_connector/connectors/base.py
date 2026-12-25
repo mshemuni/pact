@@ -68,12 +68,16 @@ class Problem:
     ``domain``. ``values`` fill in its ``{name}`` placeholders and are never
     translated. Neither ever contains the setting's value, which may be a secret.
     Each client shows it in its user's language with ``message(language)`` (Q41).
+
+    With ``locked``, the setting differs from the value that an administrator
+    locked it to (#128). A stored profile keeps working with it.
     """
 
     field: str
     template: str
     values: Mapping[str, object] = field(default_factory=dict, hash=False)
     domain: str = utils.TEXT_DOMAIN
+    locked: bool = False
 
     def message(self, language: str | None = None) -> str:
         """The message in ``language`` (``"en"``, ``"tr"``, …); English when ``None``."""
@@ -243,6 +247,15 @@ class Connector(ABC):
 
         Called with ``validate``, also by a check that changes nothing, so it
         only looks. Most connectors have none.
+        """
+        return []
+
+    def save_problems(self, settings: Mapping[str, object]) -> list[Problem]:
+        """What stops a profile from being saved, although a stored one with these settings is still applied.
+
+        For settings that turned out not to work, or only on some networks:
+        refusing them in ``validate`` could take a PC off the network. Called
+        after ``validate``. Most connectors have none.
         """
         return []
 

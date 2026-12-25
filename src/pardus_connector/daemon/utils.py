@@ -111,6 +111,11 @@ BUS_XML = f"""
     <method name="ListConnectors"><arg name="connectors" type="aa{{sv}}" direction="out"/></method>
     <method name="ListProfiles"><arg name="profiles" type="aa{{sv}}" direction="out"/></method>
     <method name="ListNetworks"><arg name="networks" type="aa{{sv}}" direction="out"/></method>
+    <method name="GetDefaults">
+      <arg name="connector" type="s" direction="in"/>
+      <arg name="network" type="s" direction="in"/>
+      <arg name="defaults" type="a{{sv}}" direction="out"/>
+    </method>
     <method name="GetStatus">
       <arg name="name" type="s" direction="in"/>
       <arg name="state" type="s" direction="out"/>

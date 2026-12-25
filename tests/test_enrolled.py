@@ -208,6 +208,16 @@ def test_bad_settings_are_found(ca, field, value):
     assert [p.field for p in EnrolledCertificateSSO().validate(settings_for(ca, **{field: value}))] == [field]
 
 
+@pytest.mark.parametrize("field", ["ca_host", "controller"])
+@pytest.mark.parametrize("value", ["10.0.0.5", "fd00::5"])
+def test_an_ip_address_is_no_name(ca, field, value):
+    """Kerberos goes by names (#128). A stored profile with one is applied, as it may work."""
+    settings = settings_for(ca, **{field: value})
+    (problem,) = EnrolledCertificateSSO().save_problems(settings)
+    assert problem.field == field and problem.message().startswith("must be a name, not an IP address")
+    assert EnrolledCertificateSSO().save_problems(settings_for(ca)) == []
+
+
 def test_the_issuer_must_be_a_certificate(ca, tmp_path):
     (tmp_path / "no.pem").write_text("no")
     (problem,) = EnrolledCertificateSSO().validate(settings_for(ca, issuer=str(tmp_path / "no.pem")))

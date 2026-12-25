@@ -27,13 +27,15 @@ from pardus_connector.errors import (
     AuthenticationFailed,
     CertificateRequestWaiting,
     DnsHostNameNotChanged,
+    InvalidProfile,
     MachinePasswordNotChanged,
     OnlyTheirOwn,
     ProfileNotFound,
     ServiceUnavailable,
 )
 from pardus_connector.frontends import notices
-from pardus_connector.profiles import Profile, Profiles
+from pardus_connector.presets import Presets
+from pardus_connector.profiles import Profile, Profiles, one_per_field
 from pardus_connector.samba_password import SambaCopy, SambaSetting
 
 SECRET = "s3cret-pass"
@@ -73,6 +75,7 @@ class FakeClient:
         self.dns_fixes = 0
         self.samba = SambaCopy("PC1$", True, "domain/example.org", (SambaSetting("workgroup", "", "EXAMPLE"),))
         self.samba_fixes = 0
+        self.presets = Presets(lambda: self.store.connectors)  # what an administrator set in SETTINGS_FILE (#128)
 
     def _called(self, what):
         self.calls.append(what)
@@ -94,17 +97,26 @@ class FakeClient:
         self._called("status")
         return self.store.status(name)
 
+    def defaults(self, connector, kind):
+        self._called("defaults")
+        return self.presets.get(self.store.connectors[connector], kind)
+
+    def _locks(self, profile):
+        return self.presets.problems(self.store.connectors[profile.connector], profile.target.kind, profile.settings)
+
     def read(self, name):
         self._called("read")
         return self.store.load(name)
 
     def check(self, profile):
         self._called("check")
-        return self.store.check(profile)
+        return one_per_field([*self.store.check(profile), *self._locks(profile)])
 
     def save(self, profile):
         self._called("save")
         self.sent.append(profile)
+        if self._locks(profile):
+            raise InvalidProfile(self._locks(profile), name=profile.name)
         return self.store.save(profile)
 
     def apply(self, name):
@@ -999,3 +1011,137 @@ def test_a_new_profile_that_waits_for_its_certificate_is_stored(cli, client, mon
     assert result.code == 1
     assert "as number 42" in result.err and "every day" in result.err
     assert client.store.names() == ["office"]
+
+
+# --- what an administrator set (#128) --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def administrator(tmp_path):
+    """Write the settings file. ``{ca}`` in it is the CA certificate's path."""
+    (tmp_path / "ca.pem").write_bytes(b"the CA")
+
+    def write(text):
+        root_utils.SETTINGS_FILE.write_text(text.format(ca=tmp_path / "ca.pem"))
+
+    return write
+
+
+DEFAULTS = "[defaults]\nca_cert = {ca}\nretries = 3\n[defaults wifi]\nretries = 5\n"
+LOCKS = DEFAULTS + "[locked]\nsettings = ca_cert, check_server\n"
+WITH_SECRET = {"stdin": f"password={SECRET}\n"}
+
+
+def test_create_uses_the_defaults_and_shows_them(cli, client, administrator, tmp_path):
+    administrator(DEFAULTS)
+    result = cli(*CREATE, "--secrets-stdin", **WITH_SECRET)
+    assert (result.code, result.err) == (0, "")
+    assert result.out.splitlines() == [
+        "Set by an administrator, for new profiles:",
+        f"  CA certificate (ca_cert): {tmp_path / 'ca.pem'}",
+        "  Retries (retries): 3",
+        f"Created profile office for {ME}.",
+        "Status: connected",
+    ]
+    assert client.sent[0].settings == {"identity": "alice", "password": SECRET, "ca_cert": str(tmp_path / "ca.pem"), "retries": 3}
+
+
+def test_what_is_given_comes_before_a_default(cli, client, administrator):
+    administrator(DEFAULTS)
+    result = cli(*CREATE, "--retries", "7", "--ca-cert", "", "--secrets-stdin", **WITH_SECRET)
+    assert result.code == 0 and "Set by an administrator" not in result.out
+    assert client.sent[0].settings["retries"] == 7 and not client.sent[0].settings["ca_cert"]
+
+
+def test_defaults_for_wifi(cli, client, administrator):
+    administrator(DEFAULTS)
+    assert cli("create", "w", "--wifi", "Corp", *CREATE[4:], "--secrets-stdin", **WITH_SECRET).code == 0
+    assert client.sent[0].settings["retries"] == 5
+
+
+def test_nobody_is_asked_for_what_has_a_default(cli, client, administrator):
+    administrator("[defaults]\nidentity = pc\n")
+    result = cli("create", "office", "--wired", "eno1", "--connector", "dummy", typed=[SECRET])
+    assert result.code == 0 and "Identity:" not in result.err
+    assert client.sent[0].settings == {"identity": "pc", "password": SECRET}
+
+
+@pytest.mark.parametrize("terminal", [True, False])
+def test_an_option_for_a_locked_setting_is_refused_unless_it_is_the_locked_value(cli, client, administrator, terminal):
+    administrator(LOCKS)
+    how = {"typed": [SECRET]} if terminal else WITH_SECRET
+    secret = ("--ask-password",) if terminal else ("--secrets-stdin",)
+    result = cli(*CREATE, "--check-server", "no", *secret, **how)
+    assert result.code == 1
+    assert "  check_server: an administrator locked this setting, and it must have the locked value\n" in result.err
+    assert client.store.names() == []
+    result = cli(*CREATE, "--check-server", "yes", *secret, **how)
+    assert result.code == 0 and "(ca_cert): " in result.out and " (locked)\n" in result.out
+
+
+def test_a_change_brings_the_locked_values(cli, client, administrator, tmp_path):
+    """A stored profile that differs stays as it is until then (Q104)."""
+    store(client, check_server=False)
+    administrator(LOCKS)
+    assert cli("apply", "office").code == 0
+    result = cli("change", "office", "--retries", "4")
+    assert result.code == 0
+    assert result.out.splitlines() == [
+        "An administrator locked these settings, so the profile gets their values:",
+        f"  CA certificate (ca_cert): {tmp_path / 'ca.pem'} (locked)",
+        "  Check the server (check_server): yes (locked)",
+        "Changed profile office.",
+        "Status: connected",
+    ]
+    settings = client.store.load("office").settings
+    assert (settings["check_server"], settings["retries"]) == (True, 4)
+    result = cli("change", "office", "--retries", "6")  # now it has them, in a copy of its own
+    assert result.out.splitlines() == ["Changed profile office.", "Status: connected"]
+
+
+@pytest.mark.parametrize("option", [("--check-server", "no"), ("--ca-cert", ""), ("--clear", "ca_cert")])
+def test_a_change_of_a_locked_setting_is_refused(cli, client, administrator, tmp_path, option):
+    store(client, check_server=True, ca_cert=str(tmp_path / "ca.pem"))
+    administrator(LOCKS)
+    before = client.store.load("office")
+    result = cli("change", "office", *option)
+    assert result.code == 1 and "an administrator locked this setting" in result.err
+    assert client.store.load("office") == before
+
+
+def test_a_change_uses_no_new_default(cli, client, administrator):
+    store(client)
+    administrator(DEFAULTS)
+    assert cli("change", "office", "--identity", "bob").code == 0
+    assert set(client.store.load("office").settings) == {"identity"}
+    assert client.calls.count("check") == 0  # nothing is locked, so nothing more is asked
+
+
+def test_check_names_a_profile_that_differs_from_a_lock(cli, client, administrator):
+    store(client, check_server=False)
+    administrator(LOCKS)
+    result = cli("check", "office")
+    assert (result.code, result.out) == (0, "office: no problems found\n")  # it keeps working
+    assert result.err == "Warning: office differs from what an administrator locked: ca_cert, check_server. It keeps working, and gets the locked values the next time it is changed.\n"  # fmt: skip
+
+
+def test_a_damaged_settings_file_stops_changes_but_not_stored_profiles(cli, client, administrator):
+    store(client)
+    administrator("[locked\n")
+    reason = f"  {root_utils.SETTINGS_FILE}: can't be read: line 1 comes before the first [section]\n"
+    for command in (("change", "office", "--retries", "4"), ("create", "w", "--wifi", "Corp", *CREATE[4:])):
+        result = cli(*command)
+        assert result.code == 1 and reason in result.err
+    assert cli("apply", "office").code == cli("status", "office").code == cli("connect", "office").code == 0
+    result = cli("check", "office")
+    assert result.code == 1 and reason in result.out
+
+
+def test_the_defaults_in_turkish(cli, client, administrator, monkeypatch):
+    compile_po(TR_PO, root_utils.LOCALE_DIR, "tr")
+    monkeypatch.setenv("LANGUAGE", "tr")
+    monkeypatch.setenv("LANG", "tr_TR.UTF-8")
+    administrator(LOCKS)
+    result = cli(*CREATE, "--secrets-stdin", **WITH_SECRET)
+    assert result.code == 0 and "Sunucuyu doğrula (check_server): evet (kilitli)" in result.out
+    assert "Set by" not in result.out

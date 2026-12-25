@@ -25,6 +25,7 @@ from pardus_connector.enrollment.dns_name import DnsName
 from pardus_connector.enrollment.utils import Outcome, Trouble
 from pardus_connector.errors import InvalidProfile, PardusConnectorError
 from pardus_connector.i18n import N_, translate
+from pardus_connector.presets import Defaults
 from pardus_connector.profiles import Profile
 from pardus_connector.samba_password import SambaCopy, SambaSetting
 
@@ -91,6 +92,19 @@ def unpack_connector(plain: Plain) -> ConnectorInfo:
     )
     scopes = frozenset(Scope(scope) for scope in plain["scopes"])
     return ConnectorInfo(plain["name"], plain["label"], scopes, fields, plain["domain"], plain["after_refusal"])
+
+
+def pack_defaults(defaults: Defaults) -> Plain:
+    return {
+        "values": dict(defaults.values),
+        "locked": sorted(defaults.locked),
+        "problems": [pack_problem(problem) for problem in defaults.problems],
+    }
+
+
+def unpack_defaults(plain: Plain) -> Defaults:
+    problems = tuple(unpack_problem(problem) for problem in plain["problems"])
+    return Defaults(plain["values"], frozenset(plain["locked"]), problems)
 
 
 # --- profiles --------------------------------------------------------------------------
@@ -314,11 +328,12 @@ def unpack_samba_copy(plain: Plain) -> SambaCopy:
 
 def pack_problem(problem: Problem) -> Plain:
     values = {key: _simple(value) for key, value in problem.values.items()}
-    return {"field": problem.field, "template": problem.template, "values": values, "domain": problem.domain}
+    plain = {"field": problem.field, "template": problem.template, "values": values, "domain": problem.domain}
+    return plain | ({"locked": True} if problem.locked else {})
 
 
 def unpack_problem(plain: Plain) -> Problem:
-    return Problem(plain["field"], plain["template"], plain["values"], plain["domain"])
+    return Problem(plain["field"], plain["template"], plain["values"], plain["domain"], plain.get("locked", False))
 
 
 def pack_error(error: PardusConnectorError) -> tuple[str, str, Plain]:

@@ -1,6 +1,7 @@
 """Utilities of the enrollment package. See CONTRIBUTING.md for the convention."""
 
 import enum
+import ipaddress
 import re
 import sys
 from datetime import timedelta
@@ -126,6 +127,17 @@ class Checker(_Checker):
         if not isinstance(value, str) or not 0 < len(value) <= 253:
             return False
         return all(_LABEL.fullmatch(label) for label in value.split("."))
+
+    @staticmethod
+    def is_ip_address(value: object) -> bool:
+        """``True`` for an IPv4 or IPv6 address as text, such as ``10.0.0.5``."""
+        if not isinstance(value, str):
+            return False
+        try:
+            ipaddress.ip_address(value)
+        except ValueError:
+            return False
+        return True
 
     @staticmethod
     def is_ca_text(value: object) -> bool:

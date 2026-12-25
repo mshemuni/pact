@@ -515,7 +515,7 @@ So:
   - A profile whose file can't be read belongs to nobody, so changing or deleting it needs an administrator.
   - An account the system doesn't know keeps the name it was given. Since #80 nobody can create a profile for one, because it has no user ID that could be the caller's, but a stored one can still be changed. A comma can't be part of an account's name, because `nmcli` would make two users of it.
   - Saving a profile for another network or person removes its old connection, once the new one works. If it doesn't work, everything stays as it was.
-  - The daemon reads `/etc/pardus-connector/pardus-connector.ini` when it starts, so a new cable prefix needs `systemctl restart pardus-connector`.
+  - The daemon reads `/etc/pardus-connector/pardus-connector.ini` when it starts, so a new cable prefix needs `systemctl restart pardus-connector`. The defaults and locks in it are read each time instead (#128).
   - The system files are in `system/`; the package installs them.
 - **Proposed (#117's implementation, Claude's choices), what the GUI and the TUI both need:**
   - *The signal `Changed`* says that there is another list of profiles, or another status, to ask for. Everyone on the PC gets it, so it carries nothing. It comes at most once a second, and always once after the last change. `Client.on_changed()` listens for it.
@@ -525,6 +525,7 @@ So:
   - Left out are hidden networks, and names that a profile can't have, such as one that isn't UTF-8. So a form still needs a field to type a name.
   - `nmcli` looks for Wi-Fi networks again if its list is older than 30 seconds. How long that takes on a real Wi-Fi card isn't measured.
   - **Tried on a copy of the Pardus 25 VM (2026-12-25):** another ordinary user's program got the signal when `alice` created a profile, when the network refused a login, and about 6 seconds after a cable was pulled out, which is when NetworkManager itself reports it. `ListNetworks` gave the cables and a simulated Wi-Fi network with 802.1X. A real Wi-Fi card hasn't been tried.
+- **Proposed (#128's implementation, Claude's choices):** *the method `GetDefaults`* takes a connector and a kind of network (`wired` or `wifi`). It gives the values for a new profile's form, the names of the locked settings, and what is wrong if no profile can be saved now. Everyone may call it, as everyone may read the file. A problem from `CheckProfile` or `SaveProfile` has `locked` when the setting only differs from a locked value, so front ends can tell it from a real one.
 - **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pardus-connector needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
 
 ### 2.5 Package layout
@@ -535,6 +536,7 @@ pardus_connector/
   connectors/     base.py, none.py, password.py, certificate.py, directory_service.py, sso.py
   backends/       base.py, networkmanager.py, logins.py (failed logins), supplicant.py
   profiles.py     machine/user profiles, scope
+  presets.py      an administrator's defaults for new profiles, and locked settings (#128)
   certificates.py, certificate_store.py   checks on certificates; the ones pardus-connector requested itself
   daemon/         root service + API: access.py (who may do what), service.py, bus.py, wire.py,
                   screen.py (who is at the screen), switching.py
@@ -585,14 +587,21 @@ The answers below were given by approving the drafted issues with the defaults p
   - As approved in #36: an any-user profile, which has no user name, adds `(users)`.
   - As approved in #40: the machine name is the short host name (`pc1`, not `pc1.example.org`), as the system gives it. Without a usable one, such as `localhost`, it is `machine`, so a missing name never keeps a machine off the network.
   - pardus-connector finds its NetworkManager profiles by UUID, never by name, so a new prefix or machine name renames them at the next `apply`, without reconnecting.
-- **Defaults for the forms — Decided (2026-12-25, with Q101):** an administrator can put default values, such as the CA's address, into the settings file. The TUI and the GUI fill them into the form when it opens, and leave a setting without a default blank. When an address changes, only the file has to be changed for the forms to show the new one. Not built yet (#128).
+- **Defaults for the forms — Decided (2026-12-25, with Q101):** an administrator can put default values, such as the CA's address, into the settings file. The TUI and the GUI fill them into the form when it opens, and leave a setting without a default blank. When an address changes, only the file has to be changed for the forms to show the new one. Built with #128, for the CLI too; the forms come with #118 and #119.
   - Proposed: it is the same file as for the cable prefix, `/etc/pardus-connector/pardus-connector.ini`, with the sections `[defaults]`, `[defaults wired]` and `[defaults wifi]`, because the pilot has a RADIUS server name and roots of its own for Wi-Fi. A default never holds a secret or a private key, because everyone may read the file.
   - Proposed: a profile stores the value it was saved with. So a new default changes what the forms show, never an existing profile. `pardus-connector create` uses the defaults too, and shows them.
+  - **Proposed (#128's implementation, Claude's choices):** a default goes by the setting's name, for every connector that has it. A blank one counts as none. One for a secret or a private key, or one that doesn't fit the setting, is logged without its value and ignored. A file's default is its whole path, and a missing file is logged. The log says it once, until something else is wrong.
+  - Found with #128: `domain-login` takes a file that names a CA as the wish for certificates, and then also needs `issuer`. `credentials = password` among the defaults avoids that. A machine's and a user's certificate normally have different templates, but `template` can have only one default ([Q107](#open-questions)).
 - **Locked settings — Proposed (the user's idea, 2026-12-25: "We might need another settings were the admin locks the change to default address"):** the same file can also lock a setting to its default. The form shows it, but nobody can change it there.
   - Why it makes sense: ordinary users create their own profiles without an administrator (Q51), and can turn off the check of the RADIUS server there today. A fake access point can then capture their password (1.5). With `check_server`, `server_name` and `ca_cert` locked, pardus-connector doesn't let them. It can't stop a connection that somebody makes in NetworkManager itself.
   - Proposed: the daemon enforces it when a profile is saved, because a lock only in the forms could be passed by with the CLI or over D-Bus. It counts for administrators too: they change the file instead.
   - Proposed: a lock never stops a stored profile from being applied, so it never takes a PC off the network.
   - **Decided (Q104):** profiles that have another value than the locked one stay as they are and keep working. `pardus-connector check` names them, and whoever changes such a profile next gets the locked value.
+  - **Proposed (#128's implementation, Claude's choices):**
+    - The daemon refuses another value; the front ends fill in the locked one. `change` does so for each locked setting that differs, and says so. An option for a locked setting is refused, unless it is the locked value.
+    - A locked file goes by its content, because profiles have copies of their files (Q42). A new CA certificate under the same path is therefore another value.
+    - A lock without any value is logged and ignored. But if the default of a locked setting is wrong, or the whole file can't be read or others could change it, no profile can be created or changed until it is corrected. Otherwise a typo would lift the lock. Stored profiles keep working.
+- **IP addresses for `ca_host` and `controller` — Proposed (#128, tried 2026-12-25 with a Samba domain in a container):** they are refused when a profile is saved, with a text that says to use the name. Kerberos has no ticket for the address of a CA's host (`kvno`: "Server not found in Kerberos database"). For the domain controller, a machine's certificate (`ldapsearch`) works with an address only where reverse DNS gives its name and `rdns` isn't off. A stored profile with an address is still applied, because it may work, or connect with the password (`domain-login`).
 - **Unsafe profile files — Decided (Q53):** a profile file that someone other than root could change is refused.
 - **As approved in #37:** a named user's NetworkManager profile is limited to that user (`connection.permissions`). Without it, any logged-in user can connect with it and be on the network as that person. NetworkManager then also lets that user read and change the profile directly, their own password included. Checked on Pardus 25: another user can't see, connect or change it.
   - **Decided (Q59, changed 2026-12-21):** no user may read a private key, also not the one of their own profile. Public certificates may be read. #50 is closed as not planned. Today every copy is readable only by root (Q42), so private keys already follow this.
@@ -834,7 +843,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #116 `DomainLoginSSO` connector: use a certificate from the domain login (certificate way), and the `auto` choice (2026-12-25)
   - First what the forms need:
   - [x] #117 Front ends: what the GUI and the TUI both need (networks to choose from, a signal for changes, shared parts of the CLI) (2026-12-25)
-  - [ ] #128 Defaults for the forms, and settings that an administrator locks (2.6)
+  - [x] #128 Defaults for the forms, and settings that an administrator locks (2.6) (2026-12-25)
   - [ ] #124 Find the CA, the template and the domain controller in Active Directory (the forms of #118 and #119 use it, and #128's defaults come before it)
   - Then the front ends:
   - [ ] #118 GUI: a window for the profiles (needs #117 and #128). It also leaves room for profiles that can't be changed on the PC, as #129 makes them
@@ -859,7 +868,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Certificate enrollment sources: EST (#120) and SCEP (#121). AD CS (#62) and renewal (#63) are done
 - [ ] Settings from the domain instead of typing them: from AD (#124) and from Group Policy (#125)
 - [ ] Create and update the profiles from Group Policy, as Windows does (#129, Q102)
-- [ ] Defaults for the forms, and locked settings (#128, 2.6). Before the GUI and the TUI
+- [x] Defaults for the forms, and locked settings (#128, 2.6). Before the GUI and the TUI
 - [ ] Delete users' expired certificates (#130, Q103)
 - [x] Domain-login SSO, password way: the PAM hook and the connector `domain-login` (#113)
 - [x] Domain-login SSO: user certificate enrollment (certificate way) and the `auto` choice (#116)
@@ -888,9 +897,11 @@ If the tests fail, stop and report instead of merging.
 
 Numbers are never reused. An answered question leaves this table and gets a History line.
 
-None are open.
+| # | Question | Options |
+|---|----------|---------|
+| Q107 | A machine's certificate (`enrolled-certificate`) and users' certificates (`domain-login`) normally have different templates, but the settings file can have only one default for `template`. How can it have both? (#128) | (a) sections for a connector too, such as `[defaults domain-login]`, which come before the others *(Claude's recommendation)*; (b) not at all: the file has the template of one of them, and whoever creates the other profile gives `--template`; (c) wait for #124, which looks up the templates in AD. |
 
-The next number is Q107.
+The next number is Q108.
 
 ---
 
@@ -898,6 +909,7 @@ The next number is Q107.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-25**: Wrote #128: defaults for new profiles and locked settings in the settings file, the method `GetDefaults`, and both in the CLI. The daemon enforces the locks. An IP address for the CA's host or the domain controller is now refused when a profile is saved, after a trial with a Samba domain. The choices Claude made are marked Proposed in 2.4 and 2.6. Tried on a copy of the Pardus 25 VM. Opened Q107.
 - **2026-12-25**: Wrote #117: the signal `Changed`, the method `ListNetworks`, and the package `frontends/` with what the CLI, the TUI and the GUI share. The CLI's output stays the same. The choices Claude made are marked Proposed in 2.4. Tried on a copy of the Pardus 25 VM.
 - **2026-12-25**: The user confirmed the order of the next issues that Claude recommended: first what the forms need (#117, #128, #124), then the GUI and the TUI (#118, #119), then the rest (#130, #122, #125, #129, #120, #121).
 - **2026-12-25**: Created #128 (defaults for the forms, and locked settings), #129 (create and update profiles from Group Policy) and #130 (delete users' expired certificates), and put the answers to Q101 to Q106 into #118, #119, #124 and #125, as the user asked. #125 now only reads the policies and shows them, and #129 changes the profiles. No code is written.

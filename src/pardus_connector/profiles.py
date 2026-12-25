@@ -175,11 +175,13 @@ class Profiles:
         """Every problem that would stop ``profile`` being saved or applied, at most one per setting (Q37).
 
         Secrets missing from ``profile.settings`` count as given when the
-        backend has them stored.
+        backend has them stored. The connector's ``save_problems`` don't stop
+        a stored profile from being applied.
         """
         connector, settings, problems = self._prepare(profile)
         if connector is not None:
-            problems = one_per_field([*problems, *self._found(profile, connector, settings)])
+            found = [*self._found(profile, connector, settings), *connector.save_problems(settings)]
+            problems = one_per_field([*problems, *found])
         return problems
 
     def save(self, profile: Profile) -> bool:

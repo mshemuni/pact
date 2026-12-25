@@ -100,6 +100,17 @@ def ca_problems(values: Mapping[str, object], taken: Collection[str]) -> list[Pr
     return problems
 
 
+def address_problems(values: Mapping[str, object]) -> list[Problem]:
+    """A problem for each of the two hosts that is an IP address, for ``Connector.save_problems`` (#128).
+
+    Kerberos has no ticket for the address of a CA's host. For a domain
+    controller's it finds one only where reverse DNS gives the name, so
+    stored profiles may work with it.
+    """
+    template = N_("must be a name, not an IP address: pardus-connector logs in there with Kerberos, which goes by names")
+    return [Problem(name, template) for name in ("ca_host", "controller") if Checker.is_ip_address(values[name])]
+
+
 def ca_source(values: Mapping[str, object]) -> EnrollmentSource:
     """The CA that these settings name. SCEP and EST would be other sources."""
     names = ("controller", "ca_host", "ca_name", "template", "issuer", "key_size")
