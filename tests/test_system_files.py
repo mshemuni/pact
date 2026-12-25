@@ -10,6 +10,7 @@ from pardus_connector import login_hook, user_enrollment
 from pardus_connector import utils as root_utils
 from pardus_connector.daemon import utils
 from pardus_connector.enrollment import utils as enrollment_utils
+from pardus_connector.frontends.utils import APP_NAME
 from pardus_connector.gui import utils as gui_utils
 
 SYSTEM = Path(__file__).parents[1] / "system"
@@ -176,7 +177,7 @@ def test_the_menu_entry():
     entry.optionxform = str
     entry.read(SYSTEM / f"{gui_utils.APP_ID}.desktop", encoding="utf-8")
     values = entry["Desktop Entry"]
-    assert values["Name"] == gui_utils.APP_NAME and "Name[tr]" not in values  # the same in Turkish (Q95)
+    assert values["Name"] == APP_NAME and "Name[tr]" not in values  # the same in Turkish (Q95)
     assert values["Icon"] == gui_utils.APP_ID and (SYSTEM / f"{gui_utils.APP_ID}.svg").is_file()
     assert "network" in values["Keywords"].split(";")
     assert {"ağ", "network"} <= set(values["Keywords[tr]"].split(";"))  # a Turkish desktop doesn't look at the others
@@ -196,3 +197,13 @@ def test_nothing_else_needs_gtk():
         if path.parent.name != "gui":
             text = path.read_text(encoding="utf-8")
             assert "Gtk" not in text and "pardus_connector.gui" not in text, path
+
+
+def test_nothing_else_needs_textual():
+    """The same for the terminal view (#119): nothing outside ``tui`` may load it, nor polkit's library."""
+    package = SYSTEM.parent / "src" / "pardus_connector"
+    for path in package.rglob("*.py"):
+        if path.parent.name != "tui":
+            text = path.read_text(encoding="utf-8")
+            assert not re.search(r"^\s*(import|from) (textual|rich)\b", text, re.M) and "PolkitAgent" not in text, path
+            assert "pardus_connector.tui" not in text, path

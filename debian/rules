@@ -25,10 +25,13 @@ override_dh_auto_install:
 	_PARDUS_CONNECTOR_COMPLETE=zsh_source PYTHONPATH=$(SITE) python3 -m pardus_connector.cli > debian/pardus-connector/usr/share/zsh/vendor-completions/_pardus-connector
 	_PARDUS_CONNECTOR_COMPLETE=fish_source PYTHONPATH=$(SITE) python3 -m pardus_connector.cli > debian/pardus-connector/usr/share/fish/vendor_completions.d/pardus-connector.fish
 	find debian/pardus-connector -name __pycache__ -prune -exec rm -rf {} +
-	# The window gets a package of its own, so that a PC with only the daemon and the command needs no GTK.
-	install -d debian/pardus-connector-gui/usr/bin debian/pardus-connector-gui/$(PACKAGES)/pardus_connector
-	mv debian/pardus-connector/$(PACKAGES)/pardus_connector/gui debian/pardus-connector-gui/$(PACKAGES)/pardus_connector/
-	mv debian/pardus-connector/usr/bin/pardus-connector-gui debian/pardus-connector-gui/usr/bin/
+	# The window and the terminal view get packages of their own, so that a PC with only the daemon and the command
+	# needs neither GTK nor Textual.
+	for part in gui tui; do \
+		install -d debian/pardus-connector-$$part/usr/bin debian/pardus-connector-$$part/$(PACKAGES)/pardus_connector && \
+		mv debian/pardus-connector/$(PACKAGES)/pardus_connector/$$part debian/pardus-connector-$$part/$(PACKAGES)/pardus_connector/ && \
+		mv debian/pardus-connector/usr/bin/pardus-connector-$$part debian/pardus-connector-$$part/usr/bin/ || exit 1; \
+	done
 
 # The daemon is started at once and restarted after an upgrade; its connections stay up meanwhile.
 # The timer starts pardus-connector-renew.service, and the daemon pardus-connector-samba-password.service; neither

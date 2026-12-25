@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-25 21:23+0300\n"
+"POT-Creation-Date: 2026-12-25 23:16+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -152,8 +152,8 @@ msgstr "{name} için değil, {names} için verilmiş"
 msgid "a part of the certificate can't be read"
 msgstr "sertifikanın bir bölümü okunamıyor"
 
-#: src/pardus_connector/cli/app.py src/pardus_connector/gui/editor.py
-#: src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/app.py src/pardus_connector/frontends/filling.py
+#: src/pardus_connector/gui/window.py src/pardus_connector/tui/main.py
 msgid "Working; a login can take a minute or two…"
 msgstr "Çalışıyor; oturum açma bir iki dakika sürebilir…"
 
@@ -215,7 +215,7 @@ msgstr "BAĞLAYICI"
 msgid "STATUS"
 msgstr "DURUM"
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/sidebar.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/pages.py
 #, python-brace-format
 msgid "{state} (broken file)"
 msgstr "{state} (dosyası bozuk)"
@@ -330,7 +330,7 @@ msgstr "Profil kaydedildi; pardus-connector, sertifikasını her gün yeniden is
 msgid "The profile is stored. Correct it with `pardus-connector change`, or remove it with `pardus-connector delete`."
 msgstr "Profil kaydedildi. `pardus-connector change` ile düzeltin ya da `pardus-connector delete` ile silin."
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Created profile {name} for {owner}."
 msgstr "{name} profili oluşturuldu. Kimin için: {owner}."
@@ -361,7 +361,7 @@ msgstr "bilinmeyen ayar"
 msgid "a stored secret can only be replaced, not cleared: {name}"
 msgstr "kayıtlı bir gizli bilgi kaldırılamaz, yalnızca değiştirilebilir: {name}"
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Changed profile {name}."
 msgstr "{name} profili değiştirildi."
@@ -375,12 +375,12 @@ msgstr "{name} profili zaten böyleydi."
 msgid "Apply a stored profile again."
 msgstr "Kayıtlı bir profili yeniden uygular."
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Applied profile {name}."
 msgstr "{name} profili uygulandı."
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Profile {name} is up to date."
 msgstr "{name} profili güncel."
@@ -389,12 +389,12 @@ msgstr "{name} profili güncel."
 msgid "Try to connect with a profile now."
 msgstr "Bir profille şimdi bağlanmayı dener."
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Connected with profile {name}."
 msgstr "{name} profiliyle bağlanıldı."
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "The network of profile {name} isn't there: the cable is out, or the Wi-Fi network is out of range."
 msgstr "{name} profilinin ağı yok: kablo takılı değil ya da kablosuz ağ kapsama alanı dışında."
@@ -415,7 +415,7 @@ msgstr "burada kimseye sorulamaz; profili silmek için --yes kullanın"
 msgid "Nothing was deleted."
 msgstr "Hiçbir şey silinmedi."
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Deleted profile {name}."
 msgstr "{name} profili silindi."
@@ -644,7 +644,7 @@ msgid "Not checked, because that needs an administrator: {names}"
 msgstr "Yönetici gerektirdiği için denetlenmedi: {names}"
 
 #: src/pardus_connector/cli/commands.py src/pardus_connector/daemon/service.py
-#: src/pardus_connector/gui/editor.py src/pardus_connector/profiles.py
+#: src/pardus_connector/frontends/filling.py src/pardus_connector/profiles.py
 #, python-brace-format
 msgid "no connector named {connector} is installed"
 msgstr "{connector} adında bir bağlayıcı kurulu değil"
@@ -678,7 +678,8 @@ msgstr "Yeni profiller için bir yöneticinin belirledikleri:"
 msgid "the domain controller must be a host name, such as dc1.example.org"
 msgstr "etki alanı denetleyicisi bir sunucu adı olmalıdır, örneğin dc1.example.org"
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/cli/commands.py
+#: src/pardus_connector/frontends/filling.py
 #, python-brace-format
 msgid "The missing settings of the CA couldn't be looked up: {reason}"
 msgstr "CA'nın eksik ayarları Active Directory'den alınamadı: {reason}"
@@ -688,16 +689,19 @@ msgstr "CA'nın eksik ayarları Active Directory'den alınamadı: {reason}"
 msgid "Active Directory has more than one that fits; choose with {option}: {options}. `pardus-connector certificate authorities` shows them."
 msgstr "Active Directory'de birden fazla uygun seçenek var; {option} ile seçin: {options}. Bunları `pardus-connector certificate authorities` gösterir."
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/cli/commands.py
+#: src/pardus_connector/frontends/filling.py
 msgid "Active Directory lists no CA that fits, or this PC may not see it. `pardus-connector certificate authorities --all` shows what there is."
 msgstr "Active Directory'de uygun bir CA yok ya da bu bilgisayarın onu görme izni yok. Var olanları `pardus-connector certificate authorities --all` gösterir."
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/cli/commands.py
+#: src/pardus_connector/frontends/filling.py
 #, python-brace-format
 msgid "Found in Active Directory, at {controller}:"
 msgstr "Active Directory'de bulunanlar ({controller}):"
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/cli/commands.py
+#: src/pardus_connector/frontends/filling.py
 msgid "Whether this PC may use the template is only known for sure when it asks the CA."
 msgstr "Bu bilgisayarın şablonu kullanma izni olup olmadığı ancak CA'dan sertifika istendiğinde kesinleşir."
 
@@ -713,7 +717,7 @@ msgstr "Bu ayarlar kullanılsın mı?"
 msgid "Nothing was stored. You can give your own with the options."
 msgstr "Hiçbir şey kaydedilmedi. Kendi ayarlarınızı seçeneklerle verebilirsiniz."
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Delete profile {name}, {network}, for {owner}?"
 msgstr "{name} profili silinsin mi? Ağ: {network}, kimin için: {owner}"
@@ -732,6 +736,7 @@ msgid "Status: {status}"
 msgstr "Durum: {status}"
 
 #: src/pardus_connector/cli/__main__.py src/pardus_connector/gui/__main__.py
+#: src/pardus_connector/tui/__main__.py
 #, python-brace-format
 msgid "Warning: {file}: {problem}"
 msgstr "Uyarı: {file}: {problem}"
@@ -971,7 +976,7 @@ msgid "must be a name, not an IP address: pardus-connector logs in there with Ke
 msgstr "IP adresi değil, ad olmalı: pardus-connector oraya Kerberos ile giriş yapar, Kerberos da adlarla çalışır"
 
 #: src/pardus_connector/connectors/certificate.py
-#: src/pardus_connector/gui/details.py
+#: src/pardus_connector/gui/details.py src/pardus_connector/tui/details.py
 msgid "Certificate"
 msgstr "Sertifika"
 
@@ -1520,6 +1525,121 @@ msgstr "Şablon: bilgisayarın ağa girişine uygun olan yok"
 msgid "Doesn't fit: {template}: {reasons}"
 msgstr "Uygun değil: {template}: {reasons}"
 
+#: src/pardus_connector/frontends/desk.py
+msgid "Try again"
+msgstr "Yeniden dene"
+
+#: src/pardus_connector/frontends/desk.py
+#: src/pardus_connector/frontends/filling.py
+#: src/pardus_connector/frontends/pages.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/tui/main.py
+msgid "Reading…"
+msgstr "Okunuyor…"
+
+#: src/pardus_connector/frontends/desk.py
+msgid "There are no profiles yet. A profile tells this PC how to log in to a network."
+msgstr "Henüz profil yok. Profil, bu bilgisayarın bir ağda nasıl oturum açacağını belirler."
+
+#: src/pardus_connector/frontends/desk.py
+#: src/pardus_connector/frontends/filling.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/tui/main.py
+msgid "New profile"
+msgstr "Yeni profil"
+
+#: src/pardus_connector/frontends/desk.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/tui/main.py
+msgid "Delete"
+msgstr "Sil"
+
+#: src/pardus_connector/frontends/desk.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/tui/dialogs.py src/pardus_connector/tui/editor.py
+#: src/pardus_connector/tui/main.py
+msgid "Cancel"
+msgstr "İptal"
+
+#: src/pardus_connector/frontends/desk.py
+#, python-brace-format
+msgid "Profile {name} is stored, but it doesn't work yet: {reason}"
+msgstr "{name} profili kaydedildi, ama henüz çalışmıyor: {reason}"
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Looking for networks…"
+msgstr "Ağlar aranıyor…"
+
+#: src/pardus_connector/frontends/filling.py
+#, python-brace-format
+msgid "Change {name}"
+msgstr "{name} profilini değiştir"
+
+#: src/pardus_connector/frontends/filling.py
+#: src/pardus_connector/frontends/pages.py
+msgid "Network"
+msgstr "Ağ"
+
+#: src/pardus_connector/frontends/filling.py
+#: src/pardus_connector/frontends/pages.py
+msgid "For"
+msgstr "Kimin için"
+
+#: src/pardus_connector/frontends/filling.py
+#: src/pardus_connector/frontends/pages.py
+msgid "Connector"
+msgstr "Bağlayıcı"
+
+#: src/pardus_connector/frontends/filling.py
+msgid "The way to log in to the network."
+msgstr "Ağda oturum açma yolu."
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Name"
+msgstr "Ad"
+
+#: src/pardus_connector/frontends/filling.py
+msgid "What pardus-connector calls the profile: letters without accents, digits, '.', '_' and '-'."
+msgstr "Profilin pardus-connector'daki adı: Türkçeye özgü olmayan harfler, rakamlar, '.', '_' ve '-'."
+
+#: src/pardus_connector/frontends/filling.py
+#, python-brace-format
+msgid "{network}: the cable is out"
+msgstr "{network}: kablo takılı değil"
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Another Wi-Fi network…"
+msgstr "Başka bir kablosuz ağ…"
+
+#: src/pardus_connector/frontends/filling.py
+#, python-brace-format
+msgid "{user} (you)"
+msgstr "{user} (siz)"
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Saving it needs an administrator's password."
+msgstr "Kaydetmek için bir yöneticinin parolası gerekir."
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Active Directory may know the settings of the CA. Looking them up needs an administrator's password."
+msgstr "CA'nın ayarları Active Directory'de kayıtlı olabilir. Aramak için bir yöneticinin parolası gerekir."
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Look them up"
+msgstr "Ayarları ara"
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Asking Active Directory…"
+msgstr "Active Directory'ye soruluyor…"
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Choose one…"
+msgstr "Birini seçin…"
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Active Directory has more than one that fits."
+msgstr "Active Directory'de birden fazla uygun seçenek var."
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Nothing was saved. Correct what is marked."
+msgstr "Hiçbir şey kaydedilmedi. İşaretli yerleri düzeltin."
+
 #: src/pardus_connector/frontends/form.py src/pardus_connector/profiles.py
 #, python-brace-format
 msgid "must be 1 to {max} letters, digits, '.', '_' or '-', starting with a letter or digit"
@@ -1528,6 +1648,19 @@ msgstr "harf ya da rakamla başlayan, 1 ile {max} arasında harf, rakam, '.', '_
 #: src/pardus_connector/frontends/form.py
 msgid "there is already a profile with this name"
 msgstr "bu adda bir profil zaten var"
+
+#: src/pardus_connector/frontends/inputs.py
+#, python-brace-format
+msgid "Default: {value}"
+msgstr "Varsayılan: {value}"
+
+#: src/pardus_connector/frontends/inputs.py
+msgid "Leave it empty to keep the stored one."
+msgstr "Kayıtlı olan kalsın istiyorsanız boş bırakın."
+
+#: src/pardus_connector/frontends/inputs.py
+msgid "Not chosen"
+msgstr "Seçilmedi"
 
 #: src/pardus_connector/frontends/notices.py
 #, python-brace-format
@@ -1638,6 +1771,22 @@ msgstr "kilitli"
 #, python-brace-format
 msgid "Warning: {name} differs from what an administrator locked: {settings}. It keeps working, and gets the locked values the next time it is changed."
 msgstr "Uyarı: {name}, bir yöneticinin kilitlediği değerlerden farklı: {settings}. Çalışmaya devam eder ve bir sonraki değişikliğinde kilitli değerleri alır."
+
+#: src/pardus_connector/frontends/pages.py
+msgid "Showing the settings needs your password."
+msgstr "Ayarları göstermek için parolanız gerekiyor."
+
+#: src/pardus_connector/frontends/pages.py
+msgid "Only administrators can see the settings of this profile."
+msgstr "Bu profilin ayarlarını yalnızca yöneticiler görebilir."
+
+#: src/pardus_connector/frontends/pages.py
+msgid "This profile has no settings."
+msgstr "Bu profilin ayarı yok."
+
+#: src/pardus_connector/frontends/pages.py
+msgid "Unknown network"
+msgstr "Bilinmeyen ağ"
 
 #: src/pardus_connector/frontends/policies.py
 msgid "an organizational unit of this PC takes no policies from above"
@@ -1809,6 +1958,14 @@ msgstr "kullanıcılar"
 msgid "This needs a password that wasn't given, or you aren't allowed to do it."
 msgstr "Bunun için gereken parola girilmedi ya da bunu yapma izniniz yok."
 
+#: src/pardus_connector/frontends/texts.py
+msgid "from Active Directory"
+msgstr "Active Directory'den"
+
+#: src/pardus_connector/frontends/texts.py
+msgid "stored by pardus-connector"
+msgstr "pardus-connector tarafından saklanıyor"
+
 #: src/pardus_connector/group_policy/networks.py
 msgid "it doesn't use 802.1X, so pardus-connector has nothing to do for it"
 msgstr "802.1X kullanmıyor; bu yüzden pardus-connector'ın yapacağı bir şey yok"
@@ -1931,51 +2088,24 @@ msgid "Active Directory has nothing that fits for: {names}. The settings file on
 msgstr "Active Directory'de şunlar için uygun bir şey yok: {names}. Bunlar, bu bilgisayardaki ayar dosyasında [defaults {connector}] bölümünde belirtilebilir"
 
 #: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
-msgid "Network"
-msgstr "Ağ"
-
-#: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
-msgid "For"
-msgstr "Kimin için"
-
-#: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
-msgid "Connector"
-msgstr "Bağlayıcı"
-
-#: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/tui/details.py
 msgid "Profile"
 msgstr "Profil"
 
 #: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/tui/details.py src/pardus_connector/tui/editor.py
 msgid "Settings"
 msgstr "Ayarlar"
 
-#: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
-#: src/pardus_connector/gui/window.py
-msgid "Reading…"
-msgstr "Okunuyor…"
-
-#: src/pardus_connector/gui/details.py
-msgid "This profile has no settings."
-msgstr "Bu profilin ayarı yok."
-
-#: src/pardus_connector/gui/details.py
-msgid "Showing the settings needs your password."
-msgstr "Ayarları göstermek için parolanız gerekiyor."
-
-#: src/pardus_connector/gui/details.py
-msgid "Only administrators can see the settings of this profile."
-msgstr "Bu profilin ayarlarını yalnızca yöneticiler görebilir."
-
-#: src/pardus_connector/gui/details.py
+#: src/pardus_connector/gui/details.py src/pardus_connector/tui/details.py
 msgid "Show the settings"
 msgstr "Ayarları göster"
 
-#: src/pardus_connector/gui/details.py
+#: src/pardus_connector/gui/details.py src/pardus_connector/tui/details.py
 msgid "The network refused the login. If your password changed, enter the new one here."
 msgstr "Ağ, oturum açma isteğini reddetti. Parolanız değiştiyse yenisini buraya girin."
 
-#: src/pardus_connector/gui/details.py
+#: src/pardus_connector/gui/details.py src/pardus_connector/tui/details.py
 msgid "Save and connect"
 msgstr "Kaydet ve bağlan"
 
@@ -1983,122 +2113,31 @@ msgstr "Kaydet ve bağlan"
 msgid "New password"
 msgstr "Yeni parola"
 
-#: src/pardus_connector/gui/details.py
-msgid "from Active Directory"
-msgstr "Active Directory'den"
-
-#: src/pardus_connector/gui/details.py
-msgid "stored by pardus-connector"
-msgstr "pardus-connector tarafından saklanıyor"
-
-#: src/pardus_connector/gui/editor.py
+#: src/pardus_connector/gui/editor.py src/pardus_connector/tui/editor.py
 msgid "The Wi-Fi network's name"
 msgstr "Kablosuz ağın adı"
 
-#: src/pardus_connector/gui/editor.py
-msgid "The way to log in to the network."
-msgstr "Ağda oturum açma yolu."
-
-#: src/pardus_connector/gui/editor.py
-msgid "What pardus-connector calls the profile: letters without accents, digits, '.', '_' and '-'."
-msgstr "Profilin pardus-connector'daki adı: Türkçeye özgü olmayan harfler, rakamlar, '.', '_' ve '-'."
-
-#: src/pardus_connector/gui/editor.py
-msgid "Name"
-msgstr "Ad"
-
-#: src/pardus_connector/gui/editor.py
-msgid "Look them up"
-msgstr "Ayarları ara"
-
-#: src/pardus_connector/gui/editor.py src/pardus_connector/gui/window.py
-msgid "New profile"
-msgstr "Yeni profil"
-
-#: src/pardus_connector/gui/editor.py
-#, python-brace-format
-msgid "Change {name}"
-msgstr "{name} profilini değiştir"
-
-#: src/pardus_connector/gui/editor.py src/pardus_connector/gui/window.py
-msgid "Cancel"
-msgstr "İptal"
-
-#: src/pardus_connector/gui/editor.py
+#: src/pardus_connector/gui/editor.py src/pardus_connector/tui/editor.py
+#: src/pardus_connector/tui/main.py
 msgid "Save"
 msgstr "Kaydet"
 
-#: src/pardus_connector/gui/editor.py
-msgid "Looking for networks…"
-msgstr "Ağlar aranıyor…"
-
-#: src/pardus_connector/gui/editor.py
-#, python-brace-format
-msgid "{network}: the cable is out"
-msgstr "{network}: kablo takılı değil"
-
-#: src/pardus_connector/gui/editor.py
-msgid "Another Wi-Fi network…"
-msgstr "Başka bir kablosuz ağ…"
-
-#: src/pardus_connector/gui/editor.py
-#, python-brace-format
-msgid "{user} (you)"
-msgstr "{user} (siz)"
-
-#: src/pardus_connector/gui/editor.py
-msgid "Saving it needs an administrator's password."
-msgstr "Kaydetmek için bir yöneticinin parolası gerekir."
-
-#: src/pardus_connector/gui/editor.py
+#: src/pardus_connector/gui/editor.py src/pardus_connector/tui/editor.py
 msgid "This connector has no settings."
 msgstr "Bu bağlayıcının ayarı yok."
-
-#: src/pardus_connector/gui/editor.py
-msgid "Active Directory may know the settings of the CA. Looking them up needs an administrator's password."
-msgstr "CA'nın ayarları Active Directory'de kayıtlı olabilir. Aramak için bir yöneticinin parolası gerekir."
-
-#: src/pardus_connector/gui/editor.py
-msgid "Asking Active Directory…"
-msgstr "Active Directory'ye soruluyor…"
-
-#: src/pardus_connector/gui/editor.py
-msgid "Choose one…"
-msgstr "Birini seçin…"
-
-#: src/pardus_connector/gui/editor.py
-msgid "Active Directory has more than one that fits."
-msgstr "Active Directory'de birden fazla uygun seçenek var."
-
-#: src/pardus_connector/gui/editor.py
-msgid "Nothing was saved. Correct what is marked."
-msgstr "Hiçbir şey kaydedilmedi. İşaretli yerleri düzeltin."
 
 #: src/pardus_connector/gui/inputs.py
 #, python-brace-format
 msgid "Remove the file: {setting}"
 msgstr "Dosyayı kaldır: {setting}"
 
-#: src/pardus_connector/gui/inputs.py
+#: src/pardus_connector/gui/inputs.py src/pardus_connector/tui/editor.py
 msgid "Choose a file…"
 msgstr "Dosya seçin…"
 
-#: src/pardus_connector/gui/inputs.py
-#, python-brace-format
-msgid "Default: {value}"
-msgstr "Varsayılan: {value}"
-
-#: src/pardus_connector/gui/inputs.py
+#: src/pardus_connector/gui/inputs.py src/pardus_connector/tui/editor.py
 msgid "Locked by an administrator"
 msgstr "Bir yönetici kilitledi"
-
-#: src/pardus_connector/gui/inputs.py
-msgid "Leave it empty to keep the stored one."
-msgstr "Kayıtlı olan kalsın istiyorsanız boş bırakın."
-
-#: src/pardus_connector/gui/inputs.py
-msgid "Not chosen"
-msgstr "Seçilmedi"
 
 #: src/pardus_connector/gui/__main__.py
 #, python-brace-format
@@ -2113,42 +2152,21 @@ msgstr "Burada pencerenin gösterilebileceği bir ekran yok. Uçbirimde `pardus-
 msgid "Networks and profiles"
 msgstr "Ağlar ve profiller"
 
-#: src/pardus_connector/gui/sidebar.py
-msgid "Unknown network"
-msgstr "Bilinmeyen ağ"
-
-#: src/pardus_connector/gui/window.py
+#: src/pardus_connector/gui/window.py src/pardus_connector/tui/main.py
 msgid "Connect now"
 msgstr "Şimdi bağlan"
 
-#: src/pardus_connector/gui/window.py
+#: src/pardus_connector/gui/window.py src/pardus_connector/tui/main.py
 msgid "Apply again"
 msgstr "Yeniden uygula"
 
-#: src/pardus_connector/gui/window.py
+#: src/pardus_connector/gui/window.py src/pardus_connector/tui/main.py
 msgid "Change"
 msgstr "Değiştir"
 
 #: src/pardus_connector/gui/window.py
-msgid "Delete"
-msgstr "Sil"
-
-#: src/pardus_connector/gui/window.py
 msgid "Close the message"
 msgstr "İletiyi kapat"
-
-#: src/pardus_connector/gui/window.py
-msgid "Try again"
-msgstr "Yeniden dene"
-
-#: src/pardus_connector/gui/window.py
-msgid "There are no profiles yet. A profile tells this PC how to log in to a network."
-msgstr "Henüz profil yok. Profil, bu bilgisayarın bir ağda nasıl oturum açacağını belirler."
-
-#: src/pardus_connector/gui/window.py
-#, python-brace-format
-msgid "Profile {name} is stored, but it doesn't work yet: {reason}"
-msgstr "{name} profili kaydedildi, ama henüz çalışmıyor: {reason}"
 
 #: src/pardus_connector/presets.py
 #, python-brace-format
@@ -2225,3 +2243,49 @@ msgstr "burada yalnızca [general] language ayarlanabilir; yok sayılanlar: {set
 #: src/pardus_connector/settings.py
 msgid "language must be auto, en or tr"
 msgstr "language auto, en veya tr olmalı"
+
+#: src/pardus_connector/tui/dialogs.py
+msgid "Folder above"
+msgstr "Üst klasör"
+
+#: src/pardus_connector/tui/dialogs.py
+msgid "OK"
+msgstr "Tamam"
+
+#: src/pardus_connector/tui/dialogs.py
+msgid "Whose password"
+msgstr "Kimin parolası"
+
+#: src/pardus_connector/tui/dialogs.py
+#, python-brace-format
+msgid "Password of {user}"
+msgstr "{user} parolası"
+
+#: src/pardus_connector/tui/dialogs.py
+msgid "Checking…"
+msgstr "Denetleniyor…"
+
+#: src/pardus_connector/tui/dialogs.py
+msgid "That wasn't right. Try again."
+msgstr "Parola yanlış. Yeniden deneyin."
+
+#: src/pardus_connector/tui/editor.py
+msgid "Remove the file"
+msgstr "Dosyayı kaldır"
+
+#: src/pardus_connector/tui/__main__.py
+msgid "There is no terminal here to show the view in. For scripts, use `pardus-connector`."
+msgstr "Burada ekranın gösterilebileceği bir uçbirim yok. Betiklerde `pardus-connector` komutunu kullanın."
+
+#: src/pardus_connector/tui/__main__.py
+#, python-brace-format
+msgid "The view needs Textual and GLib for Python, from the packages python3-textual and python3-gi: {reason}"
+msgstr "Bu ekran için Python'da Textual ve GLib gerekiyor; python3-textual ve python3-gi paketlerinde bulunur: {reason}"
+
+#: src/pardus_connector/tui/main.py
+msgid "Back to the list"
+msgstr "Listeye dön"
+
+#: src/pardus_connector/tui/main.py
+msgid "Quit"
+msgstr "Çık"

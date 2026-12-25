@@ -3,21 +3,24 @@
 import dataclasses
 import os
 import pwd
+import threading
 
 from fakes import Dummy, FakeBackend, MachineOnly
 
-from pardus_connector.backends import Network, Target
+from pardus_connector.backends import Network, State, Status, Target
 from pardus_connector.client import Directory, DnsName, ProfileInfo
-from pardus_connector.connectors import Field, FieldKind
+from pardus_connector.connectors import Field, FieldKind, Scope
 from pardus_connector.connectors.ca import CA_FIELDS
 from pardus_connector.daemon import wire
-from pardus_connector.errors import InvalidProfile
+from pardus_connector.errors import AccessDenied, InvalidProfile
 from pardus_connector.group_policy.reader import PolicyReport
 from pardus_connector.presets import Presets
-from pardus_connector.profiles import Profiles, one_per_field
+from pardus_connector.profiles import Profile, Profiles, one_per_field
 from pardus_connector.samba_password import SambaCopy, SambaSetting
 
 SECRET = "s3cret-pass"
+CABLE, CORP = Target.wired("eno1"), Target.wifi("Corp")
+FINE, REFUSED = Status(State.CONNECTED), Status(State.FAILED, "the login was refused", refused=True)
 ME = pwd.getpwuid(os.getuid()).pw_name
 
 
@@ -179,3 +182,69 @@ class FakeClient:
         self._called("fix_samba_password")
         self.samba_fixes += 1
         return True
+
+
+# --- for the front ends that fill the screen: the GUI and the TUI ----------------------------------------------
+
+
+class FrontendClient(FakeClient):
+    """Counts passwords: ``asked_for`` has each call that an administrator's password would be needed for."""
+
+    def __init__(self):
+        super().__init__()
+        self.statuses = {}
+        self.asked_for = []
+        self.handlers = []
+        self.going_on = threading.Event()  # what takes a while waits for it
+        self.going_on.set()
+        self.store.status = lambda profile: self.statuses.get(getattr(profile, "name", profile), FINE)
+
+    def on_changed(self, handler):
+        self.handlers.append(handler)
+        return lambda: self.handlers.remove(handler)
+
+    def _needs(self, name, what):
+        if not any(info.name == name and info.own for info in FakeClient.profiles(self)):
+            self.asked_for.append(what)
+
+    def read(self, name):
+        self._needs(name, "read")
+        return super().read(name)
+
+    def connect(self, name):
+        self.going_on.wait(10)
+        return super().connect(name)
+
+
+class Quiet:
+    """The client that never has anybody asked for a password."""
+
+    def __init__(self, client):
+        self._client = client
+        self.refused = []
+
+    def __getattr__(self, name):
+        return getattr(self._client, name)
+
+    def read(self, name):
+        if not any(info.name == name and info.own for info in self._client.profiles()):
+            self.refused.append(name)
+            raise AccessDenied
+        return self._client.read(name)
+
+
+class Asking:
+    """The other client. ``calls`` has everything it was used for, as each of these may ask somebody for a password."""
+
+    def __init__(self, client):
+        self._client = client
+        self.calls = []
+
+    def __getattr__(self, name):
+        self.calls.append(name)
+        return getattr(self._client, name)
+
+
+def store(client, name="office", target=CABLE, user=ME, scope=Scope.USER, **settings):
+    settings = {"identity": "alice", "password": SECRET, **settings}
+    client.store.save(Profile(name=name, target=target, scope=scope, user=user, connector="dummy", settings=settings))

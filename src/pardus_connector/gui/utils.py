@@ -6,14 +6,16 @@ from pardus_connector.utils import Fixer as _Fixer
 
 # The name of the program for the desktop. Its menu entry and its icon are called the same, so that they are found.
 APP_ID = "tr.org.pardus.connector.gui"
-# What it is called in the menu (Q95), in every language.
-APP_NAME = "Pardus Connector"
 
 # The window's size at first, and the list's width, in pixels.
 WINDOW_SIZE = (900, 640)
 LIST_WIDTH = 270
 # The spaces between things that belong together, between others, and around a page.
 SMALL, SPACE, MARGIN = 6, 12, 24
+
+# After so many new objects, Python looks for those that nobody needs any more. A form with its settings makes some
+# thousands, and looking through all of them takes about 25 ms.
+OBJECTS_MAX = 10_000
 
 # The icons, by names that every icon theme has or takes from Adwaita, which GTK brings.
 NETWORK_ICONS = {TargetKind.WIRED: "network-wired-symbolic", TargetKind.WIFI: "network-wireless-symbolic"}

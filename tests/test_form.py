@@ -209,7 +209,7 @@ def test_everything_that_is_wrong_is_marked_at_once(client):
     form = form_for(client, connector="dummy")
     form.name = "no/name"
     form.give("password", " with spaces ")
-    result = save(client, form)
+    result = save(client, form, client)
     assert not result.stored and result.error is None and "save" not in client.calls
     assert messages(result.marks) == {
         "name": "must be 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit",
@@ -223,20 +223,20 @@ def test_what_only_the_daemon_can_tell(client, monkeypatch):
     monkeypatch.setattr(client, "check", lambda profile: [Problem("ca_cert", "from the daemon"), Problem("identity", "from the daemon")])
     form = form_for(client, connector="dummy")
     form.target, form.name = CABLE, "office"
-    assert messages(save(client, form).marks) == {"identity": "required", "password": "required", "ca_cert": "from the daemon"}
+    assert messages(save(client, form, client).marks) == {"identity": "required", "password": "required", "ca_cert": "from the daemon"}
 
 
 def test_nobody_types_a_password_for_a_form_with_a_mistake(client):
     form = new(client, identity=None)
     form.choose_owner(MACHINE)
-    assert messages(save(client, form).marks) == {"identity": "required"}
+    assert messages(save(client, form, client).marks) == {"identity": "required"}
     assert client.calls == []
 
 
 def test_the_daemon_not_answering_leaves_what_is_known(client):
     form = new(client, identity=None)
     client.fail = AccessDenied()
-    assert messages(save(client, form).marks) == {"identity": "required"}
+    assert messages(save(client, form, client).marks) == {"identity": "required"}
 
 
 def test_names(client):
@@ -279,7 +279,7 @@ def test_nothing_is_saved_while_the_administrators_file_is_wrong(client):
     form = form_for(client, connector="from-ca")
     assert form.defaults.problems
     form.target = CABLE
-    result = save(client, form)
+    result = save(client, form, client)
     assert any(place is Place.FORM for place, _ in result.marks) and client.calls == []
 
 
@@ -288,7 +288,7 @@ def test_nothing_is_saved_while_the_administrators_file_is_wrong(client):
 
 def test_save_a_new_profile(client):
     form = new(client)
-    assert save(client, form).stored and client.calls == ["save"]
+    assert save(client, form, client).stored and client.calls == ["save"]
     (sent,) = client.sent
     assert sent == Profile(name="office", target=CABLE, scope=Scope.USER, user=ME, connector="dummy", settings=sent.settings)
     assert sent.settings == {"identity": "alice", "password": SECRET}
@@ -298,7 +298,7 @@ def test_an_empty_password_keeps_the_stored_one(client):
     form = form_for(client, store(client))
     assert form.has_stored("password") and not form.has_stored("identity")
     form.give("identity", "bob")
-    assert save(client, form).stored
+    assert save(client, form, client).stored
     assert "password" not in client.sent[-1].settings
     assert client.backend.profiles[CABLE, MINE].password == SECRET and client.backend.profiles[CABLE, MINE].identity == "bob"
     form.open(form.connectors["colourful"], Defaults())
@@ -309,7 +309,7 @@ def test_the_daemons_problems_are_marked(client):
     store(client, "pc", owner=MACHINE)
     form = new(client)
     form.choose_owner(MACHINE)
-    result = save(client, form)
+    result = save(client, form, client)
     assert not result.stored and messages(result.marks) == {"target": "this network already has a machine profile: pc"}
 
 
@@ -322,17 +322,17 @@ def test_a_new_profile_stays_after_a_failed_login(client, monkeypatch, error):
         raise error
 
     monkeypatch.setattr(client, "save", failing)
-    result = save(client, new(client))
+    result = save(client, new(client), client)
     assert result.stored and result.error is error
     form = form_for(client, client.read("office"))
-    result = save(client, form)
+    result = save(client, form, client)
     assert not result.stored and result.error is error  # a changed one is as it was before
 
 
 def test_other_errors(client):
     form = new(client)
     client.fail = AccessDenied()
-    result = save(client, form)
+    result = save(client, form, client)
     assert not result.stored and result.error is client.fail and not result.marks
 
 
@@ -355,7 +355,7 @@ def test_look_up(client):
     assert not form.look_up(directory).open
     assert form.missing_from_directory() == []
     assert form.settings()["issuer"] == b"PEM\n" and form.wrong() == {}
-    assert save(client, form).stored
+    assert save(client, form, client).stored
 
 
 # --- after the network refused somebody (Q70) ------------------------------------------------------------------------------
@@ -401,11 +401,11 @@ def test_a_new_password_brings_what_was_locked_since(client):
     profile = store(client)
     root_utils.SETTINGS_FILE.write_text("[defaults]\nidentity = locked\n[locked]\nsettings = identity\n")
     form = with_secrets(form_for(client, profile), {"password": "new"})
-    assert save(client, form).stored
+    assert save(client, form, client).stored
     assert client.sent[-1].settings == {"identity": "locked", "password": "new"}
 
 
 def test_it_logs_no_secret(client, caplog):
     form = new(client)
-    save(client, form)
+    save(client, form, client)
     assert SECRET not in caplog.text + repr(form.profile())

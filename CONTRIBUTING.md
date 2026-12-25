@@ -102,7 +102,7 @@ pardus-connector needs PyGObject (the module `gi`), which `pip install -e .` doe
 **With the system's PyGObject**, on Pardus 25 or Debian 13. It only works with the system's own Python version, and the venv must see the system's packages:
 
 ```bash
-sudo apt install python3-venv python3-gi gir1.2-gtk-4.0 xvfb
+sudo apt install python3-venv python3-gi python3-textual gir1.2-gtk-4.0 gir1.2-polkit-1.0 xvfb
 ```
 
 ```bash
@@ -116,17 +116,17 @@ sudo apt install python3-venv python3-gi gir1.2-gtk-4.0 xvfb
 **With any other Python**, such as one from pyenv, pip compiles PyGObject. That needs a C compiler and the development files of GObject introspection, cairo and libffi:
 
 ```bash
-sudo apt install gcc pkg-config libgirepository1.0-dev libcairo2-dev libffi-dev gir1.2-gtk-4.0 xvfb
+sudo apt install gcc pkg-config libgirepository1.0-dev libcairo2-dev libffi-dev gir1.2-gtk-4.0 gir1.2-polkit-1.0 xvfb
 ```
 
-The tests of the window need GTK 4.12 or later and Xvfb, a screen that nobody sees. They start it themselves and never open a window on yours. Without them, such as on Debian 12 with its GTK 4.8, these tests are skipped; CI runs them all.
+The tests of the window need GTK 4.12 or later and Xvfb, a screen that nobody sees. They start it themselves and never open a window on yours. Without them, such as on Debian 12 with its GTK 4.8, these tests are skipped; CI runs them all. The tests of the terminal view need Textual, and those of its password questions also `gir1.2-polkit-1.0`. They need no terminal.
 
 ```bash
 python3 -m venv .venv
 ```
 
 ```bash
-.venv/bin/pip install -e ".[dev]" "click==8.1.8" "PyGObject==3.50.0"
+.venv/bin/pip install -e ".[dev,tui]" "click==8.1.8" "PyGObject==3.50.0" "textual==2.1.2" "rich==13.9.4"
 ```
 
 These are the versions in Pardus 25. Keep PyGObject at exactly 3.50.0: with 3.50.2, the daemon leaves every file a client sends open, and `test_no_file_stays_open` fails (#65). PyGObject 3.51 and newer also need other development files (`girepository-2.0`). The tests of the CLI don't run with Click 8.2 or newer.

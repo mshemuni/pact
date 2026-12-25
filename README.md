@@ -17,6 +17,12 @@ The window is in a package of its own, because it needs GTK 4. A PC without it h
 sudo apt install ./pardus-connector_0.3.0_all.deb ./pardus-connector-gui_0.3.0_all.deb
 ```
 
+So is the same program for a terminal, without a desktop or over SSH:
+
+```bash
+sudo apt install ./pardus-connector_0.3.0_all.deb ./pardus-connector-tui_0.3.0_all.deb
+```
+
 The daemon (`pardus-connector.service`) and the daily renewal timer (`pardus-connector-renew.timer`) are enabled and started. Until a profile is created, nothing about the network changes. pardus-connector can't be installed together with `pardus-8021x`.
 
 Upgrading restarts the daemon, and connections stay up. Removing pardus-connector (`apt remove pardus-connector`) leaves its connections, profiles and certificates, so the PC stays on the network. Purging it (`apt purge pardus-connector`) also deletes pardus-connector's own NetworkManager connections, `/etc/pardus-connector` and `/var/lib/pardus-connector`. The backups in `/var/backups/pardus-connector` always stay, also of the connections that purging deleted.
@@ -47,6 +53,18 @@ To start it from a terminal, or to see why it doesn't start:
 ```bash
 pardus-connector-gui
 ```
+
+### In a terminal
+
+`pardus-connector-tui` does the same in a text console, over SSH or in any terminal of at least 80 × 24 characters:
+
+```bash
+pardus-connector-tui
+```
+
+- The last line shows the keys that can be used now, such as `n` for a new profile. They can also be clicked. Tab goes from one field to the next, and Enter opens a list or saves. Ctrl+Q quits at any time.
+- A file's path is typed, or chosen from the folders.
+- Where no desktop can ask for a password, the program asks for it itself. Over SSH that is also your own, when you change your own profiles.
 
 ## The command `pardus-connector`
 

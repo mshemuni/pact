@@ -24,6 +24,9 @@ pardus-connector (0.3.0) unstable; urgency=medium
     window for the profiles. Users create, change and delete their own profile
     in it without an administrator's password, and enter the new password after
     the network refused the old one. The main package still needs no GTK.
+  * New package pardus-connector-tui (#119): the same in a terminal, for PCs
+    without a desktop and over SSH. Where no desktop can ask for a password,
+    it asks for it itself.
   * Say why a login failed in Turkish too. Until now this part was English.
   * `pardus-connector policy` shows what Group Policy says about 802.1X for this
     PC, and which profiles it would give (#125). It changes nothing.
