@@ -190,7 +190,7 @@ def test_connectors(cli):
     assert "machine-only" in cli("connectors").out
     out = cli("connectors", "colourful").out
     assert "colour (red, blue): Colour. [required]" in out
-    assert "pin (secret): PIN." in out
+    assert "private_key_password (secret): PIN." in out
     assert cli("connectors", "nope").code == 2
 
 

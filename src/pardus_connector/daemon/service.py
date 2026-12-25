@@ -766,6 +766,8 @@ class Service:
                 if password is not None and isinstance(error, CommandFailed):  # such as while NetworkManager starts
                     with self._logins_lock:
                         self._logins.setdefault(person.uid, (password, until))  # the next event tries again
+            except Exception:  # a mistake in a connector, such as one from another package: the other profiles go on
+                log.exception("profile %s can't use the login of %s", profile.name, name)
 
     def _use_login(self, profile: Profile, login: Login) -> None:
         """Store somebody's login in the profile's connection. A connection that works isn't interrupted.

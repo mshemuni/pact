@@ -40,14 +40,15 @@ def main() -> int:
 
 
 def is_used() -> bool:
-    """Whether there is a profile that uses the login."""
+    """Whether there is a profile that uses the login. Those of connectors from other packages say so in their file (#122)."""
     for path in Path(utils.PROFILE_DIR).glob(f"*{utils.PROFILE_SUFFIX}"):
         parser = configparser.ConfigParser(interpolation=None)
         try:
             parser.read_string(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, configparser.Error):
             continue  # the daemon reports it
-        if parser.get(utils.PROFILE_SECTION, "connector", fallback="").strip() == utils.DOMAIN_LOGIN:
+        connector, mark = (parser.get(utils.PROFILE_SECTION, key, fallback="").strip() for key in ("connector", utils.LOGIN_KEY))
+        if connector == utils.DOMAIN_LOGIN or mark == "yes":
             return True
     return False
 

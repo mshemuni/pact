@@ -1,0 +1,2 @@
+# pardus-connector looks for connectors when its service starts. This has it restart.
+activate-noawait pardus-connector-connectors

@@ -44,6 +44,9 @@ INNER_METHODS = {
     EapMethod.TTLS: {InnerMethod.PAP, InnerMethod.MSCHAPV2},
 }
 
+# What a connector can call its secrets: as EapSettings does, because the backend's profile is the only place they are kept.
+SECRET_NAMES = ("password", "private_key_password")
+
 # Which setting of the Certificate connector a finding about each part of a client certificate is reported on.
 FIELD_OF_PART = {
     Part.CERTIFICATE: "client_cert",

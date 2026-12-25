@@ -111,6 +111,21 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./out/pardus-connector-tui_*.deb >/dev/null
           pardus-connector-tui </dev/null 2>&1 | grep "There is no terminal"
           python3 -I -c 'import pardus_connector.tui.app, pardus_connector.tui.agent'
+      - name: Build the example connector's package, and install it next to pardus-connector (#122)
+        run: |
+          cp -r examples/pardus-connector-campus /home/builder/build/ && chown -R builder: /home/builder/build
+          cd /home/builder/build/pardus-connector-campus
+          DEBIAN_FRONTEND=noninteractive mk-build-deps --install --remove \
+            --tool 'apt-get -y -qq --no-install-recommends' debian/control >/dev/null
+          rm -f pardus-connector-campus-build-deps_*
+          su builder -c 'dpkg-buildpackage -us -uc -b && lintian --info --fail-on error ../pardus-connector-campus_*.deb'
+          connectors() { python3 -I -c 'from pardus_connector.connectors import discover; print(*sorted(discover()))'; }
+          if connectors | grep campus; then exit 1; fi
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ../pardus-connector-campus_*.deb | tee install.log
+          connectors | grep "campus-account campus-login"
+          grep "Processing triggers for pardus-connector " install.log  # the service would restart
+          DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq pardus-connector-campus
+          if connectors | grep campus; then exit 1; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deb

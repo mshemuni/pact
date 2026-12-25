@@ -1,0 +1,46 @@
+# Turkish texts of pardus-connector-campus, the example in pardus-connector's guide.
+msgid ""
+msgstr ""
+"Project-Id-Version: pardus-connector-campus\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/campus_connector/account.py
+msgid "Campus account"
+msgstr "Kampüs hesabı"
+
+#: src/campus_connector/account.py
+msgid "Student number"
+msgstr "Öğrenci numarası"
+
+#: src/campus_connector/account.py
+msgid "The eight digits on your student card."
+msgstr "Öğrenci kartınızdaki sekiz rakam."
+
+#: src/campus_connector/account.py
+msgid "Password"
+msgstr "Parola"
+
+#: src/campus_connector/account.py
+#, python-brace-format
+msgid "If you have a new campus password, enter it in the program Pardus Connector, or with `pardus-connector change {profile} --ask-password`."
+msgstr "Yeni bir kampüs parolanız varsa onu Pardus Connector programında ya da `pardus-connector change {profile} --ask-password` komutuyla girin."
+
+#: src/campus_connector/account.py
+#, python-brace-format
+msgid "must have {count} digits"
+msgstr "{count} rakamdan oluşmalı"
+
+#: src/campus_connector/login.py
+msgid "Campus login (single sign-on)"
+msgstr "Kampüs oturumu (tek oturum açma)"
+
+#: src/campus_connector/utils.py
+msgid "Campus"
+msgstr "Kampüs"
+
+#: src/campus_connector/utils.py
+msgid "The campus's name on the network, such as campus.example.edu."
+msgstr "Kampüsün ağdaki adı, örneğin campus.example.edu."

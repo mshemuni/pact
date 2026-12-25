@@ -32,7 +32,7 @@ class Colourful(Dummy):
     fields = (
         Field("colour", FieldKind.CHOICE, "Colour", choices=("red", "blue")),
         Field("user", FieldKind.TEXT, "Remote user", required=False),
-        Field("pin", FieldKind.TEXT, "PIN", required=False, secret=True),
+        Field("private_key_password", FieldKind.TEXT, "PIN", required=False, secret=True),
     )
 
     def build(self, settings, scope):

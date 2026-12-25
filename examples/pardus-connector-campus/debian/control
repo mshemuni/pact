@@ -1,0 +1,27 @@
+Source: pardus-connector-campus
+Section: net
+Priority: optional
+Maintainer: Example Campus <it@campus.example.edu>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-python,
+ gettext,
+ pardus-connector (>= 0.3.0) <!nocheck>,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-pytest <!nocheck>,
+ python3-setuptools,
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+
+Package: pardus-connector-campus
+Architecture: all
+Depends:
+ pardus-connector (>= 0.3.0),
+ pardus-connector (<< 0.4),
+ ${misc:Depends},
+ ${python3:Depends},
+Description: connectors for the network of a campus - example
+ Two connectors for pardus-connector: the campus account, a student number and
+ its password, and the login to the PC. The campus doesn't exist: this is the
+ example in pardus-connector's guide for developers.

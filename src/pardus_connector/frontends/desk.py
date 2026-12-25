@@ -96,7 +96,7 @@ class Desk:
 
     def _read(self, name: str | None) -> tuple[dict[str, ConnectorInfo], list[ProfileInfo], list[CertificateInfo], dict[str, Known]]:
         """Everything that is shown. ``name`` is the profile that is shown now."""
-        connectors = self.connectors or {info.name: info for info in self.quiet.connectors()}
+        connectors = {info.name: info for info in self.quiet.connectors()}  # a package can bring another one meanwhile
         profiles = self.quiet.profiles()
         try:
             certificates = self.quiet.certificates()
