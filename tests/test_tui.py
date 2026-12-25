@@ -567,6 +567,68 @@ async def test_giving_up(tui, client):
 
 
 @in_terminal
+async def test_giving_up_before_the_answers_come(tui, client, monkeypatch):
+    """#140: they are for a form that isn't there any more, and ended the program."""
+    going_on = threading.Event()
+    for name in ("networks", "defaults"):
+        monkeypatch.setattr(client, name, lambda *a, answer=getattr(client, name): (going_on.wait(10), answer(*a))[1])
+    async with tui() as person:
+        await person.pilot.press("n")
+        await person.until(lambda: "Looking for networks…" in person.text)
+        given_up = person.editor
+        await person.pilot.press("escape")
+        await person.until(lambda: person.editor is None)
+        going_on.set()
+        await person.until(lambda: not [each for each in threading.enumerate() if each.name.endswith("(work)")])
+        await person.rest()
+        assert given_up.inputs == {} and given_up.filling.waits  # it heard of none of them
+        assert (await person.open_form()).network.chosen == CABLE
+
+
+async def steps(number):
+    """Let the view go on for so many steps, which is less than it needs to draw the form."""
+    for _ in range(number):
+        await asyncio.sleep(0)
+
+
+@in_terminal
+async def test_giving_up_while_the_form_is_being_drawn(tui, client):
+    """#140: at some of these moments, Textual didn't find the parts of a list any more, and ended the program."""
+    async with tui() as person:
+        for number in range(20):
+            person.desk.create()
+            await steps(number)
+            person.desk.cancelled()
+            await person.rest()
+            assert person.app.is_running and person.editor is None, number
+
+
+@in_terminal
+async def test_other_settings_while_the_ones_before_are_being_drawn(tui, client):
+    """#140: as when the networks bring another kind of network, or somebody chooses another connector."""
+    async with tui() as person:
+        editor = await person.open_form("colourful")
+        for number in range(12):
+            editor.filling.choose_connector("dummy")
+            await person.until(lambda: "identity" in editor.inputs)
+            editor.filling.choose_connector("colourful")
+            await person.until(lambda: "colour" in editor.inputs)
+            await steps(number)
+            editor.show_settings({})
+            await person.rest()
+            assert person.app.is_running and "This connector has no settings." in person.text, number
+
+
+@pytest.mark.parametrize("number", [2, 6, 8])  # before the lists are there, and before each of their parts is filled in
+@in_terminal
+async def test_quitting_while_the_form_is_being_drawn(tui, client, number):
+    async with tui() as person:
+        person.desk.create()
+        await steps(number)
+        person.app.exit()
+
+
+@in_terminal
 async def test_nothing_can_be_given_up_while_it_is_being_saved(tui, client, monkeypatch):
     going_on, save = threading.Event(), client.save
     monkeypatch.setattr(client, "save", lambda profile: (going_on.wait(10), save(profile))[1])

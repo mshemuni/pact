@@ -11,6 +11,7 @@ from typing import Any
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.events import Mount
 from textual.widget import Widget
 from textual.widgets import Button as _Button
 from textual.widgets import Input, Select, Static
@@ -123,9 +124,22 @@ class Choice(Select[int], TakesKeyboard):
     def offer(self, options: Sequence[tuple[object, str]], value: object) -> None:
         """Have these to choose from, with ``value`` chosen. Nobody is told about that."""
         self._told = self._take(options, value)
+        if not self._is_whole:
+            return
         self.set_options(self._lines())
         self.value = self._told
         self.mutate_reactive(Choice.value)  # the same number can have another text now
+
+    @property
+    def _is_whole(self) -> bool:
+        """Whether the parts that Textual shows it with are there. When a list is removed they go first, even while it is
+        still being drawn, and Textual then ends the program because it can't find them (#140).
+        """
+        return bool(self.query("SelectCurrent #label")) and bool(self.query("SelectOverlay"))
+
+    def _on_mount(self, event: Mount) -> None:
+        if not self._is_whole:
+            event.prevent_default()  # which would fill in those parts
 
     @property
     def chosen(self) -> object:

@@ -5,9 +5,9 @@ the networks to choose from, what an administrator set, and what Active
 Directory has. It draws nothing: a ``FormView`` does.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Protocol
+from typing import Any, Protocol
 
 from pardus_connector.backends import Network, Owner, Target, TargetKind
 from pardus_connector.ca_settings import Choice
@@ -95,7 +95,20 @@ class Filling:
         self.choose_connector(self.form.first_connector())
         if self._looking:
             self._wait(self._texts.text(N_("Looking for networks…")))
-        self._worker.start(self._desk.quiet.networks, done=self._networks_found, failed=lambda error: self._networks_found([], error))
+        self._ask(self._desk.quiet.networks, done=self._networks_found, failed=lambda error: self._networks_found([], error))
+
+    @property
+    def is_open(self) -> bool:
+        """Whether the form is still there. Somebody can close it before the view is there, or before an answer (#140)."""
+        return self._desk.form is self.form
+
+    def _ask(self, function: Callable[..., Any], *arguments: object, done: Callable[[Any], None], failed: Callable[[PardusConnectorError], None]) -> None:  # fmt: skip
+        """Get something for the form. Nobody hears of it once the form is closed."""
+
+        def if_open(take: Callable[[Any], None]) -> Callable[[Any], None]:
+            return lambda answer: take(answer) if self.is_open else None
+
+        self._worker.start(function, *arguments, done=if_open(done), failed=if_open(failed))
 
     @property
     def title(self) -> str:
@@ -249,7 +262,7 @@ class Filling:
             self._answered()
             self._say(self._texts.text(N_("no connector named {connector} is installed"), connector=name))
             return
-        self._worker.start(self._desk.quiet.defaults, name, self._kind, done=show, failed=lambda error: show(Defaults(), error))
+        self._ask(self._desk.quiet.defaults, name, self._kind, done=show, failed=lambda error: show(Defaults(), error))
 
     def _show_settings(self) -> None:
         form = self.form
@@ -281,7 +294,7 @@ class Filling:
         controller = self.form.values.get("controller")
         name = str(controller) if not Connector.is_missing(controller) and Checker.is_host_name(controller) else ""
         self._lock(self._texts.text(N_("Asking Active Directory…")))
-        self._worker.start(self._desk.client.authorities, name, done=self._directory_read, failed=self._directory_not_read)
+        self._ask(self._desk.client.authorities, name, done=self._directory_read, failed=self._directory_not_read)
 
     def _directory_not_read(self, error: PardusConnectorError) -> None:
         self._unlock()
