@@ -31,6 +31,10 @@ That means **plain GTK 4 without libadwaita** *(Claude's reading of the answer)*
 
 **Proposed:** the CLI and TUI follow the same rule, because the daemon decides by who is calling, not by which front end they use (2.4).
 
+**What an administrator can do in the GUI — Decided (Q94):** everything about profiles, also the machine's and the any-user ones, after entering an administrator's password. The certificates are shown, while renewing them and `fix` stay in the CLI. The TUI (#119) covers the same.
+
+**Name in the menu — Decided (Q95):** "Pardus Connector", also in Turkish, because it is a name *(Claude's reading of the answer)*.
+
 **Proposed:** the layout follows the reference. The sidebar lists the network interfaces and profiles, and the main area shows each interface's status in sections.
 
 **Proposed (#58's implementation, Claude's choices), the CLI:**
@@ -58,6 +62,8 @@ That means **plain GTK 4 without libadwaita** *(Claude's reading of the answer)*
 
 ### 1.3 Extensibility — Decided
 Authentication methods are **connectors**. There is an abstract base connector, and pardus-connector ships concrete ones (`UserPassword`, `DirectoryService`, `SingleSignOn`, …). Other developers can write new connectors without changing pardus-connector itself.
+
+**Decided (Q99):** before version 1.0, pardus-connector promises nothing to connectors from other packages: an update may break them. The developer guide (#122) says so, and such a package depends on the versions of pardus-connector that it was tested with.
 
 ### 1.4 Existing code
 **Decided:** pardus-connector's base classes are designed around the existing code, which is known to work.
@@ -222,6 +228,8 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
 1. **Domain login**: a domain user logs in through Kerberos/SSSD, and that login is used for 802.1X.
 2. **Enrolled certificate**: a certificate obtained automatically from Active Directory Certificate Services (AD CS), or through SCEP or EST.
 
+SCEP and EST are standard ways to request a certificate, mostly from CAs other than AD CS. With AD CS nobody types a password for it: the PC asks with its computer account, or a domain user with the ticket from their login (#116). A SCEP or EST server usually wants a password with a PC's first request, and an administrator types that one when they create the profile.
+
 **Proposed:**
 - *Domain login* is user-only, because a machine has no login. Machine SSO is the enrolled-certificate kind.
 - *Domain login*: no common EAP method accepts a Kerberos ticket, so the ticket can't be handed to the supplicant directly. There are two ways around that. **Decided (Q14):** pardus-connector supports both, plus an automatic choice between them:
@@ -231,15 +239,16 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
 - *Domain login*, further proposals:
   - Each profile has a setting `password` / `certificate` / `auto`, defaulting to `auto`. `auto` uses the certificate way when the profile has an AD CS enrollment source and enrollment succeeds, and falls back to the password way otherwise.
   - The PAM hook (e.g. `pam_exec` with `expose_authtok`) hands the password only to the daemon, over its local API. The daemon accepts it only from root and never logs it. The only place it is written is that root-only profile (Q38).
-  - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking. pardus-connector's own RPC client (Q23) can use the user's ticket just as it uses the machine's; `certmonger-session` (1.8) is the other option.
+  - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking. pardus-connector's own RPC client (Q23) can use the user's ticket just as it uses the machine's. The other option, `certmonger-session`, doesn't fit (1.8). The issue is #116.
 - *Domain login*, the password way (#113), as the user approved with the draft:
   - **Decided (Q86):** the password is deleted from the NetworkManager profile at logout, and also when the daemon starts and that user isn't logged in, such as after a power cut.
   - **Decided (Q87):** a full name is sent to the network as PAM gives it. If PAM gives only `alice`, it is `alice@<domain>`, with the PC's domain unless the profile names another.
   - **Decided (Q88):** while an any-user connection holds someone's password, only that person may use it, until they log out. Otherwise another user of the PC could be on the network as them.
   - **Decided (Q89):** only the login screen and its unlock (GDM, LightDM) pass on a password, not `sudo`, `su`, SSH or polkit.
   - **Decided (Q90):** installing the package turns the PAM hook on. Without a `domain-login` profile it does nothing, and it never blocks or refuses a login.
+  - **Decided (Q91, 2026-12-25):** no fingerprint support for now, so the hook stays on `pam_exec`. That leaves a known limit on a PC that takes a fingerprint at the same login as the password (`libpam-fprintd` in `common-auth`; GDM's own fingerprint login is separate): a fingerprint gives no password, so `pam_exec` asks a domain user for one ("Password:"). Enter goes on without it, and pardus-connector then gets none. `pam-auth-update` turns the hook off where that isn't wanted.
 - **Proposed (#113's implementation)** *(Claude's choices)*:
-  - The connector is `domain-login` (`DomainLoginSSO`), a subclass of `DirectoryService` with its method and server settings, plus `domain` for Q87. It sets `from_login`: `build()` gives nothing, so the profile has no connection, and `build_from_login()` is called when somebody logs in. A connector from another package can do the same.
+  - The connector is `domain-login` (`DomainLoginSSO`), a subclass of `DirectoryService` with its method and server settings, plus `domain` for Q87. It sets `from_login`: `build()` gives nothing, so the profile has no connection, and `build_from_login()` is called when somebody logs in. A connector from another package is meant to do the same, but gets no login yet: the hook looks only for `domain-login` profiles (found 2026-12-25, #122).
   - The hook, `pardus_connector.login_hook`, calls the D-Bus method `LogIn`, which only root may call. It waits 3 seconds at most, and ends itself after 5. It looks for a `domain-login` profile before it reads the password.
   - The daemon keeps the password in memory for at most 2 minutes, until the person's session is at the screen (about 9 seconds in the lab). Only then is it written to NetworkManager. It is dropped for an account in `/etc/passwd`, or without such a profile.
   - `connection.permissions` limits the connection to the account that logged in (Q88), also where a profile is for any user. The switcher uses such a connection for that person only. If somebody else logs in meanwhile, their login replaces it, and the first person is on the machine's connection until they unlock the screen again.
@@ -249,6 +258,9 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
   - Its priority is 160: after winbind's (192) and before SSSD's (128). SSSD ends a password change with `sufficient`, so the hook must come before it to get the new password. `libpam-sss` depends on `libpam-pwquality`, which has asked for it by then. On a winbind PC nothing may have asked yet, so there the hook is skipped, and a password changed at the login screen is used from the next unlock on.
   - Removing the package takes the hook out of PAM first, and deletes connections with a login's password, as no daemon is left to do it at logout.
 - **How PAM, GDM and SSSD behave** (lab, Pardus 25.2, GDM 48, SSSD 2.10.1, 2026-12-24): `pam_exec` runs only after a right password, as root, at login and at unlock, also while the domain can't be reached. `PAM_USER` is what was typed, such as `ayse@lab.test` or `LAB\ayse`. An expired password is sent first as the old one, then as the new one, and only then does the session start.
+- *Domain login*, the certificate way (#116):
+  - **Decided (Q92):** a small program in the user's session, running as that user, asks the CA with the user's ticket. So the daemon never gets the ticket.
+  - **Decided (Q93):** a user's certificate and key stay on the PC after the logout, readable only by root. They are used only while that person is logged in.
 - *Enrolled certificate*: works for machine and user, then EAP-TLS, as in Certificate mode. Certificates must be renewed before they expire. AD CS can be reached two ways: over RPC (MS-ICPR), which every AD CS offers and which the existing code uses (1.4), or through the optional CEP/CES web services, which is all `cepces` speaks.
 - **As approved in #61, #62 and #63**, by accepting the drafted defaults *(Claude's reading of the answer)*:
   - ~~renewal starts 30 days before expiry, adjustable, or when a third of a short lifetime is left~~: replaced by #75, below;
@@ -295,6 +307,8 @@ Q26's default (an explicit admin command for the AD `dNSHostName` repair) fits t
 - SSO adds no new EAP method, only a new way to get credentials. So the SSO connectors reuse existing ones and add the step that obtains the credential:
   - `DomainLoginSSO` extends `DirectoryService`
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
+  - **Decided (Q97):** EST (#120) and SCEP (#121) are connectors of their own, next to `enrolled-certificate`, so that a form has only the settings that count.
+  - **Decided (Q98):** the password for such a server stays on the PC, readable only by root, so that the PC can get a new certificate by itself even after the old one has expired. Where it is kept is in 2.6. That has two limits (found 2026-12-25): with an expired certificate the PC must reach the server without 802.1X, such as over another network, and the server must take the same password again. The SCEP service of AD CS (NDES) by default takes one for a single request, within 60 minutes; its setting `UseSinglePassword` changes that.
 
 ### 1.7 Network types
 **Decided:** both **wired** and **wireless**.
@@ -323,8 +337,8 @@ What exists (checked 2026-12-18). Every package below is in Pardus 25's `yirmibe
 | Manage network connections | NetworkManager, through `nmcli` (Decided, 1.10) | `network-manager` 1.52 |
 | Talk to the daemon over D-Bus | Gio/GDBus through PyGObject (Decided, Q34) | `python3-gi` 3.50, `gir1.2-glib-2.0` 2.84 |
 | Join AD; machine account | realmd, adcli, SSSD, Samba winbind | `realmd` 0.17.1, `adcli` 0.9.2, `sssd` 2.10.1, `winbind` 4.22 |
-| Track and renew certificates; SCEP enrollment | certmonger, with its `scep-submit` helper | `certmonger` 0.79.20 |
-| EST enrollment | libest's `estclient` | `libest-utils` 3.2.0 |
+| Track and renew certificates; SCEP enrollment | certmonger's service; its helper `scep-submit` alone isn't enough (#121) | `certmonger` 0.79.20 |
+| EST enrollment | pardus-connector's own client (Q96), with Python's HTTPS and `python3-cryptography` | `python3-cryptography` 43.0.0. libest's `estclient` (`libest-utils` 3.2.0) is **not used**, see below. |
 | Join Pardus to AD | Pardus Domain Joiner (`pardus-lib-domain-joiner`, GPL-3.0), with a GUI and a CLI | Pardus 25 repository. Joins with SSSD (realmd/adcli) or winbind. |
 | Join Pardus to AD (used by the target machines) | Ahenk, the Lider Ahenk agent (LGPL-3.0) | Not in the Pardus 25 repositories (`yirmibes`, `yirmibes-deb`). Joins with `realm join` (SSSD + adcli). |
 | AD CS enrollment over RPC | pardus-connector's own client (Q23), on `python3-impacket` 0.12 and `python3-cryptography` 43 | `python3-impacket` 0.12.0. The existing code's `certipy-ad` is **not used**: it isn't in the Pardus repositories and needs impacket 0.13 and cryptography 42. |
@@ -337,8 +351,9 @@ What exists (checked 2026-12-18). Every package below is in Pardus 25's `yirmibe
 
 Notes:
 - `libpardus`, a Pardus GTK helper library, isn't in the Pardus 25 repository, was last changed in 2024 and has no license, so pardus-connector doesn't use it.
-- certmonger has no EST helper, so for EST pardus-connector drives `estclient`. Renewal can still go through certmonger by wrapping `estclient` as a certmonger CA helper.
-- certmonger has a per-user session mode (`certmonger-session`) that runs as the logged-in user. It may allow enrolling a *user* certificate with the user's own Kerberos ticket (the certificate way in 1.6). This needs testing.
+- For EST, the first plan was to drive libest's `estclient`, as certmonger has no EST helper. But it takes the password only as an argument, which every local user can read, and its manual calls it an example program (found 2026-12-25). **Decided (Q96):** so pardus-connector gets an EST client of its own (#120).
+- For SCEP, certmonger's service is needed, not only its helper `scep-submit` (found 2026-12-25). The helper sends a message that is already built, and `python3-cryptography` 43 can't build one, because SCEP needs signed attributes of its own in it (#121).
+- certmonger has a per-user session mode (`certmonger-session`) that runs as the logged-in user. It doesn't fit the certificate way in 1.6 (found 2026-12-25): certmonger has no helper for AD CS over RPC, and the user could read the private key, which Q59 rules out.
 
 ### 1.9 Failures
 **Decided (Q16):** when 802.1X fails or the switch doesn't answer, pardus-connector **logs it and raises an error**. It never quietly keeps the link up without 802.1X.
@@ -354,7 +369,7 @@ Notes:
 2. Network changes go through **`nmcli`**.
 3. Whenever a system file is going to be modified, pardus-connector first makes a **backup copy**.
 
-**Secrets — Decided (Q38):** secrets (passwords, a private key's password) are **stored in pardus-connector's NetworkManager profile**, a root-only file, as NetworkManager does by default for system profiles. That covers machine auth at boot and the domain-login password alike. They never appear in `nmcli` arguments, which every local user can read. Instead pardus-connector writes them by feeding `nmcli connection edit` on its standard input. Checked on Pardus 25.2 (#29): it works for every printable character tried. pardus-connector refuses control characters, which the editor takes as editing keys, and reads each secret back, because the editor doesn't report every problem.
+**Secrets — Decided (Q38):** secrets (passwords, a private key's password) are **stored in pardus-connector's NetworkManager profile**, a root-only file, as NetworkManager does by default for system profiles. That covers machine auth at boot and the domain-login password alike. They never appear in `nmcli` arguments, which every local user can read. Instead pardus-connector writes them by feeding `nmcli connection edit` on its standard input. Checked on Pardus 25.2 (#29): it works for every printable character tried. pardus-connector refuses control characters, which the editor takes as editing keys, and reads each secret back, because the editor doesn't report every problem. Only the password for an EST or SCEP server is kept elsewhere (Q98, 2.6).
 
 **Who else can read them (found 2026-12-21):** the file is root-only, but NetworkManager itself shows a system profile's secrets to anyone allowed to change system profiles. Debian's rule allows that, without a password, to logged-in members of the groups `sudo` and `netdev`. Ordinary and domain users aren't in them unless someone adds them. Seen in Debian's packaging source and on a Pardus 23 machine. Pardus 25.2 ships the same rule (read there in #29, not tried with a logged-in user). **Decided (Q54):** pardus-connector accepts this. Ordinary users stay out of `netdev`, and `check` warns when someone is in it without being an administrator. pardus-connector doesn't change the rule, which covers every system connection.
 
@@ -479,6 +494,8 @@ The answers below were given by approving the drafted issues with the defaults p
 
 - **Storage — Decided (Q43):** one INI file per profile in `/etc/pardus-connector/profiles/`, root-only (`0600`), read and written with `configparser`. The pilot used INI, the standard library reads and writes it, and an admin or a management tool can deploy a profile as a plain file. Changing or deleting a file backs it up first (1.10).
 - **Secrets — Decided (Q44):** a profile's secrets live only in its NetworkManager profile (Q38). pardus-connector's own files never hold them. A later `apply`, such as the daily run, reuses the stored ones. If someone deletes the NetworkManager profile, the secret must be entered again.
+  - **Exception — Decided (Q98):** the password for an EST (#120) or SCEP (#121) server, which stays on the PC. NetworkManager keeps only secrets that a connection itself uses, so this one goes into a file of pardus-connector's own, readable only by root *(Claude's reading of the answer)*.
+  - Proposed for that file: it is under `/var/lib/pardus-connector`, as the private keys are, and never the profile's file (Q49). It is never backed up, because backups stay for ever (Q60). It goes when the last profile that uses it is deleted or gets another connector, and when the package is purged.
 - **Files — Decided (Q42):** files a profile refers to (CA certificate, client certificate, private key) are copied into a root-only directory under `/var/lib/pardus-connector/` when the profile is applied, and NetworkManager uses the copies, so nobody can swap or delete them behind pardus-connector's back.
 - **NetworkManager profiles — Decided (Q45):** every pardus-connector profile gets its own NetworkManager profile, with its own settings and secrets: a target's machine profile and each of its user profiles. Switching between machine and user only changes which one is active, so no secret is ever overwritten. This changes #18's backend, which kept one NetworkManager profile per target: its profile ID and name now include the scope and, for a user profile, the user.
 - **Who a user profile is for — Decided (Q46):** one named account, or any user, which covers everyone without a profile of their own (e.g. domain-login SSO later). A target has at most one machine profile, one profile per named user and one any-user profile. The account can be a local or a domain one, since most users are probably domain users (Q48) *(Claude's reading of the answers)*.
@@ -641,6 +658,8 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
 
 **Decided (2026-12-24):** the user confirmed this order. A language set by hand is `tr` or `en`; otherwise pardus-connector uses the locale's language if it is Turkish or English, and English if it is neither. All of it is in the code: the locale part (#24), the CLI's `--language` (#58) and the settings files (#101).
 
+**Decided (Q100):** the connector developer guide (#122) is in English and Turkish.
+
 **Proposed:**
 - English source strings with a Turkish translation, through gettext: Python's standard `gettext` module, `.po` files in `po/`, and compiled `.mo` files installed under `/usr/share/locale/`. Pardus apps and GTK use the same mechanism, and it needs no extra dependency (`gettext` is only needed at build time and is in the Pardus repositories).
 - The setting is `language = auto | en | tr`, defaulting to `auto`, which means steps 2–3. **Decided (Q73):** it is set with the `--language` option or in a settings file. **Decided (Q76):** both files hold it, the system-wide one and a user's own, and a user's own setting overrides the system-wide one. `--language` overrides both for one command *(Claude's reading: Q73 named it, and it applies to one command)*.
@@ -733,10 +752,19 @@ If the tests fail, stop and report instead of merging.
   - [x] #73 (2026-12-24; what it found is fixed, and ran again)
   - [x] #63 (2026-12-24)
 - [x] Link the local folder to the GitHub repo
-- [ ] Solve the next issues:
+- [x] Solve the next issues:
   - [x] #108 `DirectoryService` connector: log in with a directory account or the computer account (2026-12-24)
   - [x] #109 `pardus-connector fix samba-password`: give Samba a current copy of the machine password (2026-12-24)
   - [x] #113 `DomainLoginSSO` connector: use the password from the domain login (password way) (2026-12-24)
+- [x] Check "Later" against the code, and create an issue for everything that is missing (2026-12-25)
+- [ ] Solve the next issues, in the order that Claude recommends:
+  - [ ] #116 `DomainLoginSSO` connector: use a certificate from the domain login (certificate way), and the `auto` choice
+  - [ ] #117 Front ends: what the GUI and the TUI both need (networks to choose from, a signal for changes, shared parts of the CLI)
+  - [ ] #118 GUI: a window for the profiles (needs #117)
+  - [ ] #119 TUI: the profiles in a full-screen terminal (needs #117)
+  - [ ] #122 Connector developer guide, with an example connector
+  - [ ] #120 EST: request a machine certificate from an EST server (the pilot doesn't need it, as it uses AD CS)
+  - [ ] #121 SCEP: request a machine certificate from a SCEP server (the same; needs a part of #120)
 
 ### Later (after the open questions are answered)
 - [x] Abstract auth connector base class (#17)
@@ -746,17 +774,17 @@ If the tests fail, stop and report instead of merging.
 - [x] Connection names: the SSID for Wi-Fi, the organization's prefix for cable, with pardus-connector's system-wide settings file to hold the prefix (#36)
 - [x] Connectors: `NoAuth` (#25), `UserPassword` (#26), `Certificate` (#27)
 - [x] Connector `DirectoryService` (#108)
-- [ ] Connector `SingleSignOn`
-- [ ] Certificate enrollment sources (AD CS, SCEP, EST) and renewal
+- [x] Connector `SingleSignOn`: it became two, `enrolled-certificate` (#63) and `domain-login` (#113)
+- [ ] Certificate enrollment sources: EST (#120) and SCEP (#121). AD CS (#62) and renewal (#63) are done
 - [x] Domain-login SSO, password way: the PAM hook and the connector `domain-login` (#113)
-- [ ] Domain-login SSO: user certificate enrollment (certificate way) and the `auto` choice
+- [ ] Domain-login SSO: user certificate enrollment (certificate way) and the `auto` choice (#116)
 - [x] Choose the final package and import names: `pardus-connector` (Q74), for everything (Q75)
 - [x] Rename pact to `pardus-connector`, and upgrade from `pact` 0.1.0 (#100)
-- [ ] Debian packaging (`debian/`, `dh-python`), split into `pardus-connector` (#70), `pardus-connector-tui` and `pardus-connector-gui`
-- [ ] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`) (#70), PAM hook through `pam-auth-update` (#113)
-- [ ] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases (#71)
+- [x] Debian packaging (`debian/`, `dh-python`) of `pardus-connector` (#70); `pardus-connector-gui` and `pardus-connector-tui` come with #118 and #119
+- [x] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`) (#70), PAM hook through `pam-auth-update` (#113)
+- [x] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases (#71)
 - [x] Check which runtime dependencies are packaged in Debian 13 (results in 1.8)
-- [ ] Test user certificate enrollment with the user's Kerberos ticket (pardus-connector's RPC client, or `certmonger-session`)
+- [ ] Test user certificate enrollment with the user's Kerberos ticket, with pardus-connector's RPC client (the first step of #116)
 - [x] Certificate store from the existing code: generation directories, atomic `current` switch, `pending` marker, validation before activation (#61)
 - [x] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code) (#62)
 - [x] `pardus-connector fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25) (#109), short `dNSHostName` (Q26) (#72)
@@ -765,9 +793,9 @@ If the tests fail, stop and report instead of merging.
 - [x] Translations: gettext setup, Turkish `.po` file, language resolution, errors as code + values (#24)
 - [x] The language setting in pardus-connector's settings files, system-wide and per user (3.5) (#101)
 - [x] CLI, including a `check` that warns when someone who isn't an administrator is in the group `netdev` (Q54) (#58)
-- [ ] TUI
-- [ ] GUI (it shows a refused password profile and asks for the new password, Q70; then the `user-password` connector's `after_refusal` text names the GUI too, Q72)
-- [ ] Connector developer guide
+- [ ] TUI (#119)
+- [ ] GUI (#118; it shows a refused password profile and asks for the new password, Q70; then the `user-password` connector's `after_refusal` text names the GUI too, Q72)
+- [ ] Connector developer guide (#122)
 
 ---
 
@@ -775,11 +803,9 @@ If the tests fail, stop and report instead of merging.
 
 Numbers are never reused. An answered question leaves this table and gets a History line.
 
-| # | Question | Options |
-|---|----------|---------|
-| Q91 | A PC may offer the fingerprint reader for the same login as the password (`libpam-fprintd` in `common-auth`; GDM's own fingerprint login is separate). After a fingerprint there is no password, and `pam_exec` then asks a domain user for one ("Password:"). Enter goes on without it. What should pardus-connector do? | (a) leave it, as only such PCs with a `pardus-connector` PAM profile are concerned, and write it down *(Claude's recommendation)*; (b) replace `pam_exec` with a small PAM module of its own, which never asks, but makes the package depend on the architecture |
+None are open.
 
-The next number is Q92.
+The next number is Q101.
 
 ---
 
@@ -787,6 +813,10 @@ The next number is Q92.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-25**: Answered Q98 with option (b): the password for an EST or SCEP server stays on the PC, readable only by root, so that the PC can get a new certificate by itself even after the old one has expired. This is an exception to Q44. Recorded in 1.6, 1.10 and 2.6, and added to #120 and #121 with two limits: the PC must reach the server without the expired certificate, and the server must take the same password again. AD CS's SCEP service doesn't by default (Microsoft's documentation of NDES, not tried). No open questions remain. No code changed.
+- **2026-12-25**: Answered Q92 to Q97, Q99 and Q100; Q92, Q93, Q94, Q96, Q97 and Q99 with option (a). Q92: a small program in the user's session asks the CA, so the daemon never gets the user's ticket. Q93: a user's certificate and key stay on the PC after the logout. Q94: in the GUI an administrator can do everything about profiles, while renewing certificates and `fix` stay in the CLI. Q95: neither option, but "Pardus Connector". Q96: pardus-connector gets an EST client of its own. Q97: EST and SCEP are connectors of their own. Q99: nothing is promised to connectors from other packages before version 1.0. Q100: the developer guide is in English and Turkish. Recorded in 1.1, 1.3, 1.6, 1.8 and 3.5, and added to #116 and #118 to #122. Q98 stays open: the user asked what EST is, and took the password for the one that a domain user logs in with. So 1.6 now explains EST and SCEP, and Q98 is in plainer words. Claude now recommends doing both last, because the pilot uses AD CS and needs neither. No code changed.
+- **2026-12-25**: Answered Q91 ("No fingerprint support for now"), which is option (a): the hook stays on `pam_exec`, and what that means on a PC with a fingerprint reader is written down in 1.6 as a known limit. Not chosen: a small PAM module of pardus-connector's own, which never asks for a password but makes the package depend on the architecture. No code changed.
+- **2026-12-25**: Checked "Later" against the code and created an issue for everything that is missing, as the user asked ("Check it and create all issues first"): #116 (user certificates and `auto`), #117 (what the GUI and the TUI both need), #118 (GUI), #119 (TUI), #120 (EST), #121 (SCEP) and #122 (connector developer guide). Their details are Claude's proposals, and Q92 to Q100 were opened for what the user has to decide. Already done, so ticked: `SingleSignOn`, the package `pardus-connector`, its system files, and CI. Found on the way: `estclient` takes the password only as an argument, `scep-submit` can't be used alone, and `certmonger-session` doesn't fit for AD CS (1.8); the PAM hook gives no login to connectors from other packages (1.6), and the daemon finds a newly installed connector only after a restart (#122). This comes from the code, the manuals and Debian 13's `python3-cryptography`; nothing was tried in the lab. No code is written.
 - **2026-12-24**: Wrote #113: the connector `domain-login`, the daemon's part, the PAM hook and its packaging, as version 0.3.0. The choices Claude made are marked Proposed in 1.6, and Q91 is new. 1476 tests pass on Python 3.12 (two skipped there), and all 1492 in the package build on Debian 13 (Python 3.13), whose package passes lintian. Tried on a copy of the virtual lab, at the real login screen. Joined with SSSD: two domain users in turn connected as themselves through one any-user profile, the switch opened the port, and after each logout the machine's connection was back and the password gone; a password the network refused was tried once, not again when unlocking with the same one, and unlocking with the new one connected; an expired password was changed at the login screen, and the new one connected; a login with the daemon stopped, a power cut while somebody was logged in, a local account, `passwd` for a domain user, removing the package while somebody was logged in, logging in without it, and installing it again. Joined with winbind, without `libpam-pwquality`: logins as `LAB\mehmet` and as `mehmet`, and LightDM; a password changed at the login screen was refused at first, as expected there, and the user was logged out before the unlock that should repair it had its turn. No password was found in the journal's messages of pardus-connector, its files or `/var/backups`. Not tried: LightDM's unlock, a fingerprint reader, and a real machine. The switch of the lab keeps a refused port shut for up to a minute, so the machine's connection needed 34 seconds to come back.
 
 - **2026-12-24**: Created #113 (`DomainLoginSSO` connector, the password way of domain-login SSO). The user approved the draft with its proposed defaults, which answers Q86 to Q90; they were asked with the draft, so they were never in the table above. Q86: the password is deleted at logout, and when the daemon starts and that user isn't logged in. Q87: a short name gets the PC's domain, unless the profile names another. Q88: an any-user connection is limited to the person whose password it holds. Q89: only the login screen and its unlock pass on a password. Q90: installing the package turns the PAM hook on. Recorded in 1.6. How PAM, GDM and SSSD behave isn't tried yet; the issue starts with that. No code is written.
