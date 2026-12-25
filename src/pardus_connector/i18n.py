@@ -76,11 +76,16 @@ def translator(language: str | None, domain: str = utils.TEXT_DOMAIN) -> gettext
     """The translations of ``domain`` into ``language``.
 
     English, an unknown language or a missing catalog give a translator that
-    returns the English text unchanged.
+    returns the English text unchanged. What another package's catalog doesn't
+    have is looked for in pardus-connector's own: its connector may use
+    pardus-connector's fields (#122).
     """
     if not language or language == utils.DEFAULT_LANGUAGE:
         return gettext.NullTranslations()
-    return gettext.translation(domain, localedir=utils.LOCALE_DIR, languages=[language], fallback=True)
+    found = gettext.translation(domain, localedir=utils.LOCALE_DIR, languages=[language], fallback=True)
+    if domain != utils.TEXT_DOMAIN:
+        found.add_fallback(gettext.translation(utils.TEXT_DOMAIN, localedir=utils.LOCALE_DIR, languages=[language], fallback=True))
+    return found
 
 
 def translate(

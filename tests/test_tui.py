@@ -224,6 +224,23 @@ async def test_somebody_elses_settings_need_a_password(tui, client):
 
 
 @in_terminal
+async def test_a_connector_that_is_installed_meanwhile(tui, client):
+    """#122: the daemon restarts, and says so. The form then offers it."""
+    from fakes import Dummy
+
+    class Campus(Dummy):
+        name, label = "campus", "Campus account"
+
+    async with tui() as person:
+        client.store.connectors["campus"] = Campus
+        client.handlers[0]()
+        await person.until(lambda: "campus" in person.desk.connectors)
+        del client.store.connectors["campus"]
+        client.handlers[0]()
+        await person.until(lambda: "campus" not in person.desk.connectors)
+
+
+@in_terminal
 async def test_what_changes_from_outside(tui, client):
     store(client)
     async with tui() as person:

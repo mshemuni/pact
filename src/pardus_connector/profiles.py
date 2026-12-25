@@ -37,6 +37,7 @@ A Wi-Fi profile has ``wifi = <SSID>`` instead of ``wired``. A user profile has
   settings to connect with until somebody logs in. ``apply`` with their
   ``Login``, which has their password or their certificate, makes the backend's
   profile, and ``forget_login`` deletes it when they log out. It is never backed up.
+  Its file is marked, for the PAM hook, and for when the connector's package is gone.
 """
 
 import configparser
@@ -57,7 +58,7 @@ from pardus_connector.backends.utils import State, TargetKind
 from pardus_connector.backup import backup
 from pardus_connector.connectors import Connector, EapSettings, Login, Problem, discover
 from pardus_connector.connectors.utils import FieldKind, Scope
-from pardus_connector.errors import CommandFailed, InvalidProfile, PardusConnectorError, ProfileNotFound
+from pardus_connector.errors import CommandFailed, InvalidProfile, NoLogin, PardusConnectorError, ProfileNotFound
 from pardus_connector.files import share, write_file
 from pardus_connector.i18n import N_
 from pardus_connector.utils import Checker, Fixer
@@ -220,13 +221,19 @@ class Profiles:
         return self._apply(profile, write=False, build=build, connect=connect, login=login)
 
     def uses_login(self, profile: Profile) -> bool:
-        """Whether the profile logs in to the network with a person's login to the PC (#113)."""
+        """Whether the profile logs in to the network with a person's login to the PC (#113).
+
+        If the package with its connector was removed, the stored profile's
+        file still tells. The password in its connection has to go at the
+        logout all the same (#122).
+        """
         cls = self.connectors.get(profile.connector)
-        return cls is not None and cls.from_login
+        return cls.from_login if cls is not None else self._is_marked(profile.name)
 
     def uses_password(self, profile: Profile) -> bool:
         """Whether that takes the password they logged in with."""
-        return self.uses_login(profile) and self.connectors[profile.connector]().uses_password(profile.settings)
+        cls = self.connectors.get(profile.connector)
+        return cls is not None and cls.from_login and cls().uses_password(profile.settings)
 
     def stored_login(self, profile: Profile) -> Login | None:
         """The login to the PC that the profile is used with now, or ``None``."""
@@ -276,13 +283,14 @@ class Profiles:
         if isinstance(profile, str):
             profile = self.load(profile)
         status = self._backend.status(profile.target, profile.owner)
-        if status.state is State.NOT_CONFIGURED and self.uses_login(profile):
+        if status.state is State.NOT_CONFIGURED and profile.connector in self.connectors and self.uses_login(profile):
             return Status(State.DISCONNECTED, self.waiting_for_login(profile).template)
         return status
 
     def waiting_for_login(self, profile: Profile) -> type[PardusConnectorError]:
         """Why a profile that uses a login to the PC has no connection yet, as the error that says so."""
-        return self.connectors[profile.connector]().waiting_for_login(profile.settings)
+        cls = self.connectors.get(profile.connector)
+        return cls().waiting_for_login(profile.settings) if cls is not None else NoLogin
 
     def active(self, target: Target) -> Profile | None:
         """The stored profile in use on ``target`` (connected or connecting), if any."""
@@ -339,6 +347,8 @@ class Profiles:
         try:
             if login is not None and connector.from_login:
                 eap = connector.build_from_login(settings, login)
+                if eap is not None:  # whatever the connector says: only they may use it, and no copy of it is kept
+                    eap = dataclasses.replace(eap, person=login.person)
             elif build is None:
                 connector.prepare(settings)
                 eap = connector.build(settings, profile.scope)
@@ -381,6 +391,16 @@ class Profiles:
         except ProfileNotFound:
             return False
         return stored is not None and (stored.target, stored.owner) == (profile.target, profile.owner) and self.uses_login(stored)
+
+    def _is_marked(self, name: str) -> bool:
+        """Whether a stored profile's file says that it uses a login to the PC. Its connector does, if it is installed."""
+        path = self._path(name)
+        parser = ini.new_parser()
+        try:
+            parser.read_string(ini.read_safely(path) if path is not None else "")
+        except (ini.UnsafeFile, OSError, UnicodeDecodeError, configparser.Error):
+            return False
+        return parser.get(utils.PROFILE_SECTION, utils.LOGIN_KEY, fallback="").strip() == "yes"
 
     def _undo_move(self, target: Target, owner: Owner) -> None:
         """Remove the backend profile that a moved profile just got and that doesn't work. Never raises."""
@@ -434,6 +454,8 @@ class Profiles:
             return True
         if stored is None or (stored.target, stored.owner) != (profile.target, owner):
             return True
+        if self.uses_login(stored):
+            return False
         cls = self.connectors.get(stored.connector)
         return cls is None or cls().has_given_secrets(stored.settings)
 
@@ -667,6 +689,8 @@ class Profiles:
         if profile.user is not None:
             header["user"] = profile.user
         header["connector"] = profile.connector
+        if connector.from_login:
+            header[utils.LOGIN_KEY] = "yes"
         parser[utils.PROFILE_SECTION] = header
         secret = {f.name for f in connector.fields if f.secret}
         parser[utils.SETTINGS_SECTION] = {

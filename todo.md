@@ -89,6 +89,15 @@ Authentication methods are **connectors**. There is an abstract base connector, 
 
 **Decided (Q99):** before version 1.0, pardus-connector promises nothing to connectors from other packages: an update may break them. The developer guide (#122) says so, and such a package depends on the versions of pardus-connector that it was tested with.
 
+**Proposed (#122's implementation)** *(Claude's choices)*:
+- **Guide and example:** `docs/connectors.md` and `docs/connectors.tr.md` walk through `examples/pardus-connector-campus`, a package with two connectors for a campus that doesn't exist: `campus-account` (a student number and a password) and `campus-login` (the login to the PC). `tests/test_guide.py` keeps both languages, the code and the example in step. The guide lists the names a connector may use. An update may still change them before 1.0.
+- **Restart:** connectors are only looked for when the daemon starts. A package with a connector activates the dpkg trigger `pardus-connector-connectors`, and `postinst` restarts the daemon, but not one that an administrator has stopped. A file trigger on `dist-packages` would need nothing from those packages, but would restart the daemon for every Python package.
+- **Logins:** the file of a profile whose connector has `from_login` says `uses_login = yes`. The PAM hook and `postrm` go by that, because neither loads connectors: the hook has to be quick, and at a purge pardus-connector's code is gone. Files without it still count if they name `domain-login`.
+- **Removed packages:** their profiles stay and say that the connector isn't installed. Such a profile can only be deleted. Its connection goes on working, but one from a login still goes at the logout, as Q86 says. The mark in the file also keeps its password out of the backups.
+- **Mistakes in a connector:** one that isn't complete, that has `from_login` and a scope other than users, or whose secret has another name than `password` or `private_key_password` (nothing would keep it) isn't loaded, and the log says why. If one fails at a login, the other profiles still get that login.
+- **Front ends:** they ask for the connectors each time, so an open window has a new one without a restart.
+- **Texts:** what another package's catalog doesn't have is looked for in pardus-connector's own, so borrowed fields such as `SERVER_FIELDS` are translated.
+
 ### 1.4 Existing code
 **Decided:** pardus-connector's base classes are designed around the existing code, which is known to work.
 
@@ -273,8 +282,8 @@ SCEP and EST are standard ways to request a certificate, mostly from CAs other t
   - **Decided (Q90):** installing the package turns the PAM hook on. Without a `domain-login` profile it does nothing, and it never blocks or refuses a login.
   - **Decided (Q91, 2026-12-25):** no fingerprint support for now, so the hook stays on `pam_exec`. That leaves a known limit on a PC that takes a fingerprint at the same login as the password (`libpam-fprintd` in `common-auth`; GDM's own fingerprint login is separate): a fingerprint gives no password, so `pam_exec` asks a domain user for one ("Password:"). Enter goes on without it, and pardus-connector then gets none. `pam-auth-update` turns the hook off where that isn't wanted.
 - **Proposed (#113's implementation)** *(Claude's choices)*:
-  - The connector is `domain-login` (`DomainLoginSSO`), a subclass of `DirectoryService` with its method and server settings, plus `domain` for Q87. It sets `from_login`: `build()` gives nothing, so the profile has no connection, and `build_from_login()` is called when somebody logs in. A connector from another package is meant to do the same, but gets no login yet: the hook looks only for `domain-login` profiles (found 2026-12-25, #122).
-  - The hook, `pardus_connector.login_hook`, calls the D-Bus method `LogIn`, which only root may call. It waits 3 seconds at most, and ends itself after 5. It looks for a `domain-login` profile before it reads the password.
+  - The connector is `domain-login` (`DomainLoginSSO`), a subclass of `DirectoryService` with its method and server settings, plus `domain` for Q87. It sets `from_login`: `build()` gives nothing, so the profile has no connection, and `build_from_login()` is called when somebody logs in. A connector from another package can do the same since #122 (1.3).
+  - The hook, `pardus_connector.login_hook`, calls the D-Bus method `LogIn`, which only root may call. It waits 3 seconds at most, and ends itself after 5. It looks for a profile that uses the login before it reads the password.
   - The daemon keeps the password in memory for at most 2 minutes, until the person's session is at the screen (about 9 seconds in the lab). Only then is it written to NetworkManager. It is dropped for an account in `/etc/passwd`, or without such a profile.
   - `connection.permissions` limits the connection to the account that logged in (Q88), also where a profile is for any user. The switcher uses such a connection for that person only. If somebody else logs in meanwhile, their login replaces it, and the first person is on the machine's connection until they unlock the screen again.
   - No backup is made of a connection with a login's password: `/var/backups` would keep it after the logout, against Q86. When such a profile gets another connector, the connection is deleted first, so the password is used for nothing else.
@@ -629,7 +638,7 @@ pardus_connector/
                   sidebar.py, details.py (one profile), editor.py and inputs.py (the form), dialogs.py,
                   work.py (hands answers to GTK's loop), widgets.py
 ```
-Third-party connectors are discovered through Python entry points, so they can ship as separate `.deb` packages.
+Third-party connectors are discovered through Python entry points, so they can ship as separate `.deb` packages. `docs/connectors.md` says how, and `examples/` has such a package (1.3).
 
 ### 2.6 Profiles
 A profile ties one target (a wired interface or a Wi-Fi SSID) to one connector and its settings, for machine or user scope. The issue is #28.
@@ -933,7 +942,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #119 TUI: the profiles in a full-screen terminal (needs #117 and #128) (2026-12-25)
   - [x] #140 The terminal view could crash while the form was open (2026-12-26)
   - Then the rest:
-  - [ ] #122 Connector developer guide, with an example connector
+  - [x] #122 Connector developer guide, with an example connector (2026-12-26)
   - [ ] #120 EST: request a machine certificate from an EST server (the pilot doesn't need it, as it uses AD CS)
   - [ ] #121 SCEP: request a machine certificate from a SCEP server (the same; needs a part of #120)
 
@@ -970,7 +979,7 @@ If the tests fail, stop and report instead of merging.
 - [x] CLI, including a `check` that warns when someone who isn't an administrator is in the group `netdev` (Q54) (#58)
 - [x] TUI (#119)
 - [x] GUI (#118; it shows a refused password profile and asks for the new password, Q70; then the `user-password` connector's `after_refusal` text names the GUI too, Q72)
-- [ ] Connector developer guide (#122)
+- [x] Connector developer guide (#122)
 
 ---
 
@@ -987,6 +996,7 @@ There are none now. The next number is Q108.
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
 - **2026-12-26**: CI on #122's pull request found a crash of the TUI that was there since #119. As the user decided, it became an issue of its own (#140) and was fixed before #122 was merged. The TUI ended when somebody gave up on the form before the daemon's answers for it came, or when a part of the form was replaced or closed while it was still being drawn. Late answers are now dropped in `frontends/`, for the GUI too.
+- **2026-12-26**: The user said to start #122. Wrote it: the guide in both languages, the example package, and what connectors from other packages were missing: the login to the PC, and a restart of the daemon. The choices Claude made are marked Proposed in 1.3. Followed the guide in a clean Debian 13 container. Tried the example on a copy of the Pardus 25 VM, and in a copy of the lab with a domain user's login. There, the PAM hook was started by hand in place of the login screen. Also as the user asked, created #138: refuse a CA certificate file that is no certificate.
 - **2026-12-25**: The user said to start the TUI (#119). Wrote it: the package `pardus-connector-tui`. What the GUI's window decided is now in `frontends/`, and both use it. The choices Claude made are marked Proposed in 1.1 and 2.4. One differs from Q34: the calls to the daemon don't run in Textual's worker threads. Found on the way, and corrected in the GUI too: a network, a name, an owner or a connector stayed marked as wrong after it was corrected, the window could end by itself, rarely, when Python tidied up in the wrong thread (1.1), and after a new profile was refused, the keyboard was in a text instead of the field for the new password. Tried on a copy of the Pardus 25 VM.
 - **2026-12-25**: The user said to start the GUI (#118), while #129 waits for real policies. Wrote it: the package `pardus-connector-gui` with the program Pardus Connector. The text after a refused `user-password` login now names it (Q72), and the reasons for a failed login are translated (3.5). The choices Claude made are marked Proposed in 1.1 and 3.5. Tried on a copy of the Pardus 25 VM.
 - **2026-12-25**: The user agreed to build #125 now, the part that only reads and shows the policies, and to leave #129 until that was tried with real policies made by Windows. Wrote #125: the method `GetPolicies` and the command `pardus-connector policy`. The choices Claude made are marked Proposed in 1.6 and 2.4. Corrected in 1.6 which of several policies at one OU wins. Tried in a copy of the lab.

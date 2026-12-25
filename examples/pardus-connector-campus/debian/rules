@@ -1,0 +1,13 @@
+#!/usr/bin/make -f
+
+export PYBUILD_NAME = pardus-connector-campus
+export PYBUILD_DESTDIR = debian/pardus-connector-campus
+LOCALE = debian/pardus-connector-campus/usr/share/locale/tr/LC_MESSAGES
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_auto_install:
+	dh_auto_install
+	install -d $(LOCALE)
+	msgfmt --check --output-file=$(LOCALE)/pardus-connector-campus.mo po/tr.po

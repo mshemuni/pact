@@ -223,3 +223,7 @@ pardus-connector --language tr list
 ```
 
 The service's logs are always in English.
+
+## Connectors of your own
+
+Each way to log in is a connector, and a package of your own can bring another one. The guide shows how to write it, with an example: [docs/connectors.md](docs/connectors.md), or [in Turkish](docs/connectors.tr.md).

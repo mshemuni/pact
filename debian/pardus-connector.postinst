@@ -13,6 +13,12 @@ if [ "$1" = "configure" ] && dpkg --compare-versions "$2" lt "0.2.0~"; then
 	python3 -I -B -m pardus_connector.upgrade
 fi
 
+# A package with a connector was installed, upgraded or removed (#122). The daemon looks for connectors only when it starts.
+# Its connections stay up meanwhile. If an administrator stopped it, it stays stopped.
+if [ "$1" = "triggered" ] && [ -d /run/systemd/system ] && systemctl --quiet is-active pardus-connector.service; then
+	deb-systemd-invoke restart pardus-connector.service >/dev/null || true
+fi
+
 # The PAM hook that passes the login to the PC on to the daemon (#113). An administrator who turned it off keeps that.
 if [ "$1" = "configure" ]; then
 	pam-auth-update --package

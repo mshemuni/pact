@@ -16,6 +16,7 @@ from pardus_connector import utils
 from pardus_connector.connectors.utils import (
     ENTRY_POINT_GROUP,
     INNER_METHODS,
+    SECRET_NAMES,
     Checker,
     EapMethod,
     FieldKind,
@@ -40,6 +41,10 @@ class Field:
     file. Its copy stays readable only by root (Q59), so NetworkManager
     versions that check a user's access refuse it in a named user's
     connection (CVE-2025-9615, #83).
+
+    A secret is only kept in the backend's profile, as ``EapSettings`` has it.
+    So it needs the same name as there (``utils.SECRET_NAMES``), and ``build``
+    has to pass it on unchanged: the next ``apply`` gets it back from there.
     """
 
     name: str
@@ -195,6 +200,11 @@ class Connector(ABC):
         names = [f.name for f in cls.fields]
         if len(names) != len(set(names)):
             raise TypeError(f"{cls.__name__} declares a field name twice")
+        for f in cls.fields:
+            if f.secret and f.name not in SECRET_NAMES:
+                raise TypeError(f"{cls.__name__} can't call a secret {f.name!r}: only {', '.join(SECRET_NAMES)} can be stored")
+        if cls.from_login and set(cls.scopes) != {Scope.USER}:
+            raise TypeError(f"{cls.__name__} uses a person's login, so its only scope is 'user'")
 
     def validate(self, settings: Mapping[str, object]) -> list[Problem]:
         """Return every problem found, at most one per field (Q37). An empty list means valid."""
@@ -312,8 +322,8 @@ class Connector(ABC):
 def discover() -> dict[str, type[Connector]]:
     """Find every connector listed in the ``pardus_connector.connectors`` entry-point group.
 
-    A connector that can't be loaded, or isn't a ``Connector``, is logged and
-    skipped, so one broken third-party package can't stop pardus-connector.
+    A connector that can't be loaded or created, or isn't a ``Connector``, is
+    logged and skipped, so one broken third-party package can't stop pardus-connector.
     """
     found: dict[str, type[Connector]] = {}
     for entry_point in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP):
@@ -330,6 +340,11 @@ def discover() -> dict[str, type[Connector]]:
             continue
         if entry_point.name in found:
             log.error("skipping connector %r: the name is already taken", entry_point.name)
+            continue
+        try:
+            cls()
+        except Exception:
+            log.exception("skipping connector %r: it is incomplete", entry_point.name)
             continue
         found[entry_point.name] = cls
     return found

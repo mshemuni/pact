@@ -1,0 +1,5 @@
+pardus-connector-campus (1.0) unstable; urgency=medium
+
+  * First version, tested with pardus-connector 0.3.0.
+
+ -- Example Campus <it@campus.example.edu>  Fri, 25 Dec 2026 12:00:00 +0300

@@ -43,8 +43,10 @@ ACL_XATTR = "system.posix_acl_access"
 # Certificates that pardus-connector requested itself, and their keys (pardus_connector/certificate_store.py).
 CERTIFICATES_DIR = Path("/var/lib/pardus-connector/certificates")
 
-# Logging in to the network with the login to the PC (#113): the connector that does it.
+# Logging in to the network with the login to the PC (#113): the connector that does it, and how the file of a profile
+# says that its connector does, for those from other packages (#122).
 DOMAIN_LOGIN = "domain-login"
+LOGIN_KEY = "uses_login"
 # The PAM hook that passes the password on (pardus_connector/login_hook.py), in system/pardus-connector.pam-config.
 # Which kinds of PAM call it answers, from which services: the login screen and its unlock (Q89).
 LOGIN_HOOK_TYPES = ("auth", "password")
@@ -97,7 +99,7 @@ DBUS_PROPERTIES = "org.freedesktop.DBus.Properties"
 # field that problems with the file itself are reported on.
 PROFILE_SECTION = "profile"
 SETTINGS_SECTION = "settings"
-PROFILE_KEYS = ("wired", "wifi", "scope", "user", "connector")
+PROFILE_KEYS = ("wired", "wifi", "scope", "user", "connector", LOGIN_KEY)
 PROFILE_FILE_FIELD = "file"
 
 # SETTINGS_FILE's sections and keys (pardus_connector/settings.py).

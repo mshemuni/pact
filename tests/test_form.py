@@ -89,7 +89,7 @@ def test_another_connector_keeps_what_was_typed_and_what_the_profile_has(client)
     form = form_for(client, profile)
     form.give("identity", "bob")
     form.open(form.connectors["colourful"], Defaults({"colour": "red"}))
-    assert form.values == {"colour": "red", "user": None, "pin": None}  # as for a new profile
+    assert form.values == {"colour": "red", "user": None, "private_key_password": None}  # as for a new profile
     form.give("colour", "blue")
     form.open(form.connectors["dummy"], Defaults())
     assert form.values["identity"] == "bob"
@@ -302,7 +302,7 @@ def test_an_empty_password_keeps_the_stored_one(client):
     assert "password" not in client.sent[-1].settings
     assert client.backend.profiles[CABLE, MINE].password == SECRET and client.backend.profiles[CABLE, MINE].identity == "bob"
     form.open(form.connectors["colourful"], Defaults())
-    assert not form.has_stored("pin")  # nothing is stored for another connector's
+    assert not form.has_stored("private_key_password")  # nothing is stored for another connector's
 
 
 def test_the_daemons_problems_are_marked(client):

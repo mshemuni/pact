@@ -646,6 +646,14 @@ def test_the_hook_does_nothing_without_a_profile_that_uses_it(hook, daemon):
     assert hook.run() == []
 
 
+def test_the_hook_knows_a_profile_from_before_the_mark(hook):
+    """Files of connectors that use the login say so (#122). One that was stored before that, or written by hand, doesn't."""
+    path = utils.PROFILE_DIR / "wired-users.ini"
+    path.write_text(path.read_text().replace(f"{utils.LOGIN_KEY} = yes\n", ""))
+    assert utils.LOGIN_KEY not in path.read_text()
+    assert hook.run() == [("alice@example.org", FIRST)]
+
+
 def test_the_hook_does_nothing_if_not_run_by_root(hook, monkeypatch):
     monkeypatch.setattr(login_hook.os, "geteuid", lambda: 1000)
     assert hook.run() == []

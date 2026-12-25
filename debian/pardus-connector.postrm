@@ -39,7 +39,8 @@ for path in profiles:
     owner = "machine" if profile.get("scope", "machine") == "machine" else f"user:{profile.get('user') or '*'}"
     uid = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"pact/{machine_id}/{target}/{owner}"))
     wanted.add(uid)
-    if profile.get("connector", "").strip() == "domain-login":  # it has the password somebody logged in with (#113)
+    # It has the password somebody logged in with (#113), maybe with a connector from another package (#122).
+    if profile.get("connector", "").strip() == "domain-login" or profile.get("uses_login", "").strip() == "yes":
         not_backed_up.add(uid)
 
 result = subprocess.run(["nmcli", "--terse", "--fields", "UUID,FILENAME", "connection", "show"],

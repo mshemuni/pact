@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pardus-connector-campus"
+version = "1.0"
+description = "Connectors of a campus that doesn't exist: the example in pardus-connector's guide"
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.12"
+
+# How pardus-connector finds them. The name on the left must match the connector's `name`.
+[project.entry-points."pardus_connector.connectors"]
+campus-account = "campus_connector.account:CampusAccount"
+campus-login = "campus_connector.login:CampusLogin"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -770,7 +770,7 @@ def test_another_connector(gui, client):
     fill(editor, identity="alice")
     editor.connector.choose("colourful")
     wait_for(lambda: at_rest(gui.window))
-    assert list(editor.settings) == ["colour", "user", "pin"]
+    assert list(editor.settings) == ["colour", "user", "private_key_password"]
     assert editor.settings["colour"].content.texts == ["Not chosen", "red", "blue"]
     editor.settings["colour"].content.choose("blue")
     press(gui.window, editor.save)

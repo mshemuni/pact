@@ -269,6 +269,33 @@ class DummyCopy(Dummy):
     """Claims the name "dummy" too."""
 
 
+class Unfinished(Connector):
+    """Has no ``build`` yet."""
+
+    name = "unfinished"
+    label = "Unfinished"
+    scopes = frozenset({Scope.USER})
+
+
+class Nameless(Dummy):
+    name = "nameless"
+    label = ""
+
+
+class ForgetfulPin(Dummy):
+    """Nothing would keep this secret, so the profile would only work once."""
+
+    name = "forgetful-pin"
+    fields = (Field("pin", FieldKind.TEXT, "PIN", secret=True),)
+
+
+class MachineLogin(Dummy):
+    """Nobody logs in to the PC as the machine."""
+
+    name = "machine-login"
+    from_login = True
+
+
 def test_discover(monkeypatch, caplog):
     entry_points = [
         FakeEntryPoint("dummy", Dummy),
@@ -277,6 +304,10 @@ def test_discover(monkeypatch, caplog):
         FakeEntryPoint("not-a-connector", dict),
         FakeEntryPoint("misnamed", Dummy),  # the class says its name is "dummy"
         FakeEntryPoint("dummy", DummyCopy),  # the name is already taken
+        FakeEntryPoint("unfinished", Unfinished),
+        FakeEntryPoint("nameless", Nameless),
+        FakeEntryPoint("machine-login", MachineLogin),
+        FakeEntryPoint("forgetful-pin", ForgetfulPin),
     ]
     groups = []
 
@@ -292,7 +323,7 @@ def test_discover(monkeypatch, caplog):
     assert groups == ["pardus_connector.connectors"]
     assert found == {"dummy": Dummy, "other": Other}
     skipped = " ".join(r.getMessage() for r in caplog.records)
-    for name in ("broken", "not-a-connector", "misnamed"):
+    for name in ("broken", "not-a-connector", "misnamed", "unfinished", "nameless", "machine-login", "forgetful-pin"):
         assert repr(name) in skipped
     assert "already taken" in skipped
 

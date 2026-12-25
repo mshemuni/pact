@@ -171,6 +171,24 @@ def test_the_pam_hook_is_between_winbind_and_sssd():
     assert 128 < int(pam_profile()["Priority"]) < 192
 
 
+def test_the_daemon_finds_connectors_from_other_packages():
+    """#122: their packages activate the trigger, as docs/connectors.md says, and it restarts the daemon."""
+    debian = SYSTEM.parent / "debian"
+    triggers = [line.split() for line in (debian / "pardus-connector.triggers").read_text().splitlines() if not line.startswith("#")]
+    assert triggers == [["interest-noawait", "pardus-connector-connectors"]]
+    script = (debian / "pardus-connector.postinst").read_text()
+    condition, command = re.search(r'if \[ "\$1" = "triggered" \](.*); then\n\t(.*)\n', script).groups()
+    assert "is-active pardus-connector.service" in condition  # an administrator may have stopped it
+    assert command.startswith("deb-systemd-invoke restart pardus-connector.service")
+
+
+def test_purging_knows_the_profiles_with_a_login():
+    """pardus-connector's code is gone by then, so the script has the names itself (#113, #122)."""
+    script = (SYSTEM.parent / "debian" / "pardus-connector.postrm").read_text()
+    assert f'profile.get("connector", "").strip() == "{root_utils.DOMAIN_LOGIN}"' in script
+    assert f'profile.get("{root_utils.LOGIN_KEY}", "").strip() == "yes"' in script
+
+
 def test_the_menu_entry():
     """What people type into the menu's search has to find it (#118), and its name is what the desktop knows the window by."""
     entry = configparser.ConfigParser(interpolation=None, delimiters=("=",))

@@ -1,0 +1,2 @@
+# Packages with a connector activate this one, so that the daemon restarts and finds it (docs/connectors.md, #122).
+interest-noawait pardus-connector-connectors

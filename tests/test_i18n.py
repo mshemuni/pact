@@ -14,6 +14,7 @@ from pardus_connector import utils
 from pardus_connector.backends import State
 from pardus_connector.connectors import Connector, Field, FieldKind, Problem, Scope
 from pardus_connector.connectors.password import UserPassword
+from pardus_connector.connectors.server import SERVER_FIELDS
 from pardus_connector.errors import AuthenticationFailed, AuthenticationTimeout, BackupFailed, OnlyTheirOwn
 from pardus_connector.i18n import N_, resolve_language, translate, translate_reason, translator
 
@@ -221,6 +222,18 @@ def test_a_connector_translates_its_own_texts_in_its_own_domain(turkish, tmp_pat
     (required,) = thing.validate({})
     assert required.domain == "pardus-connector"
     assert required.message("tr") == "zorunlu"
+
+
+def test_a_borrowed_field_is_translated_too(turkish, locale_dir):
+    """#122: a connector from another package can use pardus-connector's own fields, whose texts its catalog doesn't have."""
+    help = SERVER_FIELDS[0].help
+    assert translate(help, "tr", "pardus-connector-thing") == translate(help, "tr") != help  # without a catalog
+    po = locale_dir / "thing.po"
+    po.write_text('msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n\nmsgid "required"\nmsgstr "gerekli"\n', encoding="utf-8")
+    compile_po(po, turkish, "tr", domain="pardus-connector-thing")
+    assert translate(help, "tr", "pardus-connector-thing") == translate(help, "tr")
+    assert translate("required", "tr", "pardus-connector-thing") == "gerekli"  # its own come first
+    assert translate("required", "tr") == "zorunlu"
 
 
 def test_states_in_turkish(turkish):

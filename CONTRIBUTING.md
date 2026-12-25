@@ -1,5 +1,7 @@
 # Contributing to pardus-connector
 
+To write a connector in a package of your own, follow [the guide](docs/connectors.md) ([Turkish](docs/connectors.tr.md)) instead of this file.
+
 pardus-connector's design and the decisions behind it are in [todo.md](todo.md). This file lists the code conventions that every contribution follows, including new connectors.
 
 Names in the examples (`TIMEOUT`, `number`, `is_ip`, `eap_method`, `string`, `name`, …) only illustrate the convention; they aren't real pardus-connector APIs.
@@ -155,6 +157,17 @@ Those in `tests/test_icpr.py` talk to a fake AD CS on this machine. They need im
 
 GitHub runs every test on each pull request and on `main` (`.github/workflows/ci.yml`): with Python 3.13 in a Debian 13 container with the system's packages, and with Python 3.12 in a venv as described above. A skipped test fails the run there, as every package is installed. The same workflow builds the package, and a `v*` tag attaches it to a GitHub release. The tests are written for an ordinary user, not `root`, and for any umask.
 
+## The connector guide and its example
+
+`docs/connectors.md` and `docs/connectors.tr.md` explain how to write a connector (#122), with the package in `examples/pardus-connector-campus`. When you change what connectors can do or use, change both guides and the example too. `tests/test_guide.py` checks that:
+
+- both languages have the same sections and the same code;
+- code with a file name is in that file of the example;
+- the names the guide allows exist, and the example uses no others;
+- the example's own tests pass, and its package depends on this version of pardus-connector.
+
+CI also builds the example's package and installs it next to pardus-connector.
+
 ## Debian package
 
 The package is built with Debian's Python tooling (`debian/`, `dh-python`, `pybuild`), for Pardus 25 and Debian 13. The build runs every test, so it also needs what they need. On a Pardus 25 or Debian 13 machine:
@@ -180,4 +193,5 @@ The package is `../pardus-connector_0.3.0_all.deb`; `../pact_0.3.0_all.deb` is t
 - The units and the D-Bus and polkit files come from `system/`, through `debian/pardus-connector.install`. The Turkish `.mo` file and the shell completion for bash, zsh and fish are made during the build, in `debian/rules`.
 - `debian/pardus-connector.postrm` deletes pardus-connector's connections when the package is purged. pardus-connector's code is gone by then, so it finds them as `profile_uuid` in `src/pardus_connector/backends/networkmanager.py` names them, from the profiles left in `/etc/pardus-connector/profiles`: change both together.
 - `debian/pardus-connector.postinst` runs `src/pardus_connector/upgrade.py` when the package is installed for the first time, which takes over what `pact` 0.1.0 left (#100). The constants `OLD_…` in `src/pardus_connector/utils.py` have its names. Apart from those, the name `pact` stays only in the text that connections' UUIDs are made from: another text would give every PC new connections next to its old ones.
+- Packages with connectors activate the trigger in `debian/pardus-connector.triggers`, and `debian/pardus-connector.postinst` then restarts the service. The guide names that trigger, so don't rename it.
 - The version in `debian/changelog` follows `pyproject.toml`.
