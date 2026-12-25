@@ -949,6 +949,65 @@ def test_a_strange_controller_is_never_asked(daemon, allowed, connect, monkeypat
     assert name == daemon_utils.INVALID_ARGS
 
 
+# --- what Group Policy says (#125) -----------------------------------------------------------------------
+
+
+def test_what_group_policy_says_arrives_as_it_is(client, daemon, allowed, monkeypatch):
+    from pardus_connector.connectors import Problem
+    from pardus_connector.connectors.utils import EapMethod
+    from pardus_connector.enrollment.authorities import CaCertificate
+    from pardus_connector.group_policy.networks import NetworkSettings
+    from pardus_connector.group_policy.reader import PlannedProfile, PolicyNetwork, PolicyReport
+    from pardus_connector.group_policy.scope import GroupPolicy
+    from pardus_connector.group_policy.utils import Reason
+
+    problem = Problem("server", "no name for {what}", {"what": "Öğrenci"})
+    certificate = CaCertificate("CN=Örnek CA", "2030-01-01T00:00:00+00:00", "AB:CD", "-----BEGIN CERTIFICATE-----\n")
+    policy = GroupPolicy("{AB}", "Kablosuz", "DC=example,DC=org", True, True, None, (TargetKind.WIRED, TargetKind.WIFI))
+    settings = NetworkSettings(
+        TargetKind.WIFI, "Ağ", ("Öğrenci",), EapMethod.PEAP, (Scope.MACHINE, Scope.USER), ("r1", "r2"), ("AB",), "kim", (problem,), ("x: 1",)
+    )
+    profile = PlannedProfile(Scope.USER, "domain-login", {"check_server": True, "server_name": "r1;r2"}, {"ca_cert": (certificate,)}, (problem,))
+    network = PolicyNetwork(policy, settings, "Ağlar", (profile, PlannedProfile(Scope.MACHINE, "x")))
+    others = (policy, GroupPolicy("{CD}", "{CD}", "DC=example,DC=org", reason=Reason.UNREADABLE))
+    bare = PolicyNetwork(policy, NetworkSettings(TargetKind.WIRED))
+    found = PolicyReport("dc1.example.org", "CN=PC1,DC=example,DC=org", "Merkez", (network, bare), others, False, "Kablosuz", (problem,))
+    asked = []
+    monkeypatch.setattr(daemon.service, "_look_up_policies", lambda controller, defaults: asked.append(controller) or found)
+    with pytest.raises(AccessDenied):
+        client.policies()
+    assert asked == []
+    allowed.add(Right.ALL)
+    assert (client.policies("dc1.example.org"), asked) == (found, ["dc1.example.org"])
+    empty = PolicyReport("dc1.example.org", "CN=PC1,DC=example,DC=org", None)
+    monkeypatch.setattr(daemon.service, "_look_up_policies", lambda controller, defaults: empty)
+    assert client.policies() == empty
+
+
+@pytest.mark.parametrize("controller", ["dc1 -x", "-H", "ldap://dc1", "dc1\n"])
+def test_a_strange_controller_is_never_asked_for_policies(daemon, allowed, connect, monkeypatch, controller):
+    allowed.add(Right.ALL)
+    monkeypatch.setattr(daemon.service, "_look_up_policies", lambda *_: pytest.fail("asked"))
+    name, _ = raw(connect(), "GetPolicies", GLib.Variant("(s)", (controller,)))
+    assert name == daemon_utils.INVALID_ARGS
+
+
+def test_the_policies_get_an_administrators_defaults(daemon, allowed, client, monkeypatch, tmp_path):
+    from pardus_connector.group_policy.reader import PolicyReport
+
+    given = {}
+
+    def look_up(controller, defaults):
+        (connector, *_) = daemon.service._profiles.connectors
+        given.update(known=defaults(connector, TargetKind.WIRED), unknown=defaults("no-such", TargetKind.WIFI))
+        return PolicyReport("dc1", "CN=PC1", "")
+
+    allowed.add(Right.ALL)
+    monkeypatch.setattr(daemon.service, "_look_up_policies", look_up)
+    client.policies()
+    assert given["unknown"] == {} and isinstance(given["known"], dict)
+
+
 def test_a_file_can_be_given_by_its_content(client, daemon):
     """The CA's certificate from Active Directory isn't a file of the user's (#124)."""
     client.save(make(ca_cert=b"from the directory" * 1000))

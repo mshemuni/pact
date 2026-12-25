@@ -26,7 +26,7 @@ from pardus_connector.enrollment import utils as enrollment_utils
 from pardus_connector.errors import InvalidProfile, NoCertificateRequest, PardusConnectorError, ProfileNotFound
 from pardus_connector.frontends import authorities
 from pardus_connector.frontends import fields as shared_fields
-from pardus_connector.frontends import notices
+from pardus_connector.frontends import notices, policies
 from pardus_connector.frontends import utils as frontends_utils
 from pardus_connector.frontends.utils import Checker, Fixer
 from pardus_connector.i18n import N_
@@ -363,6 +363,34 @@ def build(app: App) -> click.Group:
         else:
             app.say(N_("The request is over. pardus-connector requests another certificate in its daily run, or now with `pardus-connector certificate renew`."))
 
+    # --- Group Policy (todo.md 1.6) ------------------------------------------------------------------
+
+    @command(
+        "policy",
+        N_("Show what Group Policy in Active Directory says about 802.1X, and which profiles it would give. It changes nothing."),
+    )
+    @click.option("--all", "everything", is_flag=True, help=_(N_("Also list the policies that aren't about cable or Wi-Fi.")))
+    @click.option("--controller", metavar=_(N_("HOST")), default="", help=_(N_("Ask this domain controller. Without it, the first one that answers is asked.")))  # fmt: skip
+    def show_policies(everything: bool, controller: str) -> None:
+        report = app.ask_daemon(app.client.policies, _controller(app, controller))
+        connectors = app.connectors()
+        for line in policies.summary(app.texts, report):
+            app.echo(line)
+        for item in report.networks:
+            app.echo("")
+            _say_part(app, policies.network(app.texts, item), "")
+            for each in item.profiles:
+                _say_part(app, policies.profile(app.texts, each, connectors), "  ")
+        app.echo("")
+        if not report.networks:
+            app.say(N_("No policy for this PC is about cable or Wi-Fi."))
+        others = policies.others(app.texts, report, everything)
+        if others:
+            app.say(N_("Policies that aren't used:"))
+            for line in others:
+                app.echo(f"  {line}")
+        app.say(N_("This only shows the policies. No profile was made or changed."))
+
     # --- fixing known problems (todo.md 1.5) ---------------------------------------------------------
 
     @main.group(
@@ -593,10 +621,21 @@ def _say_defaults(app: App, info: ConnectorInfo, defaults: Defaults, taken: Mapp
             app.echo(f"  {line}")
 
 
-def _directory(app: App, controller: str) -> Directory:
-    if controller and not enrollment_utils.Checker.is_host_name(controller):
+def _controller(app: App, name: str) -> str:
+    if name and not enrollment_utils.Checker.is_host_name(name):
         raise click.UsageError(app.text(N_("the domain controller must be a host name, such as dc1.example.org")))
-    return app.ask_daemon(app.client.authorities, controller)
+    return name
+
+
+def _directory(app: App, controller: str) -> Directory:
+    return app.ask_daemon(app.client.authorities, _controller(app, controller))
+
+
+def _say_part(app: App, part: tuple[str, list[str]], indent: str) -> None:
+    title, lines = part
+    app.echo(indent + title)
+    for line in lines:
+        app.echo(f"{indent}  {line}")
 
 
 def _looked_up(app: App, info: ConnectorInfo, settings: Mapping[str, object], yes: bool) -> dict[str, object]:

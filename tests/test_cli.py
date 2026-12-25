@@ -15,7 +15,7 @@ from fakes import Dummy, FakeBackend, MachineOnly
 from test_i18n import TR_PO, compile_po
 
 from pardus_connector import utils as root_utils
-from pardus_connector.backends import State, Status, Target
+from pardus_connector.backends import State, Status, Target, TargetKind
 from pardus_connector.cli import utils
 from pardus_connector.cli.__main__ import run
 from pardus_connector.cli.agent import Agent
@@ -23,6 +23,7 @@ from pardus_connector.cli.utils import Checker
 from pardus_connector.client import CertificateInfo, Client, Directory, DnsName, ProfileInfo
 from pardus_connector.connectors import Field, FieldKind, Problem, Scope
 from pardus_connector.connectors.ca import CA_FIELDS
+from pardus_connector.connectors.utils import EapMethod
 from pardus_connector.daemon import wire
 from pardus_connector.enrollment.authorities import Authority, CaCertificate, Template
 from pardus_connector.enrollment.utils import Obstacle
@@ -30,6 +31,7 @@ from pardus_connector.errors import (
     AccessDenied,
     AuthenticationFailed,
     CertificateRequestWaiting,
+    DirectoryNotRead,
     DnsHostNameNotChanged,
     InvalidProfile,
     MachinePasswordNotChanged,
@@ -39,6 +41,10 @@ from pardus_connector.errors import (
     ServiceUnavailable,
 )
 from pardus_connector.frontends import notices
+from pardus_connector.group_policy.networks import NetworkSettings
+from pardus_connector.group_policy.reader import PlannedProfile, PolicyNetwork, PolicyReport
+from pardus_connector.group_policy.scope import GroupPolicy
+from pardus_connector.group_policy.utils import Reason
 from pardus_connector.presets import Presets
 from pardus_connector.profiles import Profile, Profiles, one_per_field
 from pardus_connector.samba_password import SambaCopy, SambaSetting
@@ -96,6 +102,7 @@ class FakeClient:
         self.samba_fixes = 0
         self.directory = Directory("dc1.example.org")  # what Active Directory has (#124)
         self.asked = []  # the controllers that were asked for it
+        self.report = PolicyReport("dc1.example.org", "CN=PC1,DC=example,DC=org", "")  # what Group Policy says (#125)
         self.presets = Presets(lambda: self.store.connectors)  # what an administrator set in SETTINGS_FILE (#128)
 
     def _called(self, what):
@@ -172,6 +179,13 @@ class FakeClient:
         if isinstance(self.directory, Exception):
             raise self.directory
         return self.directory
+
+    def policies(self, controller=""):
+        self._called("policies")
+        self.asked.append(controller)
+        if isinstance(self.report, Exception):
+            raise self.report
+        return self.report
 
     def dns_name(self):
         self._called("dns_name")
@@ -1331,3 +1345,103 @@ def test_certificate_authorities_that_cant_be_read(cli, client):
     client.directory = NoControllerAnswers(domain="example.org")
     result = cli("certificate", "authorities")
     assert result.code == 1 and "example.org" in result.err
+
+
+# --- Group Policy (#125) ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def report(client):
+    """A cable with a certificate, and a hidden Wi-Fi network whose trusted CA isn't found."""
+    ou, domain = "OU=Lab,DC=example,DC=org", "DC=example,DC=org"
+    cable = GroupPolicy("{1}", "Cable\x1b[31m", ou, enforced=True, kinds=(TargetKind.WIRED,))
+    wifi = GroupPolicy("{2}", "Kablosuz", domain, kinds=(TargetKind.WIFI,))
+    certificate = CaCertificate("CN=Example Root", "2030-01-01T12:00:00+00:00", "AB:CD", "-----BEGIN CERTIFICATE-----")
+    hidden = Problem("network", "it is a hidden network, which pardus-connector doesn't support")
+    lost = Problem("ca_cert", "no certificate: {fingerprint}", {"fingerprint": "00FF"})
+    networks = (
+        PolicyNetwork(
+            cable, NetworkSettings(TargetKind.WIRED, "", (), EapMethod.TLS, (Scope.MACHINE,), ("r1.example.org",), ("0A1B",), unused=("maxStart: 3",)),
+            "Kablolu ağ", (PlannedProfile(Scope.MACHINE, "from-ca", {"ca_host": "ca1", "server_name": "r1.example.org"}, {"issuer": (certificate,)}),),
+        ),
+        PolicyNetwork(
+            wifi, NetworkSettings(TargetKind.WIFI, "Kurum", ("Kurum", "Kurum 5G"), EapMethod.PEAP, (Scope.USER,), (), (), "kim", (hidden,)),
+            "", (PlannedProfile(Scope.USER, "no-such-connector", {"credentials": "password"}, {}, (lost,)),),
+        ),
+    )  # fmt: skip
+    others = [
+        GroupPolicy("{3}", "Limited", ou, reason=Reason.NOT_ALLOWED, kinds=(TargetKind.WIRED,)),
+        GroupPolicy("{4}", "Screen saver", ou, reason=Reason.EMPTY),
+        GroupPolicy("{5}", "Printers", ou),
+        GroupPolicy("{6}", "{6}", ou, reason=Reason.UNREADABLE),
+    ]
+    client.report = PolicyReport("dc1.example.org", f"CN=PC1,{ou}", "Merkez", networks, (cable, wifi, *others), True, "Enroll", (lost,))
+    return client.report
+
+
+def test_policy(cli, client, report):
+    result = cli("policy", "--controller", "dc1.example.org")
+    assert (result.code, client.asked) == (0, ["dc1.example.org"])
+    assert result.out.splitlines() == [
+        "Domain controller: dc1.example.org",
+        "This PC in Active Directory: CN=PC1,OU=Lab,DC=example,DC=org",
+        "Site: Merkez",
+        "PCs request certificates by themselves: yes, says the policy Enroll",
+        "Not known: no certificate: 00FF",
+        "",
+        "Cable",
+        r"  Policy: Cable\x1b[31m (linked to OU=Lab,DC=example,DC=org, enforced)",
+        "  Login with: a certificate (EAP-TLS)",
+        "  Names of the RADIUS server: r1.example.org",
+        "  Trusted CA for it, SHA-1: 0A1B",
+        "  Settings that pardus-connector doesn't use: maxStart: 3",
+        "  Profile for the machine, connector from-ca",
+        "    CA host (ca_host): ca1",
+        "    Server name (server_name): r1.example.org",
+        "    Issuing CA's certificate (issuer): CN=Example Root, valid until 2030-01-01, SHA-256 AB:CD",
+        "",
+        "Wi-Fi: Kurum, Kurum 5G",
+        "  Policy: Kablosuz (linked to DC=example,DC=org)",
+        "  Login with: a password (PEAP with MSCHAPv2)",
+        "  Name before the encryption: kim",
+        "  Can't be used as it is: it is a hidden network, which pardus-connector doesn't support",
+        "  Profile for any user, connector no-such-connector",
+        "    credentials: password",
+        "    Missing: no certificate: 00FF",
+        "",
+        "Policies that aren't used:",
+        "  Limited (linked to OU=Lab,DC=example,DC=org): it isn't meant for this PC, because of the groups it is limited to",
+        "  {6} (linked to OU=Lab,DC=example,DC=org): this PC may not read it, or it doesn't exist any more",
+        "This only shows the policies. No profile was made or changed.",
+    ]
+    assert client.store.names() == []
+
+
+def test_policy_with_every_other_policy(cli, report):
+    out = cli("policy", "--all").out
+    assert "  Screen saver (linked to OU=Lab,DC=example,DC=org): it has no settings for computers\n" in out
+    assert "  Printers (linked to OU=Lab,DC=example,DC=org): it has no settings for cable or Wi-Fi\n" in out
+
+
+def test_policy_without_any(cli, client):
+    out = cli("policy").out
+    assert "Site: it has none\n" in out and "No policy for this PC is about cable or Wi-Fi.\n" in out
+    assert "aren't used" not in out and "by themselves" not in out
+    client.report = dataclasses.replace(client.report, site=None, enrollment=False, enrollment_policy="Off")
+    out = cli("policy").out
+    assert "Site: unknown\n" in out and "by themselves: no, says the policy Off\n" in out
+
+
+def test_policy_that_cant_be_read(cli, client):
+    client.report = DirectoryNotRead(controller="dc1.example.org", reason="refused")
+    result = cli("policy")
+    assert (result.code, result.out) == (1, "") and "refused" in result.err
+    client.asked.clear()
+    assert cli("policy", "--controller", "-x y").code == 2 and client.asked == []
+
+
+def test_every_reason_has_its_text():
+    from pardus_connector.frontends import policies
+
+    assert set(policies._REASONS) == set(Reason)
+    assert set(policies._METHODS) >= {EapMethod.TLS, EapMethod.PEAP}

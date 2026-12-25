@@ -149,7 +149,7 @@ python3 -m pytest
 
 The tests never touch the system. Those in `tests/test_bus.py` run the daemon and its client on a private D-Bus bus. They need PyGObject and `dbus-daemon`, and are skipped without them, so run them in a venv set up as above, or on Pardus 25 or Debian 13 (`python3-gi`, `dbus`, `python3-pytest`, `python3-cryptography`), before changing `src/pardus_connector/daemon/` or `src/pardus_connector/client.py`.
 
-Those in `tests/test_icpr.py` talk to a fake AD CS on this machine. They need impacket and are skipped without it, so install it before changing `src/pardus_connector/enrollment/`.
+Those in `tests/test_icpr.py` talk to a fake AD CS on this machine. They need impacket and are skipped without it, as are some in `tests/test_group_policy.py`. So install it before changing `src/pardus_connector/enrollment/` or `src/pardus_connector/group_policy/`.
 
 GitHub runs every test on each pull request and on `main` (`.github/workflows/ci.yml`): with Python 3.13 in a Debian 13 container with the system's packages, and with Python 3.12 in a venv as described above. A skipped test fails the run there, as every package is installed. The same workflow builds the package, and a `v*` tag attaches it to a GitHub release. The tests are written for an ordinary user, not `root`, and for any umask.
 

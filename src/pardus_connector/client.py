@@ -26,6 +26,7 @@ from pardus_connector.enrollment.authorities import Directory
 from pardus_connector.enrollment.dns_name import DnsName
 from pardus_connector.enrollment.utils import Outcome, Trouble
 from pardus_connector.errors import PardusConnectorError, PyGObjectMissing, ServiceUnavailable
+from pardus_connector.group_policy.reader import PolicyReport
 from pardus_connector.presets import Defaults
 from pardus_connector.profiles import Profile
 from pardus_connector.samba_password import SambaCopy
@@ -147,6 +148,14 @@ class Client:
         """
         (directory,) = self._call("GetAuthorities", "(s)", controller)
         return wire.unpack_directory(directory)
+
+    def policies(self, controller: str = "") -> PolicyReport:
+        """What Group Policy says about 802.1X (#125), at ``controller`` or whichever answers. It changes nothing.
+
+        For administrators.
+        """
+        (report,) = self._call("GetPolicies", "(s)", controller)
+        return wire.unpack_policies(report)
 
     def dns_name(self) -> DnsName:
         """The machine's DNS name in Active Directory, and the one it must be."""

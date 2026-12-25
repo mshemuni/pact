@@ -376,6 +376,27 @@ SCEP and EST are standard ways to request a certificate, mostly from CAs other t
     - **Decided (Q106):** pardus-connector knows it from Group Policy alone, as Windows does. A PC with a policy gets its profiles, and one without gets none. Somebody can still make a profile by hand, and then the CA and the network decide.
     - Proposed: a PC that loses its policy is treated as on Windows. If the CA or the network refuses the PC, the message says that it may not be authorized.
     - **Found (2026-12-25, Samba's source, 4.21.3 and 4.22; not tried):** Samba's `get_gpo_list` respects domains, OUs, enforced links and blocked inheritance, but not a policy's limit to a group. It never looks at the right "Apply Group Policy", only at the right to read, and it gives a PC the rights of the system itself. So a policy for one group would seem to be for every PC in its OU. pardus-connector has to check that right itself (#125).
+    - **Tried for #125 (2026-12-25, lab, Samba's AD, SSSD join):** the PC reads the policies with its own ticket and plain `ldapsearch`, as #124 does, in 0.3 seconds. The policies were made by hand, with the text of Microsoft's example ([MS-GPWL 4.2](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpwl/28c5b916-3ee0-480c-a5eb-0f8570b36861)); none was made by Windows.
+      - The PC's groups, nested ones too, come from the attribute `tokenGroups`. With them and the policy's permissions, all cases came out right: a member, a member through another group, not a member, a denial, an enforced policy, blocked inheritance, and a WMI filter that is there.
+      - Samba's `get_gpo_list` couldn't log in on this join in three tries, since Samba isn't set up there. So Proposed: pardus-connector works out the list itself, and `python3-samba` isn't needed.
+      - A policy's files, such as `Registry.pol`, can be read from the controller's share with the same ticket and `python3-impacket`.
+      - By Microsoft's specification, only the one policy with the highest precedence counts, for cable and for Wi-Fi each. They aren't merged. A policy that is switched off or empty doesn't count.
+      - **Answered (2026-12-25), which policy wins if several are linked to the same OU:** the last one in `gPLink`, as in Samba's code ([Microsoft, Group Policy scope](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-scope)). Claude had noted before that only a Windows PC could tell, because the text of MS-GPOL 3.2.5.1.5 reads the other way.
+    - **Proposed (#125's implementation, Claude's choices):**
+      - `pardus-connector policy` shows it, for administrators only. It reads, and changes nothing. The package is `group_policy/`.
+      - *Which policies count:* the PC's OUs, its domain and its site, with enforced links, blocked inheritance and the right "Apply Group Policy". A denial wins if it comes first in the policy's permissions, as Windows orders them. Permissions that can't be understood count as "not meant for this PC". If a place can't be read, there is an error, because a policy could be missing.
+      - The strongest policy counts alone, also if it is damaged or can't be used: a weaker one doesn't step in, as on Windows.
+      - A policy with a WMI filter is shown with "may not be meant for this PC". pardus-connector can't check the filter.
+      - The PC's site comes from the domain controller's answer to the question that Windows PCs ask too. If it isn't told, that is said, and the policies of the site are missing.
+      - Policies of another domain, which can be linked too, are named but not read.
+      - *Safety:* the permissions and the XML are read in the service itself, with limits on size, number and depth, and without document types. The issue's text wanted a process of its own for all of it. Only the share has one, since impacket reads it. Without `python3-impacket`, only the files are missing.
+      - *Profiles:* EAP-TLS gives `enrolled-certificate` for the PC and `domain-login` with a certificate for users. PEAP with MSCHAPv2 gives `directory-service` with the computer account and `domain-login` with the password. The CA and the template come from the settings file or from #124's lookup; for users, only templates for people count.
+      - *Named as not usable:* other EAP methods, smart cards, guest logins, hidden and ad hoc networks, Wi-Fi security other than WPA and WPA2, server names that are patterns, and the old form for Windows XP. Also a policy that switches off the check of the RADIUS server, or names no server or no CA. Other settings that pardus-connector doesn't use, such as timers, are listed.
+      - A trusted CA is only a SHA-1 fingerprint in the policy. Its certificate is looked for in the policies, then in AD, then among this PC's own.
+      - Several server names are joined with `;`. That NetworkManager takes such a list isn't tried with a login yet; #129 needs it.
+      - Not handled: a setting that an administrator locked on the PC and that differs from the policy (#129).
+    - **Tried in the lab (2026-12-25)**, on an SSSD join, with policies made by hand after Microsoft's specification: in 0.75 seconds the right policy for cable and Wi-Fi, with CA, template and profiles. When the winning policy was taken away again and again, the right one followed each time, down to one for the site.
+    - **Not tried:** policies made by Windows, a winbind join, and a forest with a child domain. #125 stays open until it was tried with real policies.
 
 ### 1.7 Network types
 **Decided:** both **wired** and **wireless**.
@@ -410,7 +431,7 @@ What exists (checked 2026-12-18). Every package below is in Pardus 25's `yirmibe
 | Join Pardus to AD (used by the target machines) | Ahenk, the Lider Ahenk agent (LGPL-3.0) | Not in the Pardus 25 repositories (`yirmibes`, `yirmibes-deb`). Joins with `realm join` (SSSD + adcli). |
 | AD CS enrollment over RPC | pardus-connector's own client (Q23), on `python3-impacket` 0.12 and `python3-cryptography` 43 | `python3-impacket` 0.12.0. The existing code's `certipy-ad` is **not used**: it isn't in the Pardus repositories and needs impacket 0.13 and cryptography 42. |
 | AD CS enrollment over CEP/CES web services | cepces, a certmonger helper | Not in the Pardus repositories. **Not needed:** every AD CS answers over RPC, which pardus-connector's own client covers. |
-| Find out which GPOs apply to a PC, and read them | Proposed for #125: Samba's Python modules (`samba.gp`). `samba-gpupdate`, in the same package, needs `cepces` to request certificates, so it doesn't replace pardus-connector's own client. Its list of GPOs ignores a limit to a group (1.6). | `python3-samba` 4.22 |
+| Find out which GPOs apply to a PC, and read them | Proposed for #125: pardus-connector's own list, with `ldapsearch` as for #124, and `python3-impacket` for the files on the share. Samba's Python modules (`samba.gp`) were the first plan, but their list ignores a limit to a group and couldn't log in on an SSSD join (1.6). `samba-gpupdate` needs `cepces` to request certificates, so it doesn't replace pardus-connector's own client. | `ldap-utils`, `python3-impacket` 0.12.0 |
 | Kerberos and LDAP from the machine account | `klist`, `kinit`, `kvno`, `ldapsearch` with GSSAPI | `krb5-user` 1.21.3, `ldap-utils` 2.6.10, `libsasl2-modules-gssapi-mit`; `python3-gssapi` 1.9.0 |
 | Certificate checks | python cryptography, `openssl` | `python3-cryptography` 43.0.0, `openssl` |
 | CLI | Click | `python3-click` 8.1.8 (PyPI: 8.5.1) |
@@ -543,6 +564,7 @@ So:
   - **Tried on a copy of the Pardus 25 VM (2026-12-25):** another ordinary user's program got the signal when `alice` created a profile, when the network refused a login, and about 6 seconds after a cable was pulled out, which is when NetworkManager itself reports it. `ListNetworks` gave the cables and a simulated Wi-Fi network with 802.1X. A real Wi-Fi card hasn't been tried.
 - **Proposed (#128's implementation, Claude's choices):** *the method `GetDefaults`* takes a connector and a kind of network (`wired` or `wifi`). It gives the values for a new profile's form, the names of the locked settings, and what is wrong if no profile can be saved now. Everyone may call it, as everyone may read the file. A problem from `CheckProfile` or `SaveProfile` has `locked` when the setting only differs from a locked value, so front ends can tell it from a real one.
 - **Proposed (#124's implementation, Claude's choices):** *the method `GetAuthorities`* takes a domain controller, or an empty text for whichever answers, and gives the CAs in AD with their certificates and templates. Only administrators may call it, because it uses the machine's ticket. It changes nothing, and no change waits for it. `ListConnectors` says which of a connector's settings can be filled in from there. What is taken, and when somebody has to choose, is in `frontends/authorities.py`, the same for the CLI, the TUI and the GUI.
+- **Proposed (#125's implementation, Claude's choices):** *the method `GetPolicies`* takes a domain controller, or an empty text for whichever answers, and gives what Group Policy says about 802.1X, with the profiles that it would give (1.6). Only administrators may call it. It changes nothing.
 - **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pardus-connector needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
 
 ### 2.5 Package layout
@@ -560,12 +582,15 @@ pardus_connector/
   client.py       how the CLI, TUI and GUI talk to the daemon
   enrollment/     asks a CA for certificates: the machine's (machine.py) and users' (user.py); finds the domain
                   controllers in DNS (controllers.py) and the CAs in Active Directory (authorities.py, #124)
+  ca_settings.py  fills in a profile's CA from what Active Directory lists
+  group_policy/   what Group Policy says about 802.1X (#125): scope.py (which policies are meant for this PC),
+                  networks.py (their XML), registry.py and files.py (`Registry.pol`), reader.py (all of it, as profiles)
   user_enrollment.py   asks the CA for a user's certificate, in their own session (#116)
   login_hook.py   gives the daemon the password of a domain login; PAM runs it (#113)
   upgrade.py      takes over what `pact` 0.1.0 left; only the package's `postinst` runs it
   frontends/      what the CLI, TUI and GUI share, without Click (#117): texts.py (what networks, owners and
                   statuses are called), fields.py (typed text to a setting's value), notices.py (warnings),
-                  authorities.py (a profile's CA from what Active Directory lists)
+                  authorities.py (the CAs that Active Directory lists), policies.py (what Group Policy says)
   cli/            the command `pardus-connector`: commands.py, settings.py (options from the connectors' fields),
                   app.py (client, printing), agent.py (password prompt in a terminal)
   tui/
@@ -867,13 +892,13 @@ If the tests fail, stop and report instead of merging.
   - [x] #128 Defaults for the forms, and settings that an administrator locks (2.6) (2026-12-25)
   - [x] #124 Find the CA, the template and the domain controller in Active Directory (the forms of #118 and #119 use it, and #128's defaults come before it) (2026-12-25)
   - [x] #130 Delete users' certificates once they have expired (Q103). Moved before the GUI, as it finishes what is there (2026-12-25)
+  - [ ] #125 Read 802.1X and certificate settings from Group Policy. Written and tried in the lab (2026-12-25); waits for a test with real policies made by Windows
+  - [ ] #129 Create and update the profiles from Group Policy, as Windows does (needs #125; Q102). Named by the user as next, before the GUI (2026-12-25)
   - Then the front ends:
   - [ ] #118 GUI: a window for the profiles (needs #117 and #128). It also leaves room for profiles that can't be changed on the PC, as #129 makes them
   - [ ] #119 TUI: the profiles in a full-screen terminal (needs #117 and #128)
   - Then the rest:
   - [ ] #122 Connector developer guide, with an example connector
-  - [ ] #125 Read 802.1X and certificate settings from Group Policy (needs #124, and real policies made by Windows)
-  - [ ] #129 Create and update the profiles from Group Policy, as Windows does (needs #125; Q102)
   - [ ] #120 EST: request a machine certificate from an EST server (the pilot doesn't need it, as it uses AD CS)
   - [ ] #121 SCEP: request a machine certificate from a SCEP server (the same; needs a part of #120)
 
@@ -926,6 +951,8 @@ There are none now. The next number is Q108.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-25**: The user agreed to build #125 now, the part that only reads and shows the policies, and to leave #129 until that was tried with real policies made by Windows. Wrote #125: the method `GetPolicies` and the command `pardus-connector policy`. The choices Claude made are marked Proposed in 1.6 and 2.4. Corrected in 1.6 which of several policies at one OU wins. Tried in a copy of the lab.
+- **2026-12-25**: Asked whether to start the GUI, the user answered "129". Claude reads that as #129 before the GUI, and so #125 first, which it needs. Tried in the lab how a PC can read its policies (1.6). `python3-samba` isn't needed for it.
 - **2026-12-25**: The user confirmed a changed order that Claude recommended: #130 first, then the GUI (#118). Wrote #130: the daily run deletes users' certificates and keys that have expired. The choices Claude made are marked Proposed in 1.6. Tried in a copy of the lab, with certificates that last a minute or two.
 - **2026-12-25**: Wrote #124: the CA, the template, the domain controller and the issuing CA's certificate come from Active Directory when an administrator creates or changes an `enrolled-certificate` profile. New are the method `GetAuthorities` and `pardus-connector certificate authorities`. The choices Claude made are marked Proposed in 1.6 and 2.4. Tried in a copy of the lab, on an SSSD and a winbind join.
 - **2026-12-25**: Answered Q107 with option (a): a connector can have its own section of defaults, such as `[defaults domain-login]`, which comes before the others. Built together with #124, as the user asked for both at once.

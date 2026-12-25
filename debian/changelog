@@ -20,6 +20,8 @@ pardus-connector (0.3.0) unstable; urgency=medium
     Directory when an administrator creates an enrolled-certificate profile,
     and show them before they are stored (#124). `pardus-connector certificate
     authorities` lists them.
+  * `pardus-connector policy` shows what Group Policy says about 802.1X for this
+    PC, and which profiles it would give (#125). It changes nothing.
   * The CA's host and the domain controller must be names, not IP addresses,
     in a profile that is created or changed (#128).
   * Removing the package takes it out of PAM first, and deletes the password of

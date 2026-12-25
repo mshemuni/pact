@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-25 19:06+0300\n"
+"POT-Creation-Date: 2026-12-25 20:20+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -428,6 +428,7 @@ msgid "Ask this domain controller. Without it, the first one that answers is ask
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
+#: src/pardus_connector/frontends/policies.py
 #, python-brace-format
 msgid "Domain controller: {controller}"
 msgstr ""
@@ -460,6 +461,26 @@ msgstr ""
 
 #: src/pardus_connector/cli/commands.py
 msgid "The request is over. pardus-connector requests another certificate in its daily run, or now with `pardus-connector certificate renew`."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Show what Group Policy in Active Directory says about 802.1X, and which profiles it would give. It changes nothing."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Also list the policies that aren't about cable or Wi-Fi."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "No policy for this PC is about cable or Wi-Fi."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Policies that aren't used:"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "This only shows the policies. No profile was made or changed."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
@@ -1404,6 +1425,14 @@ msgid "it doesn't allow client authentication"
 msgstr ""
 
 #: src/pardus_connector/frontends/authorities.py
+msgid "it isn't for users"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "the certificate doesn't get the user's principal name (UPN) from Active Directory"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
 msgid "the certificate doesn't get this PC's DNS name from Active Directory"
 msgstr ""
 
@@ -1558,6 +1587,158 @@ msgstr ""
 msgid "Warning: {name} differs from what an administrator locked: {settings}. It keeps working, and gets the locked values the next time it is changed."
 msgstr ""
 
+#: src/pardus_connector/frontends/policies.py
+msgid "an organizational unit of this PC takes no policies from above"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "it is from another domain, which pardus-connector doesn't read"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "this PC may not read it, or it doesn't exist any more"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "its settings for computers are switched off"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "it has no settings for computers"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "it isn't meant for this PC, because of the groups it is limited to"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "its permissions can't be understood, so it counts as not meant for this PC"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "another policy with the same kind of settings counts more"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "a certificate (EAP-TLS)"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "a password (PEAP with MSCHAPv2)"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "it has none"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#: src/pardus_connector/frontends/texts.py
+msgid "unknown"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "This PC in Active Directory: {place}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Site: {site}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "PCs request certificates by themselves: yes, says the policy {policy}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "PCs request certificates by themselves: no, says the policy {policy}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Not known: {reason}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "Cable"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Wi-Fi: {names}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Policy: {policy}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Login with: {method}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Name before the encryption: {name}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Names of the RADIUS server: {names}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Trusted CA for it, SHA-1: {fingerprint}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Can't be used as it is: {reason}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Settings that pardus-connector doesn't use: {settings}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#: src/pardus_connector/frontends/texts.py
+msgid "the machine"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#: src/pardus_connector/frontends/texts.py
+msgid "any user"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Missing: {reason}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Profile for {owner}, connector {connector}"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "{policy} (linked to {place}, enforced)"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "{policy} (linked to {place})"
+msgstr ""
+
+#: src/pardus_connector/frontends/policies.py
+msgid "it has no settings for cable or Wi-Fi"
+msgstr ""
+
 #: src/pardus_connector/frontends/texts.py
 #, python-brace-format
 msgid "{name} (cable)"
@@ -1569,19 +1750,128 @@ msgid "{name} (Wi-Fi)"
 msgstr ""
 
 #: src/pardus_connector/frontends/texts.py
-msgid "the machine"
-msgstr ""
-
-#: src/pardus_connector/frontends/texts.py
-msgid "any user"
-msgstr ""
-
-#: src/pardus_connector/frontends/texts.py
 msgid "users"
 msgstr ""
 
-#: src/pardus_connector/frontends/texts.py
-msgid "unknown"
+#: src/pardus_connector/group_policy/networks.py
+msgid "it doesn't use 802.1X, so pardus-connector has nothing to do for it"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+#, python-brace-format
+msgid "it can't be understood: {reason}"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+#, python-brace-format
+msgid "the Wi-Fi name {name} can't be used"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it has no Wi-Fi name"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+#, python-brace-format
+msgid "pardus-connector doesn't support the Wi-Fi security {name}"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it is an ad hoc network, which pardus-connector doesn't support"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it is a hidden network, which pardus-connector doesn't support"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "PCs log in as a guest, which pardus-connector doesn't support"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "its login settings are only there in a binary form, which pardus-connector doesn't read"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it uses smart cards, which pardus-connector doesn't support"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+#, python-brace-format
+msgid "pardus-connector doesn't support its login method {name}"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it switches off the check of the RADIUS server's certificate, which pardus-connector only does when an administrator says so on the PC"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it doesn't say which name the RADIUS server must have, and pardus-connector needs it"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+#, python-brace-format
+msgid "the server name {name} is a pattern, and pardus-connector needs whole names"
+msgstr ""
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it doesn't say which CA the RADIUS server's certificate must come from, and pardus-connector needs it"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+msgid "the domain controller doesn't tell which site this PC is in, so policies for a site are missing here"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "the policy {policy} says whether PCs request certificates by themselves, but it has a WMI filter, a condition that only Windows can check, so it may not be meant for this PC"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+msgid "it has only the old form for Windows XP, which pardus-connector doesn't read"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+msgid "it has no network"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "it can't be read: {reason}"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+msgid "it has a WMI filter, a condition that only Windows can check, so it may not be meant for this PC"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "the files of the policies can't be read, so it isn't known whether PCs request certificates by themselves: {reason}"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "the file Registry.pol of the policy {policy} can't be read: {reason}"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "no certificate with the SHA-1 fingerprint {fingerprint} was found in the policies, in Active Directory or on this PC. The policy trusts it for the RADIUS server"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "the trusted CA {subject} isn't valid today"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "more than one fits: {options}. The settings file on this PC can name one, in [defaults {connector}]"
+msgstr ""
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "Active Directory has nothing that fits for: {names}. The settings file on this PC can name it, in [defaults {connector}]"
 msgstr ""
 
 #: src/pardus_connector/presets.py

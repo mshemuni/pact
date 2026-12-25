@@ -62,6 +62,16 @@ This lists the CAs and their templates, and with `--all` also the templates that
 sudo pardus-connector certificate authorities --all
 ```
 
+If your organization sets up 802.1X for its Windows PCs with Group Policy, this shows what those policies say for this PC, and which profiles they would give. It changes nothing:
+
+```bash
+sudo pardus-connector policy
+```
+
+- It shows the login method, the RADIUS server's name, the trusted CAs and the Wi-Fi names, and what pardus-connector can't use, with the reason. `--all` also lists the policies that aren't about cable or Wi-Fi.
+- As on Windows, only the strongest policy that is meant for this PC counts, for cable and for Wi-Fi each. A limit to a group counts too. A policy with a WMI filter is marked, because only Windows can check such a condition.
+- pardus-connector makes no profiles from the policies yet.
+
 If Active Directory has only the machine's short name, the CA would put that name in the certificate, so pardus-connector requests none. An administrator can correct it, after a yes/no question:
 
 ```bash

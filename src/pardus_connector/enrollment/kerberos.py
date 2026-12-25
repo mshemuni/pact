@@ -218,11 +218,14 @@ class Entry:
 
 def read_entries(
     base: str, condition: str, attributes: Iterable[str], controller: str, cache: str, run: Runner = run_tool,
-    scope: str = "sub",
+    scope: str = "sub", options: Iterable[str] = (),
 ) -> list[Entry]:  # fmt: skip
-    """The entries under ``base`` that meet the LDAP filter ``condition``. Raises ``CommandFailed``."""
+    """The entries under ``base`` that meet the LDAP filter ``condition``. ``options`` are ldapsearch's.
+
+    Raises ``CommandFailed``.
+    """
     output = run(
-        ["ldapsearch", *_ldap_options(controller), "-LLL", "-o", "ldif-wrap=no", "-s", scope, "-b", base, condition, *attributes],
+        ["ldapsearch", *_ldap_options(controller), "-LLL", "-o", "ldif-wrap=no", *options, "-s", scope, "-b", base, condition, *attributes],
         {"KRB5CCNAME": cache},
     )  # fmt: skip
     entries = []

@@ -238,6 +238,18 @@ def test_pot_is_up_to_date(tmp_path):
     assert set(msgids(POT)) == set(msgids(fresh)), "run the xgettext command in CONTRIBUTING.md"
 
 
+def test_every_marked_text_is_found():
+    """xgettext doesn't look into f-strings, so a text that is marked in one would stay in English."""
+    marked = {
+        node.args[0].value
+        for path in (ROOT / "src").rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "N_"
+        and node.args and isinstance(node.args[0], ast.Constant)
+    }  # fmt: skip
+    assert marked - set(msgids(POT)) == set()
+
+
 def test_turkish_translates_every_text(tmp_path):
     texts = msgids(POT)
     assert texts, "po/pardus-connector.pot is empty"
