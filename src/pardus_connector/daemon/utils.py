@@ -177,6 +177,10 @@ BUS_XML = f"""
       <arg name="controller" type="s" direction="in"/>
       <arg name="directory" type="a{{sv}}" direction="out"/>
     </method>
+    <method name="GetPolicies">
+      <arg name="controller" type="s" direction="in"/>
+      <arg name="report" type="a{{sv}}" direction="out"/>
+    </method>
     <method name="GetDnsName"><arg name="name" type="a{{sv}}" direction="out"/></method>
     <method name="FixDnsName"><arg name="changed" type="b" direction="out"/></method>
     <method name="GetSambaPassword"><arg name="copy" type="a{{sv}}" direction="out"/></method>

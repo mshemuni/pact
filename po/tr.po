@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-25 19:02+0300\n"
+"POT-Creation-Date: 2026-12-25 20:20+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -428,6 +428,7 @@ msgid "Ask this domain controller. Without it, the first one that answers is ask
 msgstr "Bu etki alanı denetleyicisine sor. Verilmezse yanıt veren ilk denetleyiciye sorulur."
 
 #: src/pardus_connector/cli/commands.py
+#: src/pardus_connector/frontends/policies.py
 #, python-brace-format
 msgid "Domain controller: {controller}"
 msgstr "Etki alanı denetleyicisi: {controller}"
@@ -461,6 +462,26 @@ msgstr "İstek sonlandırıldı. pardus-connector, {user} ekran başındayken ve
 #: src/pardus_connector/cli/commands.py
 msgid "The request is over. pardus-connector requests another certificate in its daily run, or now with `pardus-connector certificate renew`."
 msgstr "İstek sonlandırıldı. pardus-connector yeni sertifikayı günlük çalışmasında ister; hemen istemek için `pardus-connector certificate renew` kullanın."
+
+#: src/pardus_connector/cli/commands.py
+msgid "Show what Group Policy in Active Directory says about 802.1X, and which profiles it would give. It changes nothing."
+msgstr "Active Directory'deki Grup İlkesi'nin 802.1X için ne dediğini ve hangi profilleri oluşturacağını gösterir. Hiçbir şeyi değiştirmez."
+
+#: src/pardus_connector/cli/commands.py
+msgid "Also list the policies that aren't about cable or Wi-Fi."
+msgstr "Kablolu ağ ya da Wi-Fi ile ilgili olmayan ilkeleri de listeler."
+
+#: src/pardus_connector/cli/commands.py
+msgid "No policy for this PC is about cable or Wi-Fi."
+msgstr "Bu bilgisayara yönelik ilkelerin hiçbiri kablolu ağ ya da Wi-Fi ile ilgili değil."
+
+#: src/pardus_connector/cli/commands.py
+msgid "Policies that aren't used:"
+msgstr "Kullanılmayan ilkeler:"
+
+#: src/pardus_connector/cli/commands.py
+msgid "This only shows the policies. No profile was made or changed."
+msgstr "Burada ilkeler yalnızca gösterilir. Hiçbir profil oluşturulmadı ya da değiştirilmedi."
 
 #: src/pardus_connector/cli/commands.py
 msgid "Correct a known problem outside pardus-connector, after asking. Each needs an administrator."
@@ -1404,6 +1425,14 @@ msgid "it doesn't allow client authentication"
 msgstr "istemci kimlik doğrulamasına izin vermiyor"
 
 #: src/pardus_connector/frontends/authorities.py
+msgid "it isn't for users"
+msgstr "kullanıcılar için değil"
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "the certificate doesn't get the user's principal name (UPN) from Active Directory"
+msgstr "sertifikaya kullanıcının asıl adı (UPN) Active Directory'den yazılmıyor"
+
+#: src/pardus_connector/frontends/authorities.py
 msgid "the certificate doesn't get this PC's DNS name from Active Directory"
 msgstr "sertifikaya bu bilgisayarın DNS adı Active Directory'den yazılmıyor"
 
@@ -1558,6 +1587,158 @@ msgstr "kilitli"
 msgid "Warning: {name} differs from what an administrator locked: {settings}. It keeps working, and gets the locked values the next time it is changed."
 msgstr "Uyarı: {name}, bir yöneticinin kilitlediği değerlerden farklı: {settings}. Çalışmaya devam eder ve bir sonraki değişikliğinde kilitli değerleri alır."
 
+#: src/pardus_connector/frontends/policies.py
+msgid "an organizational unit of this PC takes no policies from above"
+msgstr "bu bilgisayarın bulunduğu bir kuruluş birimi üstten ilke almıyor"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "it is from another domain, which pardus-connector doesn't read"
+msgstr "başka bir etki alanından; pardus-connector onu okumaz"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "this PC may not read it, or it doesn't exist any more"
+msgstr "bu bilgisayarın onu okuma izni yok ya da ilke artık yok"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "its settings for computers are switched off"
+msgstr "bilgisayarlara yönelik ayarları kapatılmış"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "it has no settings for computers"
+msgstr "bilgisayarlara yönelik ayarı yok"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "it isn't meant for this PC, because of the groups it is limited to"
+msgstr "sınırlandırıldığı gruplar nedeniyle bu bilgisayara yönelik değil"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "its permissions can't be understood, so it counts as not meant for this PC"
+msgstr "izinleri anlaşılamıyor; bu yüzden bu bilgisayara yönelik değil sayılıyor"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "another policy with the same kind of settings counts more"
+msgstr "aynı tür ayarları olan başka bir ilke önceliklidir"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "a certificate (EAP-TLS)"
+msgstr "sertifika (EAP-TLS)"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "a password (PEAP with MSCHAPv2)"
+msgstr "parola (MSCHAPv2 ile PEAP)"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "it has none"
+msgstr "yok"
+
+#: src/pardus_connector/frontends/policies.py
+#: src/pardus_connector/frontends/texts.py
+msgid "unknown"
+msgstr "bilinmiyor"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "This PC in Active Directory: {place}"
+msgstr "Bu bilgisayarın Active Directory'deki yeri: {place}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Site: {site}"
+msgstr "Active Directory sitesi: {site}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "PCs request certificates by themselves: yes, says the policy {policy}"
+msgstr "Bilgisayarlar kendiliğinden sertifika ister: evet ({policy} ilkesine göre)"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "PCs request certificates by themselves: no, says the policy {policy}"
+msgstr "Bilgisayarlar kendiliğinden sertifika ister: hayır ({policy} ilkesine göre)"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Not known: {reason}"
+msgstr "Bilinmiyor: {reason}"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "Cable"
+msgstr "Kablolu ağ"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Wi-Fi: {names}"
+msgstr "Wi-Fi ağı: {names}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Policy: {policy}"
+msgstr "İlke: {policy}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Login with: {method}"
+msgstr "Giriş yöntemi: {method}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Name before the encryption: {name}"
+msgstr "Şifrelemeden önce gönderilen ad: {name}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Names of the RADIUS server: {names}"
+msgstr "RADIUS sunucusunun adları: {names}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Trusted CA for it, SHA-1: {fingerprint}"
+msgstr "Sunucu için güvenilen CA, SHA-1: {fingerprint}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Can't be used as it is: {reason}"
+msgstr "Bu haliyle kullanılamaz: {reason}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Settings that pardus-connector doesn't use: {settings}"
+msgstr "pardus-connector'ın kullanmadığı ayarlar: {settings}"
+
+#: src/pardus_connector/frontends/policies.py
+#: src/pardus_connector/frontends/texts.py
+msgid "the machine"
+msgstr "makine"
+
+#: src/pardus_connector/frontends/policies.py
+#: src/pardus_connector/frontends/texts.py
+msgid "any user"
+msgstr "her kullanıcı"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Missing: {reason}"
+msgstr "Eksik: {reason}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "Profile for {owner}, connector {connector}"
+msgstr "Profil, kimin için: {owner}, bağlayıcı: {connector}"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "{policy} (linked to {place}, enforced)"
+msgstr "{policy} (bağlı olduğu yer: {place}, zorunlu)"
+
+#: src/pardus_connector/frontends/policies.py
+#, python-brace-format
+msgid "{policy} (linked to {place})"
+msgstr "{policy} (bağlı olduğu yer: {place})"
+
+#: src/pardus_connector/frontends/policies.py
+msgid "it has no settings for cable or Wi-Fi"
+msgstr "kablolu ağ ya da Wi-Fi ile ilgili ayarı yok"
+
 #: src/pardus_connector/frontends/texts.py
 #, python-brace-format
 msgid "{name} (cable)"
@@ -1569,20 +1750,129 @@ msgid "{name} (Wi-Fi)"
 msgstr "{name} (kablosuz)"
 
 #: src/pardus_connector/frontends/texts.py
-msgid "the machine"
-msgstr "makine"
-
-#: src/pardus_connector/frontends/texts.py
-msgid "any user"
-msgstr "her kullanıcı"
-
-#: src/pardus_connector/frontends/texts.py
 msgid "users"
 msgstr "kullanıcılar"
 
-#: src/pardus_connector/frontends/texts.py
-msgid "unknown"
-msgstr "bilinmiyor"
+#: src/pardus_connector/group_policy/networks.py
+msgid "it doesn't use 802.1X, so pardus-connector has nothing to do for it"
+msgstr "802.1X kullanmıyor; bu yüzden pardus-connector'ın yapacağı bir şey yok"
+
+#: src/pardus_connector/group_policy/networks.py
+#, python-brace-format
+msgid "it can't be understood: {reason}"
+msgstr "anlaşılamıyor: {reason}"
+
+#: src/pardus_connector/group_policy/networks.py
+#, python-brace-format
+msgid "the Wi-Fi name {name} can't be used"
+msgstr "{name} Wi-Fi adı kullanılamaz"
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it has no Wi-Fi name"
+msgstr "Wi-Fi adı yok"
+
+#: src/pardus_connector/group_policy/networks.py
+#, python-brace-format
+msgid "pardus-connector doesn't support the Wi-Fi security {name}"
+msgstr "pardus-connector {name} Wi-Fi güvenliğini desteklemiyor"
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it is an ad hoc network, which pardus-connector doesn't support"
+msgstr "bir geçici (ad hoc) ağ; pardus-connector bunu desteklemiyor"
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it is a hidden network, which pardus-connector doesn't support"
+msgstr "gizli bir ağ; pardus-connector bunu desteklemiyor"
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "PCs log in as a guest, which pardus-connector doesn't support"
+msgstr "bilgisayarlar konuk olarak giriyor; pardus-connector bunu desteklemiyor"
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "its login settings are only there in a binary form, which pardus-connector doesn't read"
+msgstr "giriş ayarları yalnızca ikili biçimde; pardus-connector bu biçimi okumuyor"
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it uses smart cards, which pardus-connector doesn't support"
+msgstr "akıllı kart kullanıyor; pardus-connector bunu desteklemiyor"
+
+#: src/pardus_connector/group_policy/networks.py
+#, python-brace-format
+msgid "pardus-connector doesn't support its login method {name}"
+msgstr "pardus-connector onun {name} giriş yöntemini desteklemiyor"
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it switches off the check of the RADIUS server's certificate, which pardus-connector only does when an administrator says so on the PC"
+msgstr "RADIUS sunucusunun sertifika denetimini kapatıyor; pardus-connector bunu ancak bir yönetici bu bilgisayarda isterse yapar"
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it doesn't say which name the RADIUS server must have, and pardus-connector needs it"
+msgstr "RADIUS sunucusunun hangi adı taşıması gerektiğini söylemiyor; pardus-connector'ın buna ihtiyacı var"
+
+#: src/pardus_connector/group_policy/networks.py
+#, python-brace-format
+msgid "the server name {name} is a pattern, and pardus-connector needs whole names"
+msgstr "{name} sunucu adı bir desen; pardus-connector'a tam adlar gerekiyor"
+
+#: src/pardus_connector/group_policy/networks.py
+msgid "it doesn't say which CA the RADIUS server's certificate must come from, and pardus-connector needs it"
+msgstr "RADIUS sunucusunun sertifikasının hangi CA'dan gelmesi gerektiğini söylemiyor; pardus-connector'ın buna ihtiyacı var"
+
+#: src/pardus_connector/group_policy/reader.py
+msgid "the domain controller doesn't tell which site this PC is in, so policies for a site are missing here"
+msgstr "etki alanı denetleyicisi bu bilgisayarın hangi sitede olduğunu söylemiyor; bu yüzden siteye yönelik ilkeler burada eksik"
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "the policy {policy} says whether PCs request certificates by themselves, but it has a WMI filter, a condition that only Windows can check, so it may not be meant for this PC"
+msgstr "bilgisayarların kendiliğinden sertifika isteyip istemeyeceğini {policy} ilkesi söylüyor, ama ilkede yalnızca Windows'un denetleyebildiği bir koşul (WMI filtresi) var; bu yüzden bu bilgisayara yönelik olmayabilir"
+
+#: src/pardus_connector/group_policy/reader.py
+msgid "it has only the old form for Windows XP, which pardus-connector doesn't read"
+msgstr "yalnızca Windows XP için olan eski biçimi var; pardus-connector bunu okumuyor"
+
+#: src/pardus_connector/group_policy/reader.py
+msgid "it has no network"
+msgstr "içinde ağ yok"
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "it can't be read: {reason}"
+msgstr "okunamıyor: {reason}"
+
+#: src/pardus_connector/group_policy/reader.py
+msgid "it has a WMI filter, a condition that only Windows can check, so it may not be meant for this PC"
+msgstr "yalnızca Windows'un denetleyebildiği bir koşulu (WMI filtresi) var; bu yüzden bu bilgisayara yönelik olmayabilir"
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "the files of the policies can't be read, so it isn't known whether PCs request certificates by themselves: {reason}"
+msgstr "ilkelerin dosyaları okunamıyor; bu yüzden bilgisayarların kendiliğinden sertifika isteyip istemeyeceği bilinmiyor: {reason}"
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "the file Registry.pol of the policy {policy} can't be read: {reason}"
+msgstr "{policy} ilkesinin Registry.pol dosyası okunamıyor: {reason}"
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "no certificate with the SHA-1 fingerprint {fingerprint} was found in the policies, in Active Directory or on this PC. The policy trusts it for the RADIUS server"
+msgstr "SHA-1 parmak izi {fingerprint} olan sertifika ilkelerde, Active Directory'de ya da bu bilgisayarda bulunamadı. İlke, RADIUS sunucusu için ona güveniyor"
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "the trusted CA {subject} isn't valid today"
+msgstr "güvenilen CA {subject} bugün geçerli değil"
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "more than one fits: {options}. The settings file on this PC can name one, in [defaults {connector}]"
+msgstr "birden fazla uygun seçenek var: {options}. Biri, bu bilgisayardaki ayar dosyasında [defaults {connector}] bölümünde belirtilebilir"
+
+#: src/pardus_connector/group_policy/reader.py
+#, python-brace-format
+msgid "Active Directory has nothing that fits for: {names}. The settings file on this PC can name it, in [defaults {connector}]"
+msgstr "Active Directory'de şunlar için uygun bir şey yok: {names}. Bunlar, bu bilgisayardaki ayar dosyasında [defaults {connector}] bölümünde belirtilebilir"
 
 #: src/pardus_connector/presets.py
 #, python-brace-format

@@ -50,6 +50,8 @@ from pardus_connector.errors import (
     ProfileNotFound,
 )
 from pardus_connector.files import write_file
+from pardus_connector.group_policy import reader
+from pardus_connector.group_policy.reader import PolicyReport
 from pardus_connector.i18n import N_
 from pardus_connector.presets import Defaults, Presets
 from pardus_connector.profiles import Profile, Profiles, one_per_field
@@ -124,6 +126,7 @@ class Service:
         dns_host_name: Callable[[str], DnsHostName] = DnsHostName,
         announce: Callable[[], None] = lambda: None,
         look_up: Callable[[str], Directory] = look_up,
+        look_up_policies: Callable[[str, reader.Defaults], PolicyReport] = reader.look_up,
         clock_is_set: Callable[[], bool] = lambda: False,
     ) -> None:
         self._profiles = profiles
@@ -134,6 +137,7 @@ class Service:
         self._announce = announce
         self._dns_host_name = dns_host_name  # for a domain controller
         self._look_up = look_up  # at a domain controller
+        self._look_up_policies = look_up_policies  # the same
         self._clock_is_set = clock_is_set  # from the network
         self._changing = threading.Lock()
         # For profiles that use the computer account (#108): what its password was last read from, and the profiles
@@ -475,6 +479,21 @@ class Service:
         self._access.require(caller, Right.ALL)
         log.info("%s: look up the certification authorities in Active Directory", caller)
         return self._look_up(controller)
+
+    # --- what Group Policy says about 802.1X (#125) --------------------------------------------------
+
+    def policies(self, caller: Caller, controller: str) -> PolicyReport:
+        """The policies for this PC at ``controller`` or whichever answers, and which profiles they would give.
+
+        As ``authorities()``, it only reads, for administrators.
+        """
+        self._access.require(caller, Right.ALL)
+        log.info("%s: look up what Group Policy says about 802.1X", caller)
+        return self._look_up_policies(controller, self._default_values)
+
+    def _default_values(self, connector: str, kind: TargetKind) -> Mapping[str, object]:
+        cls = self._profiles.connectors.get(connector)
+        return self._presets.get(cls, kind).values if cls is not None else {}
 
     # --- the machine's DNS name in Active Directory (#72) -------------------------------------------
 

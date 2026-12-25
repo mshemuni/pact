@@ -112,7 +112,8 @@ def test_a_ca_with_its_certificate_and_template(tools, look, ca):
     (authority,) = found.authorities
     (certificate,) = authority.certificates
     assert (found.controller, authority.host, authority.name, authority.label) == (DC, "ca1.example.org", "Example CA", "")
-    assert authority.templates == authority.fitting == (Template("Machine8021X", "Kablolu ağ (802.1X)"),)
+    not_for_users = (Obstacle.NOT_FOR_USERS, Obstacle.NO_PRINCIPAL_NAME)
+    assert authority.templates == authority.fitting == (Template("Machine8021X", "Kablolu ağ (802.1X)", (), not_for_users),)
     assert x509.load_pem_x509_certificate(certificate.pem.encode()) == ca.certificate
     assert certificate.fingerprint.replace(":", "") == ca.certificate.fingerprint(hashes.SHA256()).hex().upper()
     assert certificate.subject == "CN=Example CA"
@@ -172,6 +173,26 @@ def test_which_templates_fit(tools, look, options, obstacles):
     tools.authorities, tools.templates = service(), template(**options)
     (found,) = look().authorities[0].templates
     assert found.obstacles == obstacles
+
+
+@pytest.mark.parametrize(
+    "options, obstacles",
+    [
+        ({}, ()),
+        ({"names": 0x02000000 | 0x80000000}, ()),
+        ({"purposes": ()}, ()),
+        ({"flags": 131680}, (Obstacle.NOT_FOR_USERS,)),
+        ({"names": DNS}, (Obstacle.NO_PRINCIPAL_NAME,)),
+        ({"purposes": (SERVER,)}, (Obstacle.NO_CLIENT_AUTHENTICATION,)),
+        ({"msPKI_RA_Signature": 1}, (Obstacle.NEEDS_SIGNATURE,)),
+    ],
+)
+def test_which_templates_fit_people(tools, look, options, obstacles):
+    tools.authorities = service(templates=["User8021X"])
+    tools.templates = template("User8021X", **{"flags": 131642 & ~MACHINE, "names": 0x02000000} | options)
+    (authority,) = look().authorities
+    assert authority.templates[0].user_obstacles == obstacles
+    assert [each.name for each in authority.fitting_users] == ([] if obstacles else ["User8021X"])
 
 
 def test_templates_are_matched_without_case_and_unknown_ones_kept(tools, look):

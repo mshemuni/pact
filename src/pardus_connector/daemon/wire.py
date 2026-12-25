@@ -19,13 +19,17 @@ from pardus_connector import errors
 from pardus_connector.backends import Network, Status, Target
 from pardus_connector.backends.utils import State, TargetKind
 from pardus_connector.connectors import Connector, Field, Problem
-from pardus_connector.connectors.utils import FieldKind, Scope
+from pardus_connector.connectors.utils import EapMethod, FieldKind, Scope
 from pardus_connector.daemon import utils
 from pardus_connector.daemon.utils import ERROR_PREFIX, Checker
 from pardus_connector.enrollment.authorities import Authority, CaCertificate, Directory, Template
 from pardus_connector.enrollment.dns_name import DnsName
 from pardus_connector.enrollment.utils import Obstacle, Outcome, Trouble
 from pardus_connector.errors import InvalidProfile, PardusConnectorError
+from pardus_connector.group_policy.networks import NetworkSettings
+from pardus_connector.group_policy.reader import PlannedProfile, PolicyNetwork, PolicyReport
+from pardus_connector.group_policy.scope import GroupPolicy
+from pardus_connector.group_policy.utils import Reason
 from pardus_connector.i18n import N_, translate
 from pardus_connector.presets import Defaults
 from pardus_connector.profiles import Profile
@@ -339,7 +343,11 @@ def pack_directory(directory: Directory) -> Plain:
                 "label": each.label,
                 "certificates": [dataclasses.asdict(certificate) for certificate in each.certificates],
                 "templates": [
-                    {"name": template.name, "label": template.label, "obstacles": [str(item) for item in template.obstacles]}
+                    {
+                        "name": template.name, "label": template.label,
+                        "obstacles": [str(item) for item in template.obstacles],
+                        "user_obstacles": [str(item) for item in template.user_obstacles],
+                    }  # fmt: skip
                     for template in each.templates
                 ],
             }
@@ -354,12 +362,116 @@ def unpack_directory(plain: Plain) -> Directory:
             each["host"], each["name"], each["label"],
             tuple(CaCertificate(**certificate) for certificate in each["certificates"]),
             tuple(
-                Template(template["name"], template["label"], tuple(Obstacle(item) for item in template["obstacles"]))
+                Template(
+                    template["name"], template["label"],
+                    tuple(Obstacle(item) for item in template["obstacles"]),
+                    tuple(Obstacle(item) for item in template["user_obstacles"]),
+                )  # fmt: skip
                 for template in each["templates"]
             ),
         )
         for each in plain["authorities"]
     ))  # fmt: skip
+
+
+# --- what Group Policy says about 802.1X (#125) -----------------------------------------------
+
+
+def pack_policies(report: PolicyReport) -> Plain:
+    """What isn't known (``None``) is left out, because D-Bus has nothing for it."""
+    return _known({
+        "controller": report.controller,
+        "computer": report.computer,
+        "site": report.site,
+        "networks": [_pack_network(each) for each in report.networks],
+        "policies": [_pack_policy(each) for each in report.policies],
+        "enrollment": report.enrollment,
+        "enrollment_policy": report.enrollment_policy,
+        "problems": _pack_problems(report.problems),
+    })  # fmt: skip
+
+
+def unpack_policies(plain: Plain) -> PolicyReport:
+    return PolicyReport(
+        plain["controller"], plain["computer"], plain.get("site"),
+        tuple(_unpack_network(each) for each in plain["networks"]),
+        tuple(_unpack_policy(each) for each in plain["policies"]),
+        plain.get("enrollment"), plain["enrollment_policy"], _unpack_problems(plain["problems"]),
+    )  # fmt: skip
+
+
+def _pack_policy(policy: GroupPolicy) -> Plain:
+    """Without where its entry and its files are: only the daemon needs that."""
+    return _known({
+        "guid": policy.guid, "name": policy.name, "place": policy.place, "enforced": policy.enforced,
+        "filtered": policy.filtered, "reason": policy.reason and str(policy.reason), "kinds": [str(kind) for kind in policy.kinds],
+    })  # fmt: skip
+
+
+def _unpack_policy(plain: Plain) -> GroupPolicy:
+    reason = Reason(plain["reason"]) if "reason" in plain else None
+    kinds = tuple(TargetKind(kind) for kind in plain["kinds"])
+    return GroupPolicy(plain["guid"], plain["name"], plain["place"], plain["enforced"], plain["filtered"], reason, kinds)
+
+
+def _pack_network(network: PolicyNetwork) -> Plain:
+    settings = network.settings
+    return _known({
+        "policy": _pack_policy(network.policy),
+        "name": network.name,
+        "kind": str(settings.kind),
+        "label": settings.label,
+        "ssids": list(settings.ssids),
+        "method": settings.method and str(settings.method),
+        "logins": [str(scope) for scope in settings.logins],
+        "server_names": list(settings.server_names),
+        "roots": list(settings.roots),
+        "anonymous_identity": settings.anonymous_identity,
+        "problems": _pack_problems(settings.problems),
+        "unused": list(settings.unused),
+        "profiles": [
+            {
+                "scope": str(each.scope),
+                "connector": each.connector,
+                "settings": dict(each.settings),
+                "certificates": {
+                    name: [dataclasses.asdict(item) for item in certificates] for name, certificates in each.certificates.items()
+                },
+                "problems": _pack_problems(each.problems),
+            }
+            for each in network.profiles
+        ],
+    })  # fmt: skip
+
+
+def _unpack_network(plain: Plain) -> PolicyNetwork:
+    settings = NetworkSettings(
+        TargetKind(plain["kind"]), plain["label"], tuple(plain["ssids"]),
+        EapMethod(plain["method"]) if "method" in plain else None, tuple(Scope(each) for each in plain["logins"]),
+        tuple(plain["server_names"]), tuple(plain["roots"]), plain["anonymous_identity"],
+        _unpack_problems(plain["problems"]), tuple(plain["unused"]),
+    )  # fmt: skip
+    profiles = tuple(
+        PlannedProfile(
+            Scope(each["scope"]), each["connector"], each["settings"],
+            {name: tuple(CaCertificate(**item) for item in items) for name, items in each["certificates"].items()},
+            _unpack_problems(each["problems"]),
+        )
+        for each in plain["profiles"]
+    )  # fmt: skip
+    return PolicyNetwork(_unpack_policy(plain["policy"]), settings, plain["name"], profiles)
+
+
+def _pack_problems(problems: Iterable[Problem]) -> list[Plain]:
+    return [pack_problem(problem) for problem in problems]
+
+
+def _unpack_problems(plain: Iterable[Plain]) -> tuple[Problem, ...]:
+    return tuple(unpack_problem(each) for each in plain)
+
+
+def _known(plain: Plain) -> Plain:
+    return {key: value for key, value in plain.items() if value is not None}
 
 
 # --- problems and errors ------------------------------------------------------------------

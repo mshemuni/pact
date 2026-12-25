@@ -128,6 +128,7 @@ class Server:
             "RenewCertificates": self._renew_certificates,
             "ClearCertificateRequest": self._clear_certificate_request,
             "GetAuthorities": self._get_authorities,
+            "GetPolicies": self._get_policies,
             "GetDnsName": self._get_dns_name,
             "FixDnsName": self._fix_dns_name,
             "GetSambaPassword": self._get_samba_password,
@@ -306,9 +307,10 @@ class Server:
         return GLib.Variant("()", ())
 
     def _get_authorities(self, caller: Caller, controller: str) -> GLib.Variant:
-        if controller and not EnrollmentChecker.is_host_name(controller):
-            raise wire.BadRequest("the domain controller must be a host name")
-        return _dictionary(wire.pack_directory(self._service.authorities(caller, controller)))
+        return _dictionary(wire.pack_directory(self._service.authorities(caller, _controller(controller))))
+
+    def _get_policies(self, caller: Caller, controller: str) -> GLib.Variant:
+        return _dictionary(wire.pack_policies(self._service.policies(caller, _controller(controller))))
 
     def _get_dns_name(self, caller: Caller) -> GLib.Variant:
         return _dictionary(wire.pack_dns_name(self._service.dns_name(caller)))
@@ -324,6 +326,13 @@ class Server:
 
     def _log_in(self, caller: Caller, user: str, password: str) -> GLib.Variant:
         return GLib.Variant("(b)", (self._service.log_in(caller, user, password),))
+
+
+def _controller(name: str) -> str:
+    """The domain controller to ask, which becomes an argument of ldapsearch. Empty for whichever answers."""
+    if name and not EnrollmentChecker.is_host_name(name):
+        raise wire.BadRequest("the domain controller must be a host name")
+    return name
 
 
 def _dictionary(item: Any) -> GLib.Variant:

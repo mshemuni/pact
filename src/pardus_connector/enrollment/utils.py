@@ -91,9 +91,10 @@ LOOKUP_TIMEOUT = 60
 # The exit status of ldapsearch when the place to search doesn't exist (RFC 4511: noSuchObject).
 LDAP_NO_SUCH_OBJECT = 32
 # In a template's flags: it is for computers (MS-CRTD 2.4), and the CA takes the DNS name from the computer account
-# (2.28). And the purposes that allow logging in: client authentication, or any.
+# (2.28), or a user's principal name from theirs. And the purposes that allow logging in: client authentication, or any.
 TEMPLATE_FOR_MACHINES = 0x40
 TEMPLATE_DNS_NAME = 0x08000000
+TEMPLATE_PRINCIPAL_NAME = 0x02000000
 CLIENT_AUTHENTICATION = ("1.3.6.1.5.5.7.3.2", "2.5.29.37.0")
 
 # RFC 4515: the characters with a meaning in an LDAP filter, and how they are escaped.
@@ -112,11 +113,13 @@ class Outcome(enum.StrEnum):
 
 
 class Obstacle(enum.StrEnum):
-    """Why a machine can't use a certificate template to log in to a network (pardus_connector/enrollment/authorities.py)."""
+    """Why a machine or a user can't use a certificate template to log in to a network (pardus_connector/enrollment/authorities.py)."""
 
     NOT_FOR_COMPUTERS = "not-for-computers"
+    NOT_FOR_USERS = "not-for-users"
     NO_CLIENT_AUTHENTICATION = "no-client-authentication"
     NO_DNS_NAME = "no-dns-name"  # the CA doesn't put the computer account's DNS name into the certificate
+    NO_PRINCIPAL_NAME = "no-principal-name"  # nor the user's
     NEEDS_SIGNATURE = "needs-signature"  # of somebody else, such as an enrollment agent
     UNKNOWN = "unknown"  # the CA offers it, but Active Directory has no such template
 
