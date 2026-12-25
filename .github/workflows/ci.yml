@@ -22,8 +22,8 @@ jobs:
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             git ca-certificates python3 python3-venv python3-pip python3-setuptools python3-pytest \
-            python3-gi gir1.2-glib-2.0 dbus-daemon python3-cryptography python3-click python3-impacket \
-            acl gettext >/dev/null
+            python3-gi gir1.2-glib-2.0 gir1.2-gtk-4.0 dbus-daemon python3-cryptography python3-click python3-impacket \
+            acl gettext xvfb >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check the Turkish translations
         run: msgfmt --check --statistics --output-file=/dev/null po/tr.po
@@ -44,11 +44,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install the build tools and dbus-daemon
+      - name: Install the build tools, dbus-daemon, GTK 4 and Xvfb
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            gcc pkg-config libgirepository1.0-dev libcairo2-dev libffi-dev python3-dev dbus-daemon acl gettext python3-venv >/dev/null
+            gcc pkg-config libgirepository1.0-dev libcairo2-dev libffi-dev python3-dev dbus-daemon acl gettext python3-venv \
+            gir1.2-gtk-4.0 xvfb >/dev/null
       - name: Set up the venv as CONTRIBUTING.md describes
         run: |
           /usr/bin/python3 --version
@@ -91,12 +92,19 @@ jobs:
         run: su builder -c 'lintian --info --fail-on error ~/build/*.deb'
       - name: Install it on a clean system
         run: |
+          # What the build needed goes away first, so that what is there afterwards came with the package.
+          DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq --autoremove pardus-connector-build-deps >/dev/null
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./out/pardus-connector_*.deb >/dev/null
           test ! -e /var/lib/pact  # nothing to take over (#100)
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./out/pact_*.deb >/dev/null
           pardus-connector --language en --help >/dev/null
           pardus-connector --language tr --help >/dev/null
           python3 -I -c 'import pardus_connector.daemon.service, pardus_connector.cli.commands'
+      - name: Install the window, which alone needs GTK (#118)
+        run: |
+          if dpkg --status libgtk-4-1 >/dev/null 2>&1 || test -e /usr/bin/pardus-connector-gui; then exit 1; fi
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./out/pardus-connector-gui_*.deb >/dev/null
+          pardus-connector-gui 2>&1 | grep "There is no screen"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deb
@@ -118,6 +126,7 @@ jobs:
         run: |
           ls *.deb
           test -f "pardus-connector_${GITHUB_REF_NAME#v}_all.deb"
+          test -f "pardus-connector-gui_${GITHUB_REF_NAME#v}_all.deb"
           test -f "pact_${GITHUB_REF_NAME#v}_all.deb"  # brings it to PCs with pact 0.1.0 (#100)
       - name: Attach the packages to a release
         env:

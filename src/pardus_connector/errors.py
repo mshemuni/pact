@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING, ClassVar
 
 from pardus_connector import utils
-from pardus_connector.i18n import N_, translate
+from pardus_connector.i18n import N_, translate, translate_reason
 
 if TYPE_CHECKING:
     from pardus_connector.connectors import Problem
@@ -43,6 +43,12 @@ class AuthenticationFailed(PardusConnectorError):
 
     code = "authentication-failed"
     template = N_("802.1X authentication failed on {interface}: {reason}")
+
+    def message(self, language: str | None = None) -> str:
+        values = dict(self.values)
+        if values.get("reason"):
+            values["reason"] = translate_reason(str(values["reason"]), language)
+        return translate(self.template, language, self.domain, values)
 
 
 class AuthenticationTimeout(PardusConnectorError):

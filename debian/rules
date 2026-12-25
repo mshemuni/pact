@@ -5,8 +5,10 @@ export PYBUILD_DESTDIR = debian/pardus-connector
 # The tests read po/ and src/ next to them, and import pardus-connector from the build directory.
 export PYBUILD_TEST_ARGS = {dir}/tests
 
-# Where pybuild installs pardus-connector; dh_python3 moves it to python3/dist-packages later.
+# Where pybuild installs everything; dh_python3 moves it to python3/dist-packages later.
 SITE = $$(echo debian/pardus-connector/usr/lib/python3*/dist-packages)
+# The same, inside a package.
+PACKAGES = $$(cd debian/pardus-connector && echo usr/lib/python3*/dist-packages)
 
 %:
 	dh $@ --with python3 --buildsystem=pybuild
@@ -23,6 +25,10 @@ override_dh_auto_install:
 	_PARDUS_CONNECTOR_COMPLETE=zsh_source PYTHONPATH=$(SITE) python3 -m pardus_connector.cli > debian/pardus-connector/usr/share/zsh/vendor-completions/_pardus-connector
 	_PARDUS_CONNECTOR_COMPLETE=fish_source PYTHONPATH=$(SITE) python3 -m pardus_connector.cli > debian/pardus-connector/usr/share/fish/vendor_completions.d/pardus-connector.fish
 	find debian/pardus-connector -name __pycache__ -prune -exec rm -rf {} +
+	# The window gets a package of its own, so that a PC with only the daemon and the command needs no GTK.
+	install -d debian/pardus-connector-gui/usr/bin debian/pardus-connector-gui/$(PACKAGES)/pardus_connector
+	mv debian/pardus-connector/$(PACKAGES)/pardus_connector/gui debian/pardus-connector-gui/$(PACKAGES)/pardus_connector/
+	mv debian/pardus-connector/usr/bin/pardus-connector-gui debian/pardus-connector-gui/usr/bin/
 
 # The daemon is started at once and restarted after an upgrade; its connections stay up meanwhile.
 # The timer starts pardus-connector-renew.service, and the daemon pardus-connector-samba-password.service; neither

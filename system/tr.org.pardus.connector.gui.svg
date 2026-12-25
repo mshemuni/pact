@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Pardus Connector</title>
+  <defs>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f8ae0"/>
+      <stop offset="1" stop-color="#1c5fb0"/>
+    </linearGradient>
+  </defs>
+  <path d="M64 8 L112 24 V62 C112 90 92 110 64 120 C36 110 16 90 16 62 V24 Z" fill="url(#shield)" stroke="#164a8a" stroke-width="4" stroke-linejoin="round"/>
+  <!-- a network plug, seen from the front -->
+  <path d="M40 44 H88 V80 H76 V90 H52 V80 H40 Z" fill="#ffffff" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M48 46 V58 M56 46 V58 M64 46 V58 M72 46 V58 M80 46 V58" fill="none" stroke="#1c5fb0" stroke-width="4" stroke-linecap="round"/>
+</svg>

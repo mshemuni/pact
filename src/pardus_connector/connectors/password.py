@@ -24,7 +24,10 @@ class UserPassword(Connector):
     name = "user-password"
     label = N_("Username and password")
     scopes = frozenset({Scope.MACHINE, Scope.USER})
-    after_refusal = N_("If your password changed, enter the new one with `pardus-connector change {profile} --ask-password`.")
+    after_refusal = N_(
+        "If your password changed, enter the new one in the program Pardus Connector, "
+        "or with `pardus-connector change {profile} --ask-password`."
+    )
     fields = (
         Field(
             "method",

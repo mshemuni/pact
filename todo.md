@@ -33,6 +33,18 @@ That means **plain GTK 4 without libadwaita** *(Claude's reading of the answer)*
 
 **What an administrator can do in the GUI — Decided (Q94):** everything about profiles, also the machine's and the any-user ones, after entering an administrator's password. The certificates are shown, while renewing them and `fix` stay in the CLI. The TUI (#119) covers the same.
 
+**Proposed (#118's implementation, Claude's choices), the GUI:**
+- *Passwords are asked for only after a click.* What the window reads by itself, such as when it opens or something changed, goes through a client that never lets polkit ask. So the settings of the machine's and other people's profiles are read only after "Show the settings", or when they are changed.
+- *The form* is a page in the main area, and the list can't be used meanwhile. It starts with the first network that is available and that the user has no profile for, with the connector `user-password`, and with a name made from the network's. Wi-Fi networks in range without 802.1X aren't offered, but any name can be typed.
+- *Mistakes:* all of them are marked at once, and the first one gets the keyboard. For a profile that isn't one's own, those that can be found without the daemon come first, so nobody types an administrator's password for a form that can't be saved.
+- *After a refused login*, new secrets are asked for in the profile's page, if its connector has any and says what to do after a refusal. The other settings stay as they are. When the window opens, a refused profile of one's own is the first one shown.
+- *The keyboard* always has a place: after a login that was refused, the new password; after the form, the list; after a button, the same button. Each input tells a screen reader its name, its help and what is wrong with it.
+- *Certificates* are a section in the page of the profile that uses them.
+- *Names:* the program is `pardus-connector-gui`, and its app ID, menu entry and icon are `tr.org.pardus.connector.gui`. A second start brings the open window to the front.
+- *GTK 4.12 or later* is needed, for its dialogs and for scrolling to a mistake. Pardus 25 has 4.18.
+- *Profiles that can't be changed on the PC (#129):* one place in the window (`Window._update_buttons`) says which buttons can be used for the shown profile. #129 needs a mark on such a profile and a condition there; the GUI has neither yet.
+- **Tried on a copy of the Pardus 25 VM (2026-12-25), in Turkish:** an ordinary user at the screen found the program in the menu by "network" and "ag", created a profile with a wrong password, entered the right one, was connected, entered a new one after it was changed on the server, and deleted the profile, all without an administrator's password. For the machine's profile, Pardus's window asked for the administrator's. That password wasn't typed; what comes after it was tried with a polkit rule in the VM that allows it. A real Wi-Fi card hasn't been tried.
+
 **Name in the menu — Decided (Q95):** "Pardus Connector", also in Turkish, because it is a name *(Claude's reading of the answer)*.
 
 **Proposed:** the layout follows the reference. The sidebar lists the network interfaces and profiles, and the main area shows each interface's status in sections.
@@ -590,11 +602,14 @@ pardus_connector/
   upgrade.py      takes over what `pact` 0.1.0 left; only the package's `postinst` runs it
   frontends/      what the CLI, TUI and GUI share, without Click (#117): texts.py (what networks, owners and
                   statuses are called), fields.py (typed text to a setting's value), notices.py (warnings),
-                  authorities.py (the CAs that Active Directory lists), policies.py (what Group Policy says)
+                  authorities.py (the CAs that Active Directory lists), policies.py (what Group Policy says),
+                  form.py (a profile's form without a screen: owners, defaults, locks, mistakes; #118)
   cli/            the command `pardus-connector`: commands.py, settings.py (options from the connectors' fields),
                   app.py (client, printing), agent.py (password prompt in a terminal)
   tui/
-  gui/
+  gui/            the program Pardus Connector (#118): app.py, window.py (the window and what its buttons do),
+                  sidebar.py, details.py (one profile), editor.py and inputs.py (the form), dialogs.py,
+                  work.py (calls to the daemon in a thread), widgets.py
 ```
 Third-party connectors are discovered through Python entry points, so they can ship as separate `.deb` packages.
 
@@ -616,10 +631,10 @@ The answers below were given by approving the drafted issues with the defaults p
   - **Decided:** any other type of connection, such as a hotspot, is managed by NetworkManager itself, not by pardus-connector. A user may have those as well.
   - **Decided (Q64):** an administrator doesn't set up profiles for users. Each user creates their own, with an administrator walking them through the steps or the UI helping. An administrator never makes a profile that uses the administrator's own certificate or files and expects a user to use it. So a user profile stays its user's to change and delete, as today. Root isn't used on the PCs: they are managed through Active Directory.
   - **Decided (Q68):** after a user's password changed and the network refuses the old one, a tray icon could open a window that asks for the new password. pardus-connector has no tray icon (Q10), so it logs that the user must log in again.
-  - **Decided (Q70), option (c):** a new login doesn't bring a new password to a `user-password` profile, whose password the user typed in. So the log and the error also say to enter it with `pardus-connector change <profile> --ask-password` or in the GUI, and the GUI, once the user opens it, shows the failed profile and asks for the password. #81; the GUI part waits for the GUI.
+  - **Decided (Q70), option (c):** a new login doesn't bring a new password to a `user-password` profile, whose password the user typed in. So the log and the error also say to enter it with `pardus-connector change <profile> --ask-password` or in the GUI, and the GUI, once the user opens it, shows the failed profile and asks for the password. #81, and #118 for the GUI.
     - **Decided (#81, approved as drafted in the issue):** when a user profile's login is refused, the daemon's log says what to do, and `pardus-connector status` and `pardus-connector check` show the same next to it. Only a refusal counts: a network that doesn't answer gets no password hint, and neither does a machine profile. For a domain-login profile it will say to log in again, once that connector exists.
     - Proposed (#81's implementation, Claude's choices): each connector says what to do in its own `after_refusal` text, so a domain-login connector brings its own. `GetStatus` and `ListProfiles` now tell a refusal from no answer, and `ListConnectors` carries `after_refusal`. `pardus-connector check` shows it as a warning, which doesn't change its exit status, as its certificate warnings don't. The `LoginFailed` error itself is unchanged.
-    - **Decided (Q72), option (a):** the text doesn't mention the GUI until the GUI exists. Then `after_refusal` names it too.
+    - **Decided (Q72), option (a):** the text doesn't mention the GUI until the GUI exists. Then `after_refusal` names it too. Done with #118.
   - **Decided (Q69):** only the logged-in user can create a profile for themselves. An administrator, `root` included, can't create one for another named user. Machine and any-user profiles are still an administrator's (Q51). #80
   - **Decided (#80, approved as drafted in the issue):** changing a profile so that it is for another named user counts as creating, and is refused the same way. "Logged in" means what it means for one's own profiles (`own-profiles`): at the screen without a password, or remotely with one's own password. Changing and deleting a user's existing profile stay as they were. The error names the user: "only alice can create a profile for alice". Profile files put into `/etc/pardus-connector/profiles/` by hand aren't covered (Q43).
   - **Decided (2026-12-22, after the #90 test):** so moving another user's profile to oneself needs both: the administrator right, to change someone else's profile, and being the new owner. Only a user who is also an administrator can take someone else's profile. The user decided to keep it that way.
@@ -631,7 +646,7 @@ The answers below were given by approving the drafted issues with the defaults p
   - As approved in #36: an any-user profile, which has no user name, adds `(users)`.
   - As approved in #40: the machine name is the short host name (`pc1`, not `pc1.example.org`), as the system gives it. Without a usable one, such as `localhost`, it is `machine`, so a missing name never keeps a machine off the network.
   - pardus-connector finds its NetworkManager profiles by UUID, never by name, so a new prefix or machine name renames them at the next `apply`, without reconnecting.
-- **Defaults for the forms — Decided (2026-12-25, with Q101):** an administrator can put default values, such as the CA's address, into the settings file. The TUI and the GUI fill them into the form when it opens, and leave a setting without a default blank. When an address changes, only the file has to be changed for the forms to show the new one. Built with #128, for the CLI too; the forms come with #118 and #119.
+- **Defaults for the forms — Decided (2026-12-25, with Q101):** an administrator can put default values, such as the CA's address, into the settings file. The TUI and the GUI fill them into the form when it opens, and leave a setting without a default blank. When an address changes, only the file has to be changed for the forms to show the new one. Built with #128, for the CLI too, and with #118 for the GUI; the TUI's forms come with #119.
   - Proposed: it is the same file as for the cable prefix, `/etc/pardus-connector/pardus-connector.ini`, with the sections `[defaults]`, `[defaults wired]` and `[defaults wifi]`, because the pilot has a RADIUS server name and roots of its own for Wi-Fi. A default never holds a secret or a private key, because everyone may read the file.
   - Proposed: a profile stores the value it was saved with. So a new default changes what the forms show, never an existing profile. `pardus-connector create` uses the defaults too, and shows them.
   - **Proposed (#128's implementation, Claude's choices):** a default goes by the setting's name, for every connector that has it. A blank one counts as none. One for a secret or a private key, or one that doesn't fit the setting, is logged without its value and ignored. A file's default is its whole path, and a missing file is logged. The log says it once, until something else is wrong.
@@ -764,7 +779,7 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
 - Split into binary packages, so a machine that only needs the daemon and CLI doesn't pull in GTK:
   - `pardus-connector`: the daemon, the CLI, the connectors and the system files: systemd service, D-Bus policy, and the PAM hook as a `pam-auth-update` profile (Debian's standard way to add to the PAM stack);
   - `pardus-connector-tui`: adds the TUI; depends on `python3-textual`;
-  - `pardus-connector-gui`: adds the GUI; depends on `python3-gi` and `gir1.2-gtk-4.0`.
+  - `pardus-connector-gui`: adds the GUI; depends on `python3-gi` and `gir1.2-gtk-4.0`. As built with #118, it has the Python package `pardus_connector.gui`, the command, the menu entry and the icon, and depends on exactly its own version of `pardus-connector`. A test makes sure that nothing outside `gui/` loads GTK, and CI installs `pardus-connector` alone and checks that no GTK came with it.
 - The `pardus-connector` package (#70), as Claude made it: a native package (`3.0 (native)`, version from `pyproject.toml`), Section `net`. It depends on `acl`, because #90 calls `setfacl`; Pardus 25 already has it through `colord` and `libsane1`. The build runs every test and needs `acl`, `dbus-daemon`, `python3-gi` and `python3-impacket` for them. It makes the Turkish `.mo` file and the shell completion for bash, zsh and fish. `pardus-connector.service` and `pardus-connector-renew.timer` are enabled and started, and restarted after an upgrade; `pardus-connector-renew.service` only runs from the timer. Purging finds pardus-connector's connections from the profiles left in `/etc/pardus-connector/profiles`, as `profile_uuid` names them, because pardus-connector's code is gone by then, backs up each connection's file to `/var/backups/pardus-connector` and deletes it with `nmcli`. Without a running NetworkManager they stay, with a message. `pardus-connector` has no manual page yet (a lintian warning).
 - **The rename from `pact`, and upgrading (#100)** — Proposed (#100's implementation, Claude's choices, on the issue as drafted, which the user said to start):
   - Names: `tr.org.pardus.connector` on D-Bus and in polkit, `PardusConnectorError`, and `pardus-connector` as the default cable prefix, which was `pact`. The version is 0.2.0, so that an empty package `pact` 0.2.0 counts as an upgrade. There is no command `pact` any more.
@@ -775,7 +790,7 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
   - Purging `pact` 0.1.0 after installing only the new package's file runs `pact`'s own script, which deletes that link. The README says to reboot or reconnect before that.
   - Not taken over, as the README says: an administrator's own polkit rules for `tr.org.pardus.pact.*`, changes to `pact.service`, and a disabled `pact-renew.timer`.
 - CI (GitHub Actions) runs the tests inside a Debian 13 container with those system packages, builds the `.deb` files and attaches them to a GitHub release. Getting them into the Pardus repository is a separate step.
-  - Proposed (#71's implementation, Claude's choices): one workflow, `.github/workflows/ci.yml`, on every pull request, on `main` and on `v*` tags. Three jobs: Python 3.13 in a Debian 13 container with the system's packages (`python3-gi`, `python3-impacket`, …) in a venv that sees them, run as an ordinary user, plus `msgfmt --check` on `po/tr.po`; Python 3.12 on GitHub's Ubuntu 24.04, whose own Python is 3.12, in a venv as `CONTRIBUTING.md` describes, with `python3-dev` added for that Python's headers; and the package, built as an ordinary user in a Debian 13 container, checked by `lintian --fail-on error`, installed with `apt` there and run once. `.github/no_skips.py` fails a test job if pytest skipped anything. The package job also checks that `debian/changelog` has `pyproject.toml`'s version. A `v*` tag runs a fourth job that needs the other three, checks that the tag names the package's version, and attaches the `.deb` to a new GitHub release with `gh`; only that job may write. Actions are GitHub's own, pinned to a commit.
+  - Proposed (#71's implementation, Claude's choices): one workflow, `.github/workflows/ci.yml`, on every pull request, on `main` and on `v*` tags. Three jobs: Python 3.13 in a Debian 13 container with the system's packages (`python3-gi`, `python3-impacket`, …) in a venv that sees them, run as an ordinary user, plus `msgfmt --check` on `po/tr.po`; Python 3.12 on GitHub's Ubuntu 24.04, whose own Python is 3.12, in a venv as `CONTRIBUTING.md` describes, with `python3-dev` added for that Python's headers; and the package, built as an ordinary user in a Debian 13 container, checked by `lintian --fail-on error`, installed with `apt` there and run once. `.github/no_skips.py` fails a test job if pytest skipped anything. The GUI's tests (#118) run in both, with a real window on a screen that nobody sees (`Xvfb`, which they start themselves), GTK 4.18 and 4.14, and a stand-in for the daemon. The package job also checks that `debian/changelog` has `pyproject.toml`'s version. A `v*` tag runs a fourth job that needs the other three, checks that the tag names the package's version, and attaches the `.deb` to a new GitHub release with `gh`; only that job may write. Actions are GitHub's own, pinned to a commit.
 - In a development venv, a constraints file pins Debian 13's versions. PyGObject compiles under pip and needs system development packages (GObject introspection and cairo headers), so the GUI may be easier to develop in a Debian 13 / Pardus 25 VM or container.
 
 ### 3.5 Languages
@@ -795,6 +810,7 @@ Both rules are part of the convention and go into `CONTRIBUTING.md`.
   - Proposed (#101's implementation, Claude's choices): a missing file gives no warning, although the issue's text names it among the things that do, because both files are optional. `--language auto` means the locale, whatever the files say. A file is read only if the steps before it gave no language, so nothing is warned about that wasn't needed. The CLI names the settings that don't count in the user's file, while unknown ones in the system-wide file are left to the daemon's log. The user's file may be writable by their own private group (their main group, with their name and nobody else in it), because Debian gives local users umask `002`; access lists aren't looked at. As with profile files, it can't be a symlink. Pressing Tab prints no warnings. With `sudo`, root's own file counts. `settings.choose_language()` gives the language and the problems, for the TUI and the GUI too.
 - The locale is read the standard way: the first supported language found in `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG`, using only the language part (`tr_TR.UTF-8` → `tr`).
 - The daemon runs as root with the system locale, while each user may use another language. So the daemon sends errors to clients as a code plus values, and each client shows them in its own language.
+- Proposed (#118's implementation, Claude's choices): why a login failed is translated too, although it is a value in an error. pardus-connector's own translation comes first, then NetworkManager's, which its package `network-manager-l10n` installs, because the reason can be any of NetworkManager's many. Seen on Pardus 25: that one calls a cable's carrier a telephone company ("Operatör"), so this text has a translation of ours. A detail in brackets, such as OpenSSL's, stays in English.
 - **Decided (Q29): logs are always in English,** whatever the settings or locale. Admins read, search and share the journal, and one language keeps that simple.
 - **Connector texts — Decided (Q41):** field labels, help texts and `validate()` problems are English source texts marked for gettext. Each connector names its gettext domain (`pardus-connector` for pardus-connector's own), so a third-party `.deb` ships its own translations. Each client translates them into its user's language. A `Problem` becomes a template plus values, like `PardusConnectorError`, so values are never part of the text to translate. Decided by approving the drafted issues (2.6) *(Claude's reading of the answer)*. The issue is #24.
 
@@ -895,7 +911,7 @@ If the tests fail, stop and report instead of merging.
   - [ ] #125 Read 802.1X and certificate settings from Group Policy. Written and tried in the lab (2026-12-25); waits for a test with real policies made by Windows
   - [ ] #129 Create and update the profiles from Group Policy, as Windows does (needs #125; Q102). Named by the user as next, before the GUI (2026-12-25)
   - Then the front ends:
-  - [ ] #118 GUI: a window for the profiles (needs #117 and #128). It also leaves room for profiles that can't be changed on the PC, as #129 makes them
+  - [x] #118 GUI: a window for the profiles (needs #117 and #128). It also leaves room for profiles that can't be changed on the PC, as #129 makes them (2026-12-25)
   - [ ] #119 TUI: the profiles in a full-screen terminal (needs #117 and #128)
   - Then the rest:
   - [ ] #122 Connector developer guide, with an example connector
@@ -920,7 +936,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Domain-login SSO: user certificate enrollment (certificate way) and the `auto` choice (#116)
 - [x] Choose the final package and import names: `pardus-connector` (Q74), for everything (Q75)
 - [x] Rename pact to `pardus-connector`, and upgrade from `pact` 0.1.0 (#100)
-- [x] Debian packaging (`debian/`, `dh-python`) of `pardus-connector` (#70); `pardus-connector-gui` and `pardus-connector-tui` come with #118 and #119
+- [x] Debian packaging (`debian/`, `dh-python`) of `pardus-connector` (#70); `pardus-connector-gui` came with #118, and `pardus-connector-tui` comes with #119
 - [x] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`) (#70), PAM hook through `pam-auth-update` (#113)
 - [x] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases (#71)
 - [x] Check which runtime dependencies are packaged in Debian 13 (results in 1.8)
@@ -934,7 +950,7 @@ If the tests fail, stop and report instead of merging.
 - [x] The language setting in pardus-connector's settings files, system-wide and per user (3.5) (#101)
 - [x] CLI, including a `check` that warns when someone who isn't an administrator is in the group `netdev` (Q54) (#58)
 - [ ] TUI (#119)
-- [ ] GUI (#118; it shows a refused password profile and asks for the new password, Q70; then the `user-password` connector's `after_refusal` text names the GUI too, Q72)
+- [x] GUI (#118; it shows a refused password profile and asks for the new password, Q70; then the `user-password` connector's `after_refusal` text names the GUI too, Q72)
 - [ ] Connector developer guide (#122)
 
 ---
@@ -951,6 +967,7 @@ There are none now. The next number is Q108.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-25**: The user said to start the GUI (#118), while #129 waits for real policies. Wrote it: the package `pardus-connector-gui` with the program Pardus Connector. The text after a refused `user-password` login now names it (Q72), and the reasons for a failed login are translated (3.5). The choices Claude made are marked Proposed in 1.1 and 3.5. Tried on a copy of the Pardus 25 VM.
 - **2026-12-25**: The user agreed to build #125 now, the part that only reads and shows the policies, and to leave #129 until that was tried with real policies made by Windows. Wrote #125: the method `GetPolicies` and the command `pardus-connector policy`. The choices Claude made are marked Proposed in 1.6 and 2.4. Corrected in 1.6 which of several policies at one OU wins. Tried in a copy of the lab.
 - **2026-12-25**: Asked whether to start the GUI, the user answered "129". Claude reads that as #129 before the GUI, and so #125 first, which it needs. Tried in the lab how a PC can read its policies (1.6). `python3-samba` isn't needed for it.
 - **2026-12-25**: The user confirmed a changed order that Claude recommended: #130 first, then the GUI (#118). Wrote #130: the daily run deletes users' certificates and keys that have expired. The choices Claude made are marked Proposed in 1.6. Tried in a copy of the lab, with certificates that last a minute or two.

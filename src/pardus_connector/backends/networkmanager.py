@@ -333,7 +333,7 @@ class NetworkManager(Backend):
             return Status(State.DISCONNECTED) if failure is None else Status(State.FAILED, failure, refused)
         info = self._device_info(device)
         if info is None:
-            return Status(State.DISCONNECTED, "the device doesn't exist")
+            return Status(State.DISCONNECTED, utils.NO_DEVICE)
         state = _code(info.get("GENERAL.STATE", "")) or 0
         if info.get("GENERAL.CON-UUID", "") == uid:
             if state == 100:

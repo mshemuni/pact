@@ -74,7 +74,7 @@ pardus-connector speaks English and Turkish (`todo.md` 3.5). Texts are written i
 
 - **Mark every text a person reads.** A text defined at import time, such as a field label, a connector's `label`, an error `template` or a problem, is wrapped in `N_()` from `pardus_connector.i18n`. `N_()` returns the text unchanged; it only lets `xgettext` find it.
 - **Translate where the text is shown.** The daemon runs with the system's language, while each user may use another one. So the daemon sends texts as they are, and each client shows them with `translate(text, language, domain, values)`, `error.message(language)` or `problem.message(language)`.
-- **Put values in placeholders.** Write `N_("must be one of: {choices}")` and pass the value separately, never an f-string. Values are filled in after translating and are never translated. They never hold a secret.
+- **Put values in placeholders.** Write `N_("must be one of: {choices}")` and pass the value separately, never an f-string. Values are filled in after translating and are never translated, with one exception: the reason why a login failed, which is one of our own texts or NetworkManager's (`translate_reason()`). They never hold a secret.
 - **Never translate logs.** Log messages and `str(error)` stay in English.
 - **Report a connector's own problems with `self.problem(field, N_("…"), **values)`**, so they carry the connector's gettext domain.
 - **A connector from another package** sets `domain` to its own gettext domain and installs its own `.mo` files under `/usr/share/locale/<language>/LC_MESSAGES/<domain>.mo`. The base checks of `Connector.validate()` stay in pardus-connector's domain.
@@ -102,7 +102,7 @@ pardus-connector needs PyGObject (the module `gi`), which `pip install -e .` doe
 **With the system's PyGObject**, on Pardus 25 or Debian 13. It only works with the system's own Python version, and the venv must see the system's packages:
 
 ```bash
-sudo apt install python3-venv python3-gi
+sudo apt install python3-venv python3-gi gir1.2-gtk-4.0 xvfb
 ```
 
 ```bash
@@ -116,8 +116,10 @@ sudo apt install python3-venv python3-gi
 **With any other Python**, such as one from pyenv, pip compiles PyGObject. That needs a C compiler and the development files of GObject introspection, cairo and libffi:
 
 ```bash
-sudo apt install gcc pkg-config libgirepository1.0-dev libcairo2-dev libffi-dev
+sudo apt install gcc pkg-config libgirepository1.0-dev libcairo2-dev libffi-dev gir1.2-gtk-4.0 xvfb
 ```
+
+The tests of the window need GTK 4.12 or later and Xvfb, a screen that nobody sees. They start it themselves and never open a window on yours. Without them, such as on Debian 12 with its GTK 4.8, these tests are skipped; CI runs them all.
 
 ```bash
 python3 -m venv .venv
