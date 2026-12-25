@@ -1,7 +1,10 @@
 """Utilities of the frontends package. See CONTRIBUTING.md for the convention."""
 
+import enum
+import unicodedata
 from datetime import datetime
 
+from pardus_connector import utils as root_utils
 from pardus_connector.errors import (
     CertificateOutcomeUnknown,
     CertificateRejected,
@@ -38,9 +41,44 @@ NO_CERTIFICATE_ERRORS = (
     MachineAccountMissing,
 )
 
+# The connector that a form for a new profile opens with, if it is installed: what somebody without an
+# administrator's help most probably has is a name and a password.
+FIRST_CONNECTOR = "user-password"
+
+# What a new profile is called if its network's name has nothing that a profile's name can have.
+UNNAMED = "network"
+
+# Letters that Unicode doesn't take apart into a plain letter and a mark.
+PLAIN_LETTERS = str.maketrans({"ı": "i", "ß": "ss", "ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "ł": "l", "Ł": "L"})
+
+
+class Place(enum.StrEnum):
+    """Where in a form something is wrong."""
+
+    NAME = "name"
+    NETWORK = "target"
+    OWNER = "scope"
+    CONNECTOR = "connector"
+    SETTING = "setting"  # one of the connector's
+    FORM = "form"  # nothing that the form has a place for
+
 
 class Fixer(_Fixer):
     """Fixers for what a front end shows."""
+
+    @staticmethod
+    def to_capital(text: str, language: str) -> str:
+        """``text`` with a capital letter at the beginning. In Turkish, that of ``i`` has a dot."""
+        first = "İ" if language == "tr" and text.startswith("i") else text[:1].upper()
+        return first + text[1:]
+
+    @staticmethod
+    def to_profile_name(value: object) -> str:
+        """A name for a profile like the text, such as ``Ofis-Agi`` for ``Ofis Ağı``, or ``UNNAMED`` if nothing is left of it."""
+        plain = unicodedata.normalize("NFKD", str(value).translate(PLAIN_LETTERS))
+        kept = "".join(c for c in plain if not unicodedata.combining(c))
+        words = "".join(c if Checker.is_profile_name(f"a{c}") else " " for c in kept).split()
+        return "-".join(words).lstrip("._-")[: root_utils.PROFILE_NAME_MAX] or UNNAMED
 
     @staticmethod
     def to_printable(value: object) -> str:

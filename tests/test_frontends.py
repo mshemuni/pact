@@ -15,6 +15,7 @@ from pardus_connector import utils as root_utils
 from pardus_connector.backends import State, Status, Target
 from pardus_connector.client import CertificateInfo, ConnectorInfo, ProfileInfo
 from pardus_connector.connectors import Field, FieldKind, Problem, Scope
+from pardus_connector.errors import AccessDenied, AuthenticationFailed, OnlyTheirOwn, PardusConnectorError, ProfileNotFound
 from pardus_connector.frontends import fields, notices
 from pardus_connector.frontends.texts import Texts
 from pardus_connector.frontends.utils import Fixer
@@ -218,3 +219,25 @@ def test_outsiders_are_the_members_who_are_no_administrators(accounts):
 def test_group_warnings(accounts):
     warnings = notices.group_warnings(ENGLISH)
     assert [warning.split(" is in the group netdev ")[0] for warning in warnings] == ["Warning: eve", "Warning: ivy"]
+
+
+@pytest.mark.parametrize(
+    ("error", "text"),
+    [
+        (ProfileNotFound(name="office"), "There is no profile named office"),
+        (AuthenticationFailed(interface="eno1", reason="rejected"), "802.1X authentication failed on eno1: rejected"),
+        (AccessDenied(), "This needs a password that wasn't given, or you aren't allowed to do it."),
+        (OnlyTheirOwn(user="bob"), "Only bob can create a profile for bob"),
+    ],
+)
+def test_errors_as_sentences(error, text):
+    assert ENGLISH.error(error) == text
+
+
+def test_errors_that_begin_with_a_name_keep_it_as_it_is():
+    class Odd(PardusConnectorError):
+        code, template = "odd", "{name} is odd"
+
+    assert ENGLISH.error(Odd(name="office")) == "office is odd"
+    assert Fixer.to_capital("ilke okunamadı", "tr") == "İlke okunamadı"
+    assert Fixer.to_capital("it", "en") == "It" and Fixer.to_capital("", "tr") == ""

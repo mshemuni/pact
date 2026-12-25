@@ -15,7 +15,7 @@ from pardus_connector.backends import State
 from pardus_connector.connectors import Connector, Field, FieldKind, Problem, Scope
 from pardus_connector.connectors.password import UserPassword
 from pardus_connector.errors import AuthenticationFailed, AuthenticationTimeout, BackupFailed, OnlyTheirOwn
-from pardus_connector.i18n import N_, resolve_language, translate, translator
+from pardus_connector.i18n import N_, resolve_language, translate, translate_reason, translator
 
 ROOT = Path(__file__).resolve().parents[1]
 POT = ROOT / "po" / "pardus-connector.pot"
@@ -117,10 +117,44 @@ def test_error_message_in_turkish(turkish):
     assert error.message("tr") == "eno1 üzerindeki 802.1X kimlik doğrulaması 75 saniye içinde yanıt alamadı"
 
 
+@pytest.mark.parametrize(
+    ("reason", "text"),
+    [
+        ("the login was refused", "oturum açma isteği reddedildi"),
+        ("the server's certificate was not accepted (certificate has expired)", "sunucunun sertifikası kabul edilmedi (certificate has expired)"),
+        ("Carrier/link changed", "kablo takıldı ya da çıkarıldı"),  # ours, before NetworkManager's
+        ("The Wi-Fi network could not be found", "Wi-Fi ağı bulunamadı"),
+        ("IP configuration could not be reserved (no available address, timeout, etc.)", "IP yapılandırması alınamadı (adres yok ya da zaman aşımı)"),
+        ("something new (whatever)", "something new (whatever)"),
+        ("(none)", "(none)"),
+        ("", ""),
+    ],
+)  # fmt: skip
+def test_reasons_in_turkish(turkish, tmp_path, reason, text):
+    """NetworkManager's own texts come from its own translation, if it is installed."""
+    po = tmp_path / "NetworkManager.po"
+    po.write_text("\n".join([
+        'msgid ""', 'msgstr "Content-Type: text/plain; charset=UTF-8\\n"',
+        'msgid "Carrier/link changed"', 'msgstr "Operatör/bağlantı değişti"',
+        'msgid "The Wi-Fi network could not be found"', 'msgstr "Wi-Fi ağı bulunamadı"',
+        'msgid "IP configuration could not be reserved (no available address, timeout, etc.)"',
+        'msgstr "IP yapılandırması alınamadı (adres yok ya da zaman aşımı)"', ""]), encoding="utf-8")  # fmt: skip
+    subprocess.run(["msgfmt", "--output-file", str(turkish / "tr" / "LC_MESSAGES" / "NetworkManager.mo"), str(po)], check=True)
+    assert translate_reason(reason, "tr") == text
+    assert translate_reason(reason) == translate_reason(reason, "en") == reason
+
+
+def test_a_refused_login_in_turkish(turkish):
+    error = AuthenticationFailed(interface="eno1", reason="the login was refused")
+    assert str(error) == "802.1X authentication failed on eno1: the login was refused"
+    assert error.message("tr") == "eno1 üzerinde 802.1X kimlik doğrulaması başarısız oldu: oturum açma isteği reddedildi"
+    assert AuthenticationFailed(interface="eno1").message() == "802.1X authentication failed on eno1: <reason?>"
+
+
 def test_what_to_do_after_a_refusal_in_turkish(turkish):
     text = UserPassword.after_refusal
-    assert translate(text, None, values={"profile": "office"}) == "If your password changed, enter the new one with `pardus-connector change office --ask-password`."  # fmt: skip
-    assert translate(text, "tr", values={"profile": "office"}) == "Parolanız değiştiyse yenisini `pardus-connector change office --ask-password` ile girin."  # fmt: skip
+    assert translate(text, None, values={"profile": "office"}) == "If your password changed, enter the new one in the program Pardus Connector, or with `pardus-connector change office --ask-password`."  # fmt: skip
+    assert translate(text, "tr", values={"profile": "office"}) == "Parolanız değiştiyse yenisini Pardus Connector programında ya da `pardus-connector change office --ask-password` ile girin."  # fmt: skip
 
 
 def test_a_value_used_twice_in_turkish(turkish):
@@ -138,8 +172,9 @@ def test_str_of_an_error_stays_english_for_logs(turkish, monkeypatch):
 
 def test_values_are_never_translated(turkish):
     # "connected" is a text in the catalog, but as a value it must stay as it is.
-    error = AuthenticationFailed(interface="eno1", reason="connected")
-    assert error.message("tr") == "eno1 üzerinde 802.1X kimlik doğrulaması başarısız oldu: connected"
+    # Only the reason for a failed login is one of our own texts (#118).
+    error = AuthenticationFailed(interface="connected", reason="rejected")
+    assert error.message("tr") == "connected üzerinde 802.1X kimlik doğrulaması başarısız oldu: rejected"
 
 
 def test_problem_message_in_turkish(turkish):

@@ -103,3 +103,19 @@ def translate(
     except (ValueError, IndexError, KeyError, AttributeError, TypeError):
         log.warning("the %s translation of %r in domain %s is broken; using English", language, text, domain)
         return text.format_map(_Values(values))
+
+
+def translate_reason(reason: str, language: str | None = None) -> str:
+    """Why a login failed or a device is as it is, in ``language``.
+
+    The network backend also passes on what NetworkManager says, in English. If
+    pardus-connector has no translation of that, NetworkManager's own is used. A
+    detail in brackets at the end, such as OpenSSL's words, stays as it is.
+    """
+    text, bracket, detail = reason.partition(" (")
+    for part, rest in ((reason, ""), (text, bracket + detail)):
+        for domain in utils.REASON_DOMAINS:
+            translated = translate(part, language, domain) if part else ""  # "" would give the catalog's header
+            if translated != part:
+                return translated + rest
+    return reason

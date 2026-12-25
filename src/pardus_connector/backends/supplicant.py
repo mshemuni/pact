@@ -114,7 +114,7 @@ def refusal(messages: Iterable[str], device: str, ended: bool = False) -> str | 
     certificate, and then nothing. A server that stopped answering at that
     moment looks the same, and counts as a refusal as well.
     """
-    started, accepted, reason = False, False, "the login was refused"
+    started, accepted, reason = False, False, utils.REFUSED
     for line in messages:
         interface, _, event = line.rstrip("\n").partition(": ")
         if interface != device:

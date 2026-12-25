@@ -2,6 +2,7 @@
 
 import configparser
 import re
+import tomllib
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from pardus_connector import login_hook, user_enrollment
 from pardus_connector import utils as root_utils
 from pardus_connector.daemon import utils
 from pardus_connector.enrollment import utils as enrollment_utils
+from pardus_connector.gui import utils as gui_utils
 
 SYSTEM = Path(__file__).parents[1] / "system"
 LANG = "{http://www.w3.org/XML/1998/namespace}lang"
@@ -166,3 +168,31 @@ def test_the_pam_guards_jump_only_when_they_succeed():
 def test_the_pam_hook_is_between_winbind_and_sssd():
     """After SSSD's module a password change is over, and before winbind's pam_exec would ask for a password itself."""
     assert 128 < int(pam_profile()["Priority"]) < 192
+
+
+def test_the_menu_entry():
+    """What people type into the menu's search has to find it (#118), and its name is what the desktop knows the window by."""
+    entry = configparser.ConfigParser(interpolation=None, delimiters=("=",))
+    entry.optionxform = str
+    entry.read(SYSTEM / f"{gui_utils.APP_ID}.desktop", encoding="utf-8")
+    values = entry["Desktop Entry"]
+    assert values["Name"] == gui_utils.APP_NAME and "Name[tr]" not in values  # the same in Turkish (Q95)
+    assert values["Icon"] == gui_utils.APP_ID and (SYSTEM / f"{gui_utils.APP_ID}.svg").is_file()
+    assert "network" in values["Keywords"].split(";")
+    assert {"ağ", "network"} <= set(values["Keywords[tr]"].split(";"))  # a Turkish desktop doesn't look at the others
+    for name in ("GenericName", "Comment", "Keywords"):
+        assert values[f"{name}[tr]"] != values[name]
+    scripts = tomllib.loads((SYSTEM.parent / "pyproject.toml").read_text())["project"]["scripts"]
+    assert scripts[values["Exec"]] == "pardus_connector.gui.__main__:main"
+    install = (SYSTEM.parent / "debian" / "pardus-connector-gui.install").read_text()
+    assert f"system/{gui_utils.APP_ID}.desktop usr/share/applications/" in install
+    assert f"system/{gui_utils.APP_ID}.svg usr/share/icons/hicolor/scalable/apps/" in install
+
+
+def test_nothing_else_needs_gtk():
+    """A PC with only the daemon and the command has no GTK, so nothing outside ``gui`` may load it."""
+    package = SYSTEM.parent / "src" / "pardus_connector"
+    for path in package.rglob("*.py"):
+        if path.parent.name != "gui":
+            text = path.read_text(encoding="utf-8")
+            assert "Gtk" not in text and "pardus_connector.gui" not in text, path

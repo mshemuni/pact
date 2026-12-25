@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Pardus Connector
+GenericName=Network Login
+GenericName[tr]=Ağ Oturumu
+Comment=Log in to cable and Wi-Fi networks that ask who you are (802.1X)
+Comment[tr]=Kim olduğunuzu soran kablolu ve kablosuz ağlarda oturum açın (802.1X)
+Keywords=network;ethernet;cable;lan;wifi;wi-fi;wireless;802.1X;login;password;certificate;
+Keywords[tr]=ağ;network;ethernet;kablo;kablolu;kablosuz;wifi;wi-fi;802.1X;oturum;parola;şifre;sertifika;
+Exec=pardus-connector-gui
+Icon=tr.org.pardus.connector.gui
+Terminal=false
+StartupNotify=true
+Categories=GTK;Settings;HardwareSettings;

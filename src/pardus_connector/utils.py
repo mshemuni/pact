@@ -83,6 +83,7 @@ OLD_TEXT_DOMAIN = "pact"
 # Translations (todo.md 3.5). pardus-connector's own gettext domain, the languages it speaks,
 # where the compiled catalogs are installed, and the variables that give the locale.
 TEXT_DOMAIN = "pardus-connector"
+REASON_DOMAINS = (TEXT_DOMAIN, "NetworkManager")  # where the reasons for a failed login are looked up, one by one
 LANGUAGES = ("en", "tr")
 DEFAULT_LANGUAGE = "en"
 AUTO_LANGUAGE = "auto"  # the setting that means the locale's language, then English

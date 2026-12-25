@@ -4,11 +4,13 @@ The texts are finished but not made safe for a terminal: a network's name can
 hold control characters (``Fixer.to_printable``).
 """
 
-from pardus_connector.backends import Status, Target
+from pardus_connector.backends import Owner, Status, Target
 from pardus_connector.backends.utils import TargetKind
 from pardus_connector.client import ConnectorInfo, ProfileInfo
 from pardus_connector.connectors.utils import Scope
-from pardus_connector.i18n import N_, translate
+from pardus_connector.errors import AccessDenied, PardusConnectorError
+from pardus_connector.frontends.utils import Fixer
+from pardus_connector.i18n import N_, translate, translate_reason
 from pardus_connector.profiles import Profile
 
 
@@ -29,7 +31,7 @@ class Texts:
         template = N_("{name} (cable)") if target.kind is TargetKind.WIRED else N_("{name} (Wi-Fi)")
         return self.text(template, name=target.name)
 
-    def owner(self, profile: Profile | ProfileInfo) -> str:
+    def owner(self, profile: Profile | ProfileInfo | Owner) -> str:
         """Whom a profile is for."""
         if profile.scope is None:
             return "?"
@@ -48,11 +50,19 @@ class Texts:
 
     def reason(self, status: Status | None) -> str:
         """Why the status is as it is. Empty if there is nothing to say."""
-        return self.text(status.reason) if status is not None and status.reason else ""
+        return translate_reason(status.reason, self.language) if status is not None and status.reason else ""
 
     def status(self, status: Status | None) -> str:
         """The state with its reason, such as ``failed: the login was refused``."""
         return ": ".join(part for part in (self.state(status), self.reason(status)) if part)
+
+    def error(self, error: PardusConnectorError) -> str:
+        """An error that stands by itself, with a capital letter at the beginning unless a name such as a profile's is there."""
+        if type(error) is AccessDenied:  # the client can't tell which of the two it was
+            return self.text(N_("This needs a password that wasn't given, or you aren't allowed to do it."))
+        text = error.message(self.language)
+        begins_with_name = translate(error.template, self.language, error.domain).startswith("{")
+        return text if begins_with_name else Fixer.to_capital(text, self.language)
 
     def value(self, value: object) -> str:
         """A setting's value."""

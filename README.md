@@ -8,7 +8,13 @@ pardus-connector manages 802.1X network authentication on Pardus, on cable and W
 pardus-connector is installed from its Debian package, for Pardus 25. Build it as [CONTRIBUTING.md](CONTRIBUTING.md#debian-package) says, then install it with its dependencies, which all come from the Pardus repositories:
 
 ```bash
-sudo apt install ./pardus-connector_0.2.0_all.deb
+sudo apt install ./pardus-connector_0.3.0_all.deb
+```
+
+The window is in a package of its own, because it needs GTK 4. A PC without it has the daemon and the command only:
+
+```bash
+sudo apt install ./pardus-connector_0.3.0_all.deb ./pardus-connector-gui_0.3.0_all.deb
 ```
 
 The daemon (`pardus-connector.service`) and the daily renewal timer (`pardus-connector-renew.timer`) are enabled and started. Until a profile is created, nothing about the network changes. pardus-connector can't be installed together with `pardus-8021x`.
@@ -23,6 +29,24 @@ Until version 0.2.0, pardus-connector was called `pact`. Installing `pardus-conn
 - The settings are in `/etc/pardus-connector/pardus-connector.ini`. Without a `cable_prefix` there, cable connections are now called `pardus-connector-eno1` instead of `pact-eno1`.
 - `/var/lib/pact` stays as a link to `/var/lib/pardus-connector`, because a connection in use has the old paths of its files until it is next activated. Purging `pardus-connector` removes it. If you installed the package file by hand, purging `pact` removes it too: reboot or reconnect before that.
 - What you set up elsewhere under the old names isn't taken over, such as your own polkit rules for `tr.org.pardus.pact.*` (now `tr.org.pardus.connector.*`), changes to `pact.service` or a disabled `pact-renew.timer`.
+
+## The program Pardus Connector
+
+Pardus Connector is in the menu, also under "network" or "ağ". It shows the PC's 802.1X profiles by network, and how each one does.
+
+- **An ordinary user** creates, changes and deletes their own profile without an administrator's password. *New profile* opens a form with the networks that are there now, and every mistake in it is marked at once.
+- **After the password changed**, the network refuses the old one. The program then opens with that profile and asks for the new password.
+- **An administrator's password** is asked for by Pardus itself, for profiles of the machine or of any user, and for the settings of other people's profiles. Those are only read after a click on *Show the settings*.
+- **Passwords are never shown.** When you change a profile, an empty password field keeps the stored one.
+- What an administrator locked (see [below](#defaults-and-locked-settings)) is shown with a lock and can't be changed.
+
+Everything can be done with the keyboard: Ctrl+N starts a new profile, Ctrl+W closes the window. Renewing certificates and `fix` are only in the command.
+
+To start it from a terminal, or to see why it doesn't start:
+
+```bash
+pardus-connector-gui
+```
 
 ## The command `pardus-connector`
 

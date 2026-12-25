@@ -47,7 +47,7 @@ UP_WAIT = 100
 # 802.1X timeout whether the login is refused or nobody answers, then asks for new secrets, and
 # `connection up` fails with this. It fails with it at once when a stored secret is wrong, such as a
 # key's password. By then the device's own reason is gone: it is reset at once (seen on 1.52).
-NO_SECRETS = "Secrets were required, but not provided"
+NO_SECRETS = N_("Secrets were required, but not provided")
 
 # Its timer can end a little early: 9.8 of 10 seconds was seen.
 TIMER_MARGIN = 2
@@ -106,13 +106,20 @@ DEVICE_AT_REST = {DEVICE_UNMANAGED, 20, DEVICE_DISCONNECTED, DEVICE_ACTIVATED, D
 # is wrong), the others with what they mean, and the one for a supplicant that took too long.
 REASON_NO_SECRETS = 7
 REASON_TEXTS = {
-    8: "802.1X supplicant disconnected",
-    9: "802.1X supplicant configuration failed",
-    10: "802.1X supplicant failed",
-    11: "802.1X supplicant took too long to authenticate",
+    8: N_("802.1X supplicant disconnected"),
+    9: N_("802.1X supplicant configuration failed"),
+    10: N_("802.1X supplicant failed"),
+    11: N_("802.1X supplicant took too long to authenticate"),
 }
 REASON_AUTH_FAILED = {REASON_NO_SECRETS, 8, 9, 10}
 REASON_AUTH_TIMEOUT = 11
+
+# What it says once a cable was pulled out or plugged in. It is here only to be translated: in NetworkManager's own
+# Turkish, the carrier is a telephone company.
+CARRIER_CHANGED = N_("Carrier/link changed")
+
+# What a status says when its device isn't there.
+NO_DEVICE = N_("the device doesn't exist")
 
 # The name people see of a NetworkManager profile.
 CONNECTION_NAME = "connection.id"
@@ -137,11 +144,14 @@ RAW_PASSWORD_FLAGS = "802-1x.password-raw-flags"
 FLAG_STORED = "0"
 FLAG_NOT_NEEDED = "4"
 
-# The start of what ``supplicant.refusal`` says when it was this machine that didn't accept the server.
-SERVER_NOT_ACCEPTED = "the server's certificate was not accepted"
+# What ``supplicant.refusal`` says when the network refused the login.
+REFUSED = N_("the login was refused")
+
+# The start of what it says when it was this machine that didn't accept the server.
+SERVER_NOT_ACCEPTED = N_("the server's certificate was not accepted")
 
 # What it says when the server's certificate was accepted, but the login ended without a success (Q80).
-NO_SUCCESS = "the login was refused: no success after the server's certificate was accepted"
+NO_SUCCESS = N_("the login was refused: no success after the server's certificate was accepted")
 
 # Seconds wpa_supplicant's last messages of a login may take to reach the journal. NetworkManager can start
 # the next login at once, but that takes longer to get to the server's certificate: 0.3 seconds was seen.

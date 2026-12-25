@@ -12,11 +12,13 @@ Build-Depends:
  acl <!nocheck>,
  dbus-daemon <!nocheck>,
  gir1.2-glib-2.0 <!nocheck>,
+ gir1.2-gtk-4.0 (>= 4.12) <!nocheck>,
  python3-click <!nocheck>,
  python3-cryptography <!nocheck>,
  python3-gi <!nocheck>,
  python3-impacket <!nocheck>,
  python3-pytest <!nocheck>,
+ xvfb <!nocheck>,
 Standards-Version: 4.7.2
 Homepage: https://github.com/mshemuni/pardus-connector
 Vcs-Browser: https://github.com/mshemuni/pardus-connector
@@ -46,6 +48,7 @@ Recommends:
  python3-tdb,
 Suggests:
  adcli,
+ pardus-connector-gui,
  samba-common-bin,
  sssd-tools,
 Conflicts:
@@ -69,7 +72,27 @@ Description: 802.1X network authentication for Pardus
  pardus-connector requests for them.
  .
  This package has the daemon, the command pardus-connector and the connectors
- that come with it. Until version 0.2.0 it was called pact.
+ that come with it. Until version 0.2.0 it was called pact. The package
+ pardus-connector-gui adds a window.
+
+Package: pardus-connector-gui
+Architecture: all
+Depends:
+ gir1.2-gtk-4.0 (>= 4.12),
+ pardus-connector (= ${binary:Version}),
+ python3-gi,
+ ${misc:Depends},
+ ${python3:Depends},
+Recommends:
+ polkit-1-auth-agent,
+Description: 802.1X network authentication for Pardus - window
+ pardus-connector manages 802.1X authentication on cable and Wi-Fi, for the
+ machine and for its users, through NetworkManager.
+ .
+ This package has the program Pardus Connector, a window that shows the
+ profiles and how they do, and where people create, change and delete them.
+ For their own ones, they need no administrator's password. After a network
+ refused somebody's password, it asks for the new one.
 
 Package: pact
 Architecture: all
