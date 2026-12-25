@@ -235,7 +235,7 @@ class NetworkManager(Backend):
             if not changed and not changed_secrets and not renamed:
                 log.debug("profile %s for %s is up to date", name, target)
                 return False
-            if settings.person is None:  # the password of a login to the PC is gone when they log out (Q86)
+            if settings.person is None:  # what is from a login to the PC is gone when they log out (Q86)
                 backup(*self._files(uid))
             if renamed:
                 self._nmcli("connection", "modify", "uuid", uid, utils.CONNECTION_NAME, name)
@@ -353,9 +353,12 @@ class NetworkManager(Backend):
         current = self._read(self.profile_uuid(target, owner))
         if current is None:
             return None
-        password = current.get("802-1x.password", "") or _from_bytes(current.get(utils.RAW_PASSWORD, ""))
         person = current.get(utils.PERMISSIONS, "").strip().removeprefix("user:").removesuffix(":")
-        return Login(person, current.get("802-1x.identity", ""), password)
+        name = current.get("802-1x.identity", "")
+        certificate, key = (_normalize(each, current.get(each, "")) for each in ("802-1x.client-cert", "802-1x.private-key"))
+        if certificate:
+            return Login(person, name, client_cert=Path(certificate), private_key=Path(key))
+        return Login(person, name, current.get("802-1x.password", "") or _from_bytes(current.get(utils.RAW_PASSWORD, "")))
 
     # --- profile settings ----------------------------------------------------
 
@@ -374,7 +377,7 @@ class NetworkManager(Backend):
             "connection.autoconnect": "yes" if owner.scope is Scope.MACHINE else "no",
             "connection.autoconnect-priority": str(utils.AUTOCONNECT_PRIORITY),
             # A named user's profile is for that user alone, and so is one with the password somebody logged in
-            # to the PC with (Q88). The others are for every user.
+            # to the PC with, or with their certificate (Q88). The others are for every user.
             utils.PERMISSIONS: f"user:{only_for}" if only_for is not None else "",
         }
         if target.kind is TargetKind.WIFI:

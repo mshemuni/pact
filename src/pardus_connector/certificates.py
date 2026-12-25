@@ -16,9 +16,10 @@ Each finding names the part it is about, so a connector can report it on the
 right setting, and there is at most one finding per part. The texts are
 marked for translation; their values are never secret.
 
-``check_enrolled_certificate()`` adds what a machine certificate that pardus-connector
-requested itself needs: it was issued by the expected CA, and it has a DNS name
-equal to the machine's full name.
+``check_enrolled_certificate()`` adds what a certificate that pardus-connector requested
+itself needs: it was issued by the expected CA, and it is for whom it was
+requested. A machine's has a DNS name equal to the machine's full name, and a
+user's has their principal name (UPN).
 """
 
 import os
@@ -36,7 +37,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID
 from pardus_connector import utils
 from pardus_connector.errors import IssuerUnreadable
 from pardus_connector.i18n import N_
-from pardus_connector.utils import Part
+from pardus_connector.utils import Checker, Part
 
 @dataclass(frozen=True)
 class Finding:
@@ -241,27 +242,50 @@ def _issued_by(certificate: x509.Certificate, issuer: x509.Certificate, now: dat
     return True
 
 
-def _dns_names(certificate: x509.Certificate) -> list[str]:
+def _names_like(name: str, certificate: x509.Certificate) -> list[str]:
+    """The certificate's names of the same kind as ``name``: a user's principal names, or a machine's DNS names."""
     try:
         names = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     except x509.ExtensionNotFound:
         return []
-    return names.get_values_for_type(x509.DNSName)
+    if not Checker.is_principal_name(name):
+        return names.get_values_for_type(x509.DNSName)
+    others = names.get_values_for_type(x509.OtherName)
+    texts = [_utf8_string(other.value) for other in others if other.type_id.dotted_string == utils.PRINCIPAL_NAME_OID]
+    return [text for text in texts if text is not None]
+
+
+def _utf8_string(data: bytes) -> str | None:
+    """The text of an ASN.1 UTF8String in DER, or ``None`` if it isn't one. cryptography doesn't read other names."""
+    if len(data) < 2 or data[0] != utils.UTF8_STRING_TAG:
+        return None
+    length, start = data[1], 2
+    if length & 0x80:  # a long text: this says how many bytes the length has
+        start += length & 0x7F
+        length = int.from_bytes(data[2:start])
+    if len(data) - start != length:
+        return None
+    try:
+        return data[start:].decode()
+    except UnicodeDecodeError:
+        return None
 
 
 def check_enrolled_certificate(
     certificate: str | os.PathLike,
     private_key: str | os.PathLike,
     issuers: Iterable[x509.Certificate],
-    dns_name: str,
+    name: str,
     now: datetime | None = None,
 ) -> list[Finding]:
-    """Everything wrong with a machine certificate that pardus-connector requested, at most one finding per part.
+    """Everything wrong with a certificate that pardus-connector requested, at most one finding per part.
 
     On top of ``check_client_certificate()``: one of ``issuers`` (see
-    ``load_issuers()``) signed the certificate itself, and one of its DNS names
-    is ``dns_name``, the machine's full name. ``private_key`` is the key that
-    pardus-connector made for the request. Never raises for a bad certificate or key.
+    ``load_issuers()``) signed the certificate itself, and it is for ``name``.
+    That is the machine's full name, which must be one of its DNS names, or a
+    user's principal name, which must be one of its principal names.
+    ``private_key`` is the key that pardus-connector made for the request. Never raises
+    for a bad certificate or key.
     """
     now = now or datetime.now(UTC)
     try:
@@ -273,9 +297,9 @@ def check_enrolled_certificate(
             return [*findings, Finding(Part.CERTIFICATE, N_("can't be read"))]
         if not any(_issued_by(loaded, issuer, now) for issuer in issuers):
             return [*findings, Finding(Part.CERTIFICATE, N_("not issued by the expected CA"))]
-        names = _dns_names(loaded)
-        if dns_name.lower() not in [name.lower() for name in names]:
-            values = {"name": dns_name, "names": ", ".join(names) or "-"}
+        names = _names_like(name, loaded)
+        if name.lower() not in [each.lower() for each in names]:
+            values = {"name": name, "names": ", ".join(names) or "-"}
             return [*findings, Finding(Part.CERTIFICATE, N_("made for {names}, not for {name}"), values)]
     except (x509.DuplicateExtension, x509.UnsupportedGeneralNameType, *utils.UNREADABLE_ERRORS):
         # cryptography reads extensions only when they are asked for, so a damaged one shows up here.

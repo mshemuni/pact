@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-24 15:13+0300\n"
+"POT-Creation-Date: 2026-12-25 11:08+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -426,12 +426,25 @@ msgid "No certificate needs to be renewed yet."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
+msgid "The certificates of users are renewed while their user is at the screen and the domain can be reached."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
 msgid "End a certificate request that got no clear answer, so that pardus-connector can make another. First look at the CA: if it issued a certificate for the request, revoke it."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "The request is for the certificate of this user."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
 #, python-brace-format
 msgid "several requests are pending; give the profile of one: {names}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "The request is over. pardus-connector makes another while {user} is at the screen and the domain can be reached."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
@@ -609,6 +622,11 @@ msgstr ""
 
 #: src/pardus_connector/cli/commands.py
 #, python-brace-format
+msgid "Certificate of {user} from {source}, for {profiles}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
 msgid "Certificate from {source}, for {profiles}"
 msgstr ""
 
@@ -636,6 +654,11 @@ msgid "  Renewal: from {time}"
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  pardus-connector requests one while {user} is at the screen and the domain can be reached."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
 msgid "it worked"
 msgstr ""
 
@@ -647,6 +670,11 @@ msgstr ""
 #: src/pardus_connector/cli/commands.py
 #, python-brace-format
 msgid "  Request: waiting for approval at the CA, as number {request}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear --user {user}`."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
@@ -676,6 +704,16 @@ msgstr ""
 #: src/pardus_connector/cli/commands.py
 #, python-brace-format
 msgid "Warning: the new certificate didn't work for {profiles}, so the old one is still used there; it expires on {time}."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Warning: renewing the certificate of {user} for {profiles} is overdue; see `pardus-connector certificate`."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Warning: the new certificate of {user} didn't work for {profiles}, so the old one is still used there; it expires on {time}."
 msgstr ""
 
 #: src/pardus_connector/cli/__main__.py
@@ -831,6 +869,84 @@ msgstr ""
 msgid "must be an existing file"
 msgstr ""
 
+#: src/pardus_connector/connectors/ca.py
+msgid "CA host"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The host name of the server that issues the certificate, such as ca1.example.org."
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "CA name"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The CA's own name, as Active Directory Certificate Services shows it."
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "Certificate template"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The template's name, not its display name. It must allow client authentication."
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "Domain controller"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The host name of a domain controller, such as dc1.example.org."
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "Issuing CA's certificate"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The CA's own certificate, in PEM or DER."
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "Key size"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The size of the RSA key, in bits."
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "Renew after"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+#, python-brace-format
+msgid "must be a host name, such as {example}"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "must be one line, without spaces at its start or end"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+#, python-brace-format
+msgid "must be {min} to {max}, and a multiple of 8"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "must be more than 0 and less than 100"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "not a certificate: use PEM or DER"
+msgstr ""
+
 #: src/pardus_connector/connectors/certificate.py
 msgid "Certificate"
 msgstr ""
@@ -873,6 +989,7 @@ msgid "Directory service (LDAP / Active Directory)"
 msgstr ""
 
 #: src/pardus_connector/connectors/directory.py
+#: src/pardus_connector/connectors/domain_login.py
 msgid "Credentials"
 msgstr ""
 
@@ -901,7 +1018,11 @@ msgid "Domain login (single sign-on)"
 msgstr ""
 
 #: src/pardus_connector/connectors/domain_login.py
-msgid "If your password changed, lock the screen and unlock it with the new one, or log out and in again."
+msgid "If your password changed, lock the screen and unlock it with the new one, or log out and in again. If you have a certificate, `pardus-connector certificate` shows it."
+msgstr ""
+
+#: src/pardus_connector/connectors/domain_login.py
+msgid "What users log in to the network with: the password of their domain login, a certificate that pardus-connector requests for them, or auto: the certificate and, while there is none, the password. For certificates, the settings of the CA are needed; without them, auto uses the password."
 msgstr ""
 
 #: src/pardus_connector/connectors/domain_login.py
@@ -913,6 +1034,10 @@ msgid "Added to the name of a user who logs in without one, such as example.org 
 msgstr ""
 
 #: src/pardus_connector/connectors/domain_login.py
+msgid "required to request a certificate"
+msgstr ""
+
+#: src/pardus_connector/connectors/domain_login.py
 msgid "must be a domain's name, such as example.org"
 msgstr ""
 
@@ -921,90 +1046,12 @@ msgid "Certificate requested by pardus-connector"
 msgstr ""
 
 #: src/pardus_connector/connectors/enrolled.py
-msgid "CA host"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The host name of the server that issues the certificate, such as ca1.example.org."
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "CA name"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The CA's own name, as Active Directory Certificate Services shows it."
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "Certificate template"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The template's name, not its display name. It must allow client authentication."
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "Domain controller"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The host name of a domain controller, such as dc1.example.org."
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "Issuing CA's certificate"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The certificate of the CA that issues the machine's certificate, in PEM or DER."
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
 msgid "The name to log in with. Leave it empty for host/ and the machine's full name."
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "Key size"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The size of the RSA key, in bits."
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "Renew after"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
 msgstr ""
 
 #: src/pardus_connector/connectors/enrolled.py
 #, python-brace-format
 msgid "is no longer a setting: use {name} instead"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-#, python-brace-format
-msgid "must be a host name, such as {example}"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "must be one line, without spaces at its start or end"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-#, python-brace-format
-msgid "must be {min} to {max}, and a multiple of 8"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "must be more than 0 and less than 100"
-msgstr ""
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "not a certificate: use PEM or DER"
 msgstr ""
 
 #: src/pardus_connector/connectors/none.py
@@ -1145,6 +1192,10 @@ msgid "no password from a domain login yet; log in at the screen, or lock and un
 msgstr ""
 
 #: src/pardus_connector/errors.py
+msgid "no certificate for a domain user at the screen yet; `pardus-connector certificate` shows why"
+msgstr ""
+
+#: src/pardus_connector/errors.py
 #, python-brace-format
 msgid "{user} logged in without a domain, and this machine's isn't known; set the domain in the profile"
 msgstr ""
@@ -1248,6 +1299,21 @@ msgstr ""
 #: src/pardus_connector/errors.py
 #, python-brace-format
 msgid "{source} couldn't be asked for the certificate: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{user} has no valid Kerberos ticket, so no certificate was requested. Unlocking the screen while the domain can be reached gets one"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the Kerberos ticket in the session of {user} is for {other}, so no certificate was requested with it"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "no certificate was requested: {controller} has no user principal name (UPN) for {user}, and the certificate needs one. A domain administrator can set it"
 msgstr ""
 
 #: src/pardus_connector/errors.py

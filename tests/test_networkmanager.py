@@ -17,7 +17,7 @@ from pardus_connector.backends import Owner, State, Status, Target, supplicant
 from pardus_connector.backends.logins import Logins
 from pardus_connector.backends.networkmanager import NetworkManager
 from pardus_connector.backends.supplicant import Result, run_command
-from pardus_connector.connectors import EapSettings, Login
+from pardus_connector.connectors import EapMethod, EapSettings, Login
 from pardus_connector.errors import AuthenticationFailed, AuthenticationTimeout, CommandFailed
 
 PASSWORD = "s3cret-pass"
@@ -1472,3 +1472,20 @@ def test_a_login_is_stored_for_that_person_alone_and_never_backed_up(fake, backe
 def test_a_named_users_login_is_stored_for_the_account_that_logged_in(fake, backend):
     backend.apply(WIRED, ALICE, ttls(person="alice@example.org"), connect=False)
     assert fake.profile(backend.profile_uuid(WIRED, ALICE))["connection.permissions"] == "user:alice@example.org"
+
+
+def test_a_login_with_a_certificate_is_stored_for_that_person_alone(fake, backend, backup_dir, pki):
+    """#116: its files stay where they are, and no copy of the connection is kept."""
+    key = pki.key()
+    certificate, private = pki.cert_file(pki.certificate(key)), pki.key_file(key)
+    settings = EapSettings(
+        method=EapMethod.TLS, identity="alice@example.org", client_cert=certificate, private_key=private,
+        check_server=False, person="alice",
+    )  # fmt: skip
+    assert backend.apply(WIRED, ANY_USER, settings, connect=False) is True
+    assert fake.profile(backend.profile_uuid(WIRED, ANY_USER))["connection.permissions"] == "user:alice"
+    login = Login("alice", "alice@example.org", client_cert=certificate, private_key=private)
+    assert backend.stored_login(WIRED, ANY_USER) == login
+    assert backend.apply(WIRED, ANY_USER, settings, connect=False) is False
+    assert backend.apply(WIRED, ANY_USER, ttls(password="the-password", person="alice"), connect=False) is True
+    assert backend.stored_login(WIRED, ANY_USER).client_cert is None and not backup_dir.exists()

@@ -52,6 +52,18 @@ LOCKED_CHECK = 5
 # between the two; making somebody's home directory at their first login takes longer.
 LOGIN_KEPT = 120
 
+# Seconds after which the program in a user's session is started again when it couldn't ask the CA for their certificate
+# (#116), such as because the domain can't be reached: after the first try, the second and so on.
+ASK_AGAIN = (3, 10, 30, 120, 600, 1800)
+# The first of these tries can come too early after a login: their systemd may not watch the file yet that starts the
+# program, or may not have heard where their Kerberos ticket is. So then a missing ticket is nothing to tell people.
+EARLY_TRIES = 2
+# The most of the CA's answer that is taken from that program: the certificate's bytes, and the characters of the CA's
+# number for the request and of the reason.
+CERTIFICATE_MAX = 64 * 1024
+REQUEST_ID_MAX = 20
+REASON_MAX = 1000
+
 # Seconds a stopping daemon waits for the change it is making.
 STOP_TIMEOUT = 5
 
@@ -79,10 +91,13 @@ JOURNAL_PRIORITIES = {logging.CRITICAL: 2, logging.ERROR: 3, logging.WARNING: 4,
 # The keys of a profile as it travels (pardus_connector/daemon/wire.py).
 WIRE_PROFILE_KEYS = {"name", "wired", "wifi", "scope", "user", "connector", "settings"}
 
-# The texts of a machine certificate's information as it travels (pardus_connector/daemon/wire.py).
+# The texts of a certificate's information as it travels, and of what a user's program is to ask the CA
+# (pardus_connector/daemon/wire.py).
 CERTIFICATE_TEXTS = (
-    "source", "expires", "renewal", "expired", "overdue", "attempted", "requested", "request_id", "previous_expires",
+    "source", "user", "expires", "renewal", "expired", "overdue", "wanted", "attempted", "requested", "request_id",
+    "previous_expires",
 )  # fmt: skip
+TASK_TEXTS = ("id", "account", "controller", "ca_host", "ca_name", "template", "request_id")
 
 # The daemon's D-Bus interface. A profile is a dictionary: name, wired or wifi, scope, user, connector and settings.
 # Files are passed open, by setting, each with its name: an a{s(sh)}.
@@ -130,6 +145,20 @@ BUS_XML = f"""
     </method>
     <method name="ClearCertificateRequest">
       <arg name="profile" type="s" direction="in"/>
+      <arg name="user" type="s" direction="in"/>
+    </method>
+    <method name="ListCertificateTasks"><arg name="tasks" type="aa{{sv}}" direction="out"/></method>
+    <method name="BeginCertificateRequest">
+      <arg name="task" type="s" direction="in"/>
+      <arg name="user_name" type="s" direction="in"/>
+      <arg name="request" type="ay" direction="out"/>
+    </method>
+    <method name="EndCertificateRequest">
+      <arg name="task" type="s" direction="in"/>
+      <arg name="outcome" type="s" direction="in"/>
+      <arg name="certificate" type="ay" direction="in"/>
+      <arg name="request_id" type="s" direction="in"/>
+      <arg name="reason" type="s" direction="in"/>
     </method>
     <method name="GetDnsName"><arg name="name" type="a{{sv}}" direction="out"/></method>
     <method name="FixDnsName"><arg name="changed" type="b" direction="out"/></method>
@@ -157,6 +186,11 @@ class Fixer(_Fixer):
 
 class Checker(_Checker):
     """Daemon-specific checkers."""
+
+    @staticmethod
+    def is_request_id(value: object) -> bool:
+        """``True`` for a CA's number for a request: digits only."""
+        return isinstance(value, str) and value.isascii() and value.isdigit() and len(value) <= REQUEST_ID_MAX
 
     @staticmethod
     def is_error_name(value: object) -> bool:

@@ -489,3 +489,34 @@ def test_a_damaged_number_isnt_used(pki, store, number):
     record = request.directory / "record.json"
     record.write_text(json.dumps(json.loads(record.read_text()) | {"request_id": number}))
     assert not store.pending().waiting
+
+
+# --- certificates for users (#116) ------------------------------------------------------------------------------
+
+UPN = "alice@example.org"
+
+
+def test_a_users_certificate(pki, ca, store):
+    key = pki.key()
+    assert store.begin(SOURCE, key, UPN).user_name == UPN
+    assert CertificateStore(store.directory).pending().user_name == UPN  # it survives a restart
+    enrollment = store.finish(ca.issue(key, user="Alice@Example.org").public_bytes(PEM), ca.file, UPN)  # AD ignores the case
+    assert enrollment.user_name == store.current().user_name == UPN and enrollment.dns_name == ""
+
+
+@pytest.mark.parametrize(
+    "options", [{"user": "bob@example.org"}, {"names": [UPN]}, {"names": ["alice.example.org"]}, {"names": None}]
+)
+def test_a_users_certificate_for_somebody_else(pki, ca, store, options):
+    key = pki.key()
+    store.begin(SOURCE, key, UPN)
+    with pytest.raises(CertificateRejected):
+        store.finish(ca.issue(key, **options).public_bytes(PEM), ca.file, UPN)
+    assert store.current() is None
+
+
+def test_a_users_certificate_isnt_a_machines(pki, ca, store):
+    key = pki.key()
+    store.begin(SOURCE, key)
+    with pytest.raises(CertificateRejected):
+        store.finish(ca.issue(key, user=UPN).public_bytes(PEM), ca.file, FQDN)

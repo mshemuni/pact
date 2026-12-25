@@ -21,8 +21,9 @@ from pardus_connector.backends.utils import State
 from pardus_connector.connectors import Connector, Problem
 from pardus_connector.connectors.utils import FieldKind
 from pardus_connector.daemon import utils, wire
-from pardus_connector.daemon.wire import CertificateInfo, ConnectorInfo, ProfileInfo
+from pardus_connector.daemon.wire import CertificateInfo, CertificateTask, ConnectorInfo, ProfileInfo
 from pardus_connector.enrollment.dns_name import DnsName
+from pardus_connector.enrollment.utils import Outcome, Trouble
 from pardus_connector.errors import PardusConnectorError, PyGObjectMissing, ServiceUnavailable
 from pardus_connector.profiles import Profile
 from pardus_connector.samba_password import SambaCopy
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-__all__ = ["CertificateInfo", "Client", "ConnectorInfo", "DnsName", "ProfileInfo", "SambaCopy"]
+__all__ = ["CertificateInfo", "CertificateTask", "Client", "ConnectorInfo", "DnsName", "ProfileInfo", "SambaCopy"]
 
 
 # GLib closes a connection that nobody holds, and a handler would then hear nothing, without any error.
@@ -68,7 +69,10 @@ class Client:
         return Status(State(state), reason, refused)
 
     def certificates(self) -> list[CertificateInfo]:
-        """The certificates that pardus-connector requests itself, and how renewing them goes."""
+        """The certificates that pardus-connector requests itself, and how renewing them goes: the machine's and one's own.
+
+        Administrators see everybody's.
+        """
         (certificates,) = self._call("ListCertificates")
         return [wire.unpack_certificate(certificate) for certificate in certificates]
 
@@ -105,12 +109,15 @@ class Client:
     # --- with an administrator's password ----------------------------------------------------------------
 
     def renew(self, only_due: bool = False) -> bool:
-        """Renew the certificates that pardus-connector requests itself. Return whether there is a new one."""
+        """Renew the certificates that pardus-connector requests itself. Return whether there is a new one.
+
+        Those of users are only requested when they are at the screen.
+        """
         return self._call("RenewCertificates", "(b)", only_due)[0]
 
-    def clear_request(self, profile: str) -> None:
-        """End the certificate request that a profile waits for, after looking at the CA."""
-        self._call("ClearCertificateRequest", "(s)", profile)
+    def clear_request(self, profile: str, user: str = "") -> None:
+        """End the certificate request that a profile waits for, after looking at the CA. ``user`` is whose it is, if not the machine's."""
+        self._call("ClearCertificateRequest", "(ss)", profile, user)
 
     def dns_name(self) -> DnsName:
         """The machine's DNS name in Active Directory, and the one it must be."""
@@ -129,6 +136,23 @@ class Client:
     def fix_samba_password(self) -> bool:
         """Correct Samba's copy, which can change the machine's password. Return whether anything was changed."""
         return self._call("FixSambaPassword")[0]
+
+    # --- for the program that asks the CA for a user's certificate (pardus_connector/user_enrollment.py) ---------------
+
+    def certificate_tasks(self) -> list[CertificateTask]:
+        """What this user's program is to ask the CA."""
+        (tasks,) = self._call("ListCertificateTasks")
+        return [wire.unpack_task(task) for task in tasks]
+
+    def begin_certificate_request(self, task: str, user_name: str) -> bytes:
+        """The certificate request to send to the CA, in DER. ``user_name`` is the principal name that Active Directory has."""
+        return bytes(self._call("BeginCertificateRequest", "(ss)", task, user_name)[0])
+
+    def end_certificate_request(
+        self, task: str, outcome: Outcome | Trouble, certificate: bytes = b"", request_id: str = "", reason: str = ""
+    ) -> None:
+        """What came of the task. Raises why there is no new certificate."""
+        self._call("EndCertificateRequest", "(ssayss)", task, outcome.value, certificate, request_id, reason[: utils.REASON_MAX])
 
     # --- listening ----------------------------------------------------------------------------------
 

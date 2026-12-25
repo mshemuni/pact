@@ -1,8 +1,5 @@
 """Utilities of the CLI package. See CONTRIBUTING.md for the convention."""
 
-import grp
-import os
-import pwd
 from datetime import datetime
 
 from pardus_connector.connectors.utils import FieldKind
@@ -34,10 +31,8 @@ COMPLETE_VARIABLE = "_PARDUS_CONNECTOR_COMPLETE"
 AGENT = "pkttyagent"
 AGENT_TIMEOUT = 5
 
-# NetworkManager shows every stored password to this group's members (Q54). Debian's
-# polkit rules count the members of the others as administrators.
+# NetworkManager shows every stored password to this group's members (Q54).
 NETWORK_GROUP = "netdev"
-ADMIN_GROUPS = ("sudo",)
 
 # Click's own texts, for xgettext. Click translates them with gettext's default domain, which run() sets to
 # pardus-connector's.
@@ -105,23 +100,3 @@ class Fixer(_Fixer):
 
 class Checker(_Checker):
     """CLI-specific checkers."""
-
-    @staticmethod
-    def is_administrator(user: object) -> bool:
-        """``True`` for ``root`` and the members of ``ADMIN_GROUPS``. ``False`` for an account the system doesn't know."""
-        if not isinstance(user, str):
-            return False
-        try:
-            account = pwd.getpwnam(user)
-            groups = set(os.getgrouplist(user, account.pw_gid))
-        except (KeyError, ValueError, OSError):
-            return False
-        if account.pw_uid == 0:
-            return True
-        for name in ADMIN_GROUPS:
-            try:
-                if grp.getgrnam(name).gr_gid in groups:
-                    return True
-            except KeyError:
-                continue
-        return False

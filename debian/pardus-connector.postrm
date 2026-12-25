@@ -8,8 +8,8 @@ delete_connections() {
 	# pardus-connector's code is gone by now, so this finds its connections as the NetworkManager backend
 	# names them (src/pardus_connector/backends/networkmanager.py: profile_uuid), from the profiles left in
 	# /etc/pardus-connector/profiles. The names start with "pact", the program's first name (#100).
-	# Each connection's file is backed up first, unless it has the password of a login to the PC, and nmcli
-	# deletes it.
+	# Each connection's file is backed up first, unless it is from a login to the PC and has its password, and
+	# nmcli deletes it.
 	command -v python3 >/dev/null 2>&1 || { echo "pardus-connector: python3 is missing; its connections stay" >&2; return 0; }
 	command -v nmcli >/dev/null 2>&1 || { echo "pardus-connector: nmcli is missing; its connections stay" >&2; return 0; }
 	python3 -I - <<'PYTHON' || echo "pardus-connector: some of its connections could not be deleted" >&2
@@ -86,7 +86,7 @@ PYTHON
 
 if [ "$1" = "purge" ]; then
 	delete_connections
-	rm -rf /etc/pardus-connector /var/lib/pardus-connector /run/pardus-connector
+	rm -rf /etc/pardus-connector /var/lib/pardus-connector /run/pardus-connector /run/pardus-connector-users
 	# After upgrading from pact 0.1.0, its old directory is a link to the new one (#100).
 	if [ -L /var/lib/pact ]; then rm -f /var/lib/pact; fi
 fi

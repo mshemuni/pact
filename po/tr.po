@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-24 15:13+0300\n"
+"POT-Creation-Date: 2026-12-25 11:08+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -426,13 +426,26 @@ msgid "No certificate needs to be renewed yet."
 msgstr "Henüz yenilenmesi gereken bir sertifika yok."
 
 #: src/pardus_connector/cli/commands.py
+msgid "The certificates of users are renewed while their user is at the screen and the domain can be reached."
+msgstr "Kullanıcıların sertifikaları, kullanıcı ekran başındayken ve etki alanına erişilebildiğinde yenilenir."
+
+#: src/pardus_connector/cli/commands.py
 msgid "End a certificate request that got no clear answer, so that pardus-connector can make another. First look at the CA: if it issued a certificate for the request, revoke it."
 msgstr "Net bir yanıt alınamayan sertifika isteğini sonlandırır; böylece pardus-connector yeni bir istek yapabilir. Önce CA'ya bakın: bu istek için sertifika verdiyse o sertifikayı iptal edin."
+
+#: src/pardus_connector/cli/commands.py
+msgid "The request is for the certificate of this user."
+msgstr "İstek bu kullanıcının sertifikası içindir."
 
 #: src/pardus_connector/cli/commands.py
 #, python-brace-format
 msgid "several requests are pending; give the profile of one: {names}"
 msgstr "birden çok istek bekliyor; birinin profilini verin: {names}"
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "The request is over. pardus-connector makes another while {user} is at the screen and the domain can be reached."
+msgstr "İstek sonlandırıldı. pardus-connector, {user} ekran başındayken ve etki alanına erişilebildiğinde yenisini gönderir."
 
 #: src/pardus_connector/cli/commands.py
 msgid "The request is over. pardus-connector requests another certificate in its daily run, or now with `pardus-connector certificate renew`."
@@ -609,6 +622,11 @@ msgstr "Durum: {status}"
 
 #: src/pardus_connector/cli/commands.py
 #, python-brace-format
+msgid "Certificate of {user} from {source}, for {profiles}"
+msgstr "{user} için {source} kaynağından sertifika; kullanan profiller: {profiles}"
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
 msgid "Certificate from {source}, for {profiles}"
 msgstr "{source} kaynağından sertifika; kullanan profiller: {profiles}"
 
@@ -636,6 +654,11 @@ msgid "  Renewal: from {time}"
 msgstr "  Yenilemenin başlayacağı zaman: {time}"
 
 #: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  pardus-connector requests one while {user} is at the screen and the domain can be reached."
+msgstr "  pardus-connector, {user} ekran başındayken ve etki alanına erişilebildiğinde sertifika ister."
+
+#: src/pardus_connector/cli/commands.py
 msgid "it worked"
 msgstr "başarılı"
 
@@ -648,6 +671,11 @@ msgstr "  Son deneme: {time}: {result}"
 #, python-brace-format
 msgid "  Request: waiting for approval at the CA, as number {request}"
 msgstr "  İstek: CA'da onay bekliyor, istek numarası: {request}"
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "  Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear --user {user}`."
+msgstr "  İstek: sonucu bilinmiyor. CA'ya bakın, ardından `pardus-connector certificate clear --user {user}` kullanın."
 
 #: src/pardus_connector/cli/commands.py
 msgid "  Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear`."
@@ -677,6 +705,16 @@ msgstr "Uyarı: {profiles} için kullanılan sertifikanın yenilenmesi gecikti; 
 #, python-brace-format
 msgid "Warning: the new certificate didn't work for {profiles}, so the old one is still used there; it expires on {time}."
 msgstr "Uyarı: yeni sertifika şu profillerde çalışmadı: {profiles}. Orada hâlâ eskisi kullanılıyor; eskisinin süresi {time} tarihinde doluyor."
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Warning: renewing the certificate of {user} for {profiles} is overdue; see `pardus-connector certificate`."
+msgstr "Uyarı: {user} kullanıcısının {profiles} için kullanılan sertifikasının yenilenmesi gecikti; `pardus-connector certificate` çıktısına bakın."
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Warning: the new certificate of {user} didn't work for {profiles}, so the old one is still used there; it expires on {time}."
+msgstr "Uyarı: {user} kullanıcısının yeni sertifikası şu profillerde çalışmadı: {profiles}. Orada hâlâ eskisi kullanılıyor; eskisinin süresi {time} tarihinde doluyor."
 
 #: src/pardus_connector/cli/__main__.py
 #, python-brace-format
@@ -831,6 +869,84 @@ msgstr "metin olmalı"
 msgid "must be an existing file"
 msgstr "var olan bir dosya olmalı"
 
+#: src/pardus_connector/connectors/ca.py
+msgid "CA host"
+msgstr "CA sunucusu"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The host name of the server that issues the certificate, such as ca1.example.org."
+msgstr "Sertifikayı veren sunucunun adı, örneğin ca1.example.org."
+
+#: src/pardus_connector/connectors/ca.py
+msgid "CA name"
+msgstr "CA adı"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The CA's own name, as Active Directory Certificate Services shows it."
+msgstr "CA'nın Active Directory Sertifika Hizmetleri'nde görünen kendi adı."
+
+#: src/pardus_connector/connectors/ca.py
+msgid "Certificate template"
+msgstr "Sertifika şablonu"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The template's name, not its display name. It must allow client authentication."
+msgstr "Şablonun görünen adı değil, asıl adı. İstemci kimlik doğrulamasına izin vermelidir."
+
+#: src/pardus_connector/connectors/ca.py
+msgid "Domain controller"
+msgstr "Etki alanı denetleyicisi"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The host name of a domain controller, such as dc1.example.org."
+msgstr "Bir etki alanı denetleyicisinin sunucu adı, örneğin dc1.example.org."
+
+#: src/pardus_connector/connectors/ca.py
+msgid "Issuing CA's certificate"
+msgstr "Sertifikayı veren CA'nın sertifikası"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The CA's own certificate, in PEM or DER."
+msgstr "CA'nın kendi sertifikası, PEM ya da DER biçiminde."
+
+#: src/pardus_connector/connectors/ca.py
+msgid "Key size"
+msgstr "Anahtar boyutu"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The size of the RSA key, in bits."
+msgstr "RSA anahtarının bit cinsinden boyutu."
+
+#: src/pardus_connector/connectors/ca.py
+msgid "Renew after"
+msgstr "Yenileme eşiği"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
+msgstr "Sertifikanın ömrünün yüzde kaçı geçtikten sonra yenileneceği. 0'dan büyük ve 100'den küçük olmalı; ondalıklı sayılar kullanılabilir."
+
+#: src/pardus_connector/connectors/ca.py
+#, python-brace-format
+msgid "must be a host name, such as {example}"
+msgstr "{example} gibi bir sunucu adı olmalı"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "must be one line, without spaces at its start or end"
+msgstr "tek satır olmalı, başında ve sonunda boşluk bulunmamalı"
+
+#: src/pardus_connector/connectors/ca.py
+#, python-brace-format
+msgid "must be {min} to {max}, and a multiple of 8"
+msgstr "{min} ile {max} arasında ve 8'in katı olmalı"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "must be more than 0 and less than 100"
+msgstr "0'dan büyük ve 100'den küçük olmalı"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "not a certificate: use PEM or DER"
+msgstr "sertifika değil: PEM ya da DER kullanın"
+
 #: src/pardus_connector/connectors/certificate.py
 msgid "Certificate"
 msgstr "Sertifika"
@@ -873,6 +989,7 @@ msgid "Directory service (LDAP / Active Directory)"
 msgstr "Dizin hizmeti (LDAP / Active Directory)"
 
 #: src/pardus_connector/connectors/directory.py
+#: src/pardus_connector/connectors/domain_login.py
 msgid "Credentials"
 msgstr "Kimlik bilgileri"
 
@@ -901,8 +1018,12 @@ msgid "Domain login (single sign-on)"
 msgstr "Etki alanı oturumu (tek oturum açma)"
 
 #: src/pardus_connector/connectors/domain_login.py
-msgid "If your password changed, lock the screen and unlock it with the new one, or log out and in again."
-msgstr "Parolanız değiştiyse ekranı kilitleyip yeni parolanızla açın ya da oturumu kapatıp yeniden açın."
+msgid "If your password changed, lock the screen and unlock it with the new one, or log out and in again. If you have a certificate, `pardus-connector certificate` shows it."
+msgstr "Parolanız değiştiyse ekranı kilitleyip yeni parolanızla açın ya da oturumu kapatıp yeniden açın. Sertifikanız varsa `pardus-connector certificate` onu gösterir."
+
+#: src/pardus_connector/connectors/domain_login.py
+msgid "What users log in to the network with: the password of their domain login, a certificate that pardus-connector requests for them, or auto: the certificate and, while there is none, the password. For certificates, the settings of the CA are needed; without them, auto uses the password."
+msgstr "Kullanıcıların ağda neyle oturum açacağı: password, etki alanı oturumunun parolası; certificate, pardus-connector'ın onlar için istediği bir sertifika; auto, sertifika ve sertifika yokken parola. Sertifika için CA ayarları gerekir; onlar yoksa auto parolayı kullanır."
 
 #: src/pardus_connector/connectors/domain_login.py
 msgid "Domain"
@@ -913,6 +1034,10 @@ msgid "Added to the name of a user who logs in without one, such as example.org 
 msgstr "Etki alanı yazmadan oturum açan kullanıcının adına eklenir; örneğin kullanici@example.org için example.org. Bu makinenin katıldığı etki alanı için boş bırakın."
 
 #: src/pardus_connector/connectors/domain_login.py
+msgid "required to request a certificate"
+msgstr "sertifika istemek için zorunlu"
+
+#: src/pardus_connector/connectors/domain_login.py
 msgid "must be a domain's name, such as example.org"
 msgstr "example.org gibi bir etki alanı adı olmalı"
 
@@ -921,91 +1046,13 @@ msgid "Certificate requested by pardus-connector"
 msgstr "pardus-connector tarafından istenen sertifika"
 
 #: src/pardus_connector/connectors/enrolled.py
-msgid "CA host"
-msgstr "CA sunucusu"
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The host name of the server that issues the certificate, such as ca1.example.org."
-msgstr "Sertifikayı veren sunucunun adı, örneğin ca1.example.org."
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "CA name"
-msgstr "CA adı"
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The CA's own name, as Active Directory Certificate Services shows it."
-msgstr "CA'nın Active Directory Sertifika Hizmetleri'nde görünen kendi adı."
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "Certificate template"
-msgstr "Sertifika şablonu"
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The template's name, not its display name. It must allow client authentication."
-msgstr "Şablonun görünen adı değil, asıl adı. İstemci kimlik doğrulamasına izin vermelidir."
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "Domain controller"
-msgstr "Etki alanı denetleyicisi"
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The host name of a domain controller, such as dc1.example.org."
-msgstr "Bir etki alanı denetleyicisinin sunucu adı, örneğin dc1.example.org."
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "Issuing CA's certificate"
-msgstr "Sertifikayı veren CA'nın sertifikası"
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The certificate of the CA that issues the machine's certificate, in PEM or DER."
-msgstr "Makinenin sertifikasını veren CA'nın PEM ya da DER biçimindeki sertifikası."
-
-#: src/pardus_connector/connectors/enrolled.py
 msgid "The name to log in with. Leave it empty for host/ and the machine's full name."
 msgstr "Oturum açılacak ad. host/ ve makinenin tam adı kullanılsın istiyorsanız boş bırakın."
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "Key size"
-msgstr "Anahtar boyutu"
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The size of the RSA key, in bits."
-msgstr "RSA anahtarının bit cinsinden boyutu."
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "Renew after"
-msgstr "Yenileme eşiği"
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
-msgstr "Sertifikanın ömrünün yüzde kaçı geçtikten sonra yenileneceği. 0'dan büyük ve 100'den küçük olmalı; ondalıklı sayılar kullanılabilir."
 
 #: src/pardus_connector/connectors/enrolled.py
 #, python-brace-format
 msgid "is no longer a setting: use {name} instead"
 msgstr "artık bir ayar değil: yerine {name} kullanın"
-
-#: src/pardus_connector/connectors/enrolled.py
-#, python-brace-format
-msgid "must be a host name, such as {example}"
-msgstr "{example} gibi bir sunucu adı olmalı"
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "must be one line, without spaces at its start or end"
-msgstr "tek satır olmalı, başında ve sonunda boşluk bulunmamalı"
-
-#: src/pardus_connector/connectors/enrolled.py
-#, python-brace-format
-msgid "must be {min} to {max}, and a multiple of 8"
-msgstr "{min} ile {max} arasında ve 8'in katı olmalı"
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "must be more than 0 and less than 100"
-msgstr "0'dan büyük ve 100'den küçük olmalı"
-
-#: src/pardus_connector/connectors/enrolled.py
-msgid "not a certificate: use PEM or DER"
-msgstr "sertifika değil: PEM ya da DER kullanın"
 
 #: src/pardus_connector/connectors/none.py
 msgid "No authentication"
@@ -1145,6 +1192,10 @@ msgid "no password from a domain login yet; log in at the screen, or lock and un
 msgstr "etki alanı oturumundan henüz parola alınmadı; ekrandan oturum açın ya da ekranı kilitleyip açın"
 
 #: src/pardus_connector/errors.py
+msgid "no certificate for a domain user at the screen yet; `pardus-connector certificate` shows why"
+msgstr "ekran başındaki bir etki alanı kullanıcısı için henüz sertifika yok; nedenini `pardus-connector certificate` gösterir"
+
+#: src/pardus_connector/errors.py
 #, python-brace-format
 msgid "{user} logged in without a domain, and this machine's isn't known; set the domain in the profile"
 msgstr "{user} etki alanı belirtmeden oturum açtı ve bu makinenin etki alanı bilinmiyor; profilde etki alanını belirtin"
@@ -1249,6 +1300,21 @@ msgstr "{account} hesabının Active Directory'deki DNS adı artık {expected}, 
 #, python-brace-format
 msgid "{source} couldn't be asked for the certificate: {reason}"
 msgstr "sertifika için {source} ile görüşülemedi: {reason}"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{user} has no valid Kerberos ticket, so no certificate was requested. Unlocking the screen while the domain can be reached gets one"
+msgstr "{user} kullanıcısının geçerli bir Kerberos bileti yok, bu yüzden sertifika istenmedi. Etki alanına erişilebiliyorken ekran kilitlenip açılırsa bilet alınır"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the Kerberos ticket in the session of {user} is for {other}, so no certificate was requested with it"
+msgstr "{user} oturumundaki Kerberos bileti {other} hesabına ait, bu yüzden onunla sertifika istenmedi"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "no certificate was requested: {controller} has no user principal name (UPN) for {user}, and the certificate needs one. A domain administrator can set it"
+msgstr "sertifika istenmedi: {controller} üzerinde {user} için kullanıcı asıl adı (UPN) yok ve sertifika için bu ad gerekli. Bir etki alanı yöneticisi bu adı tanımlayabilir"
 
 #: src/pardus_connector/errors.py
 #, python-brace-format

@@ -82,6 +82,25 @@ sudo pardus-connector create users --any-user --wired eno1 --connector domain-lo
 - If the network refuses a password, the machine's connection is used again. After the password has changed, lock the screen and unlock it with the new one.
 - An administrator can turn the PAM profile off with `sudo pam-auth-update`.
 
+They can also log in with a certificate. pardus-connector then requests one for each user from Active Directory Certificate Services, with the Kerberos ticket from their domain login, and renews it in time. The profile has to name the CA for that:
+
+```bash
+sudo pardus-connector change users --ca-host ca1.example.org --ca-name "Example CA" --template User8021X --controller dc1.example.org --issuer issuing-ca.pem
+```
+
+- `--credentials` says what is used. `auto`, the default, uses the password until the user has a certificate, and the certificate from their next login on. `certificate` never uses the password: the machine's connection stays in use until there is a certificate. `password` never requests one.
+- The template must be for client authentication and put the user principal name (UPN) from Active Directory into the certificate. Its users need the right to enroll. The users must be in the domain of the controller that the profile names.
+- The certificate is requested in the user's own session, once they are at the screen, over whichever connection is in use. The PC must reach the domain and the CA there. If it can't, pardus-connector tries again after a while, and at the next login or unlock.
+- The certificate and its key stay on the PC for the user's next login. Only root can read them, and they are only used while that user is logged in.
+- If the network refuses a new certificate, the one before it is used again. If there is none, the machine's connection is used, and the password isn't tried.
+- Some versions of NetworkManager refuse a key that only root can read in a user's connection. There, `auto` uses the password, and `certificate` is an error.
+
+`pardus-connector certificate` shows users their own certificate, and administrators everybody's. When nobody knows whether the CA issued one, such as after the cable was pulled out at the wrong moment, pardus-connector requests no other until an administrator has looked at the CA:
+
+```bash
+sudo pardus-connector certificate clear --user alice
+```
+
 `pardus-connector create` asks for the password, which is never accepted as an argument. `pardus-connector --help` lists every command.
 
 ## Language

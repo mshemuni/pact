@@ -33,10 +33,10 @@ A Wi-Fi profile has ``wifi = <SSID>`` instead of ``wired``. A user profile has
   hash, so applying the same file again changes nothing. ``save`` writes the
   copies' paths into the profile, so the original files may then go.
 - Every changed or deleted file is backed up first (1.10).
-- **Logins to the PC (#113):** a connector with ``from_login`` has no settings to
-  connect with until somebody logs in. ``apply`` with their ``Login`` makes the
-  backend's profile, and ``forget_login`` deletes it when they log out. The
-  password in it is never backed up.
+- **Logins to the PC (#113, #116):** a connector with ``from_login`` has no
+  settings to connect with until somebody logs in. ``apply`` with their
+  ``Login``, which has their password or their certificate, makes the backend's
+  profile, and ``forget_login`` deletes it when they log out. It is never backed up.
 """
 
 import configparser
@@ -57,7 +57,7 @@ from pardus_connector.backends.utils import State, TargetKind
 from pardus_connector.backup import backup
 from pardus_connector.connectors import Connector, EapSettings, Login, Problem, discover
 from pardus_connector.connectors.utils import FieldKind, Scope
-from pardus_connector.errors import CommandFailed, InvalidProfile, NoLogin, PardusConnectorError, ProfileNotFound
+from pardus_connector.errors import CommandFailed, InvalidProfile, PardusConnectorError, ProfileNotFound
 from pardus_connector.files import share, write_file
 from pardus_connector.i18n import N_
 from pardus_connector.utils import Checker, Fixer
@@ -210,7 +210,7 @@ class Profiles:
         connector doesn't ``prepare`` anything. With ``connect=False`` a
         connection in use stays as it is, and the settings count from its next
         login on (#108). ``login`` is for a connector that uses the login to the
-        PC; without it, the one whose password is stored counts. Raises ``ProfileNotFound``,
+        PC; without it, the one that is stored counts. Raises ``ProfileNotFound``,
         ``InvalidProfile``, or the connector's or the backend's errors.
         """
         if isinstance(profile, str):
@@ -222,15 +222,26 @@ class Profiles:
         cls = self.connectors.get(profile.connector)
         return cls is not None and cls.from_login
 
+    def uses_password(self, profile: Profile) -> bool:
+        """Whether that takes the password they logged in with."""
+        return self.uses_login(profile) and self.connectors[profile.connector]().uses_password(profile.settings)
+
     def stored_login(self, profile: Profile) -> Login | None:
         """The login to the PC that the profile is used with now, or ``None``."""
         return self._backend.stored_login(profile.target, profile.owner) if self.uses_login(profile) else None
 
     def forget_login(self, profile: Profile) -> bool:
-        """Delete the backend profile with somebody's login to the PC, and so their password (Q86). Return whether there was one."""
+        """Delete the backend profile made from somebody's login to the PC, and so their password (Q86). Return whether there was one."""
         removed = self._backend.remove(profile.target, profile.owner, back_up=False)
         self._share_stored(profile.name)
         return removed
+
+    def checks_private_files(self) -> bool | None:
+        """Whether the backend refuses a private key only root can read in a connection for one person (#83).
+
+        ``None`` when it can't be told.
+        """
+        return self._backend.checks_private_files()
 
     def delete(self, name: str) -> bool:
         """Delete a stored profile, its backend profile and its copied files. Return whether it existed.
@@ -260,8 +271,12 @@ class Profiles:
             profile = self.load(profile)
         status = self._backend.status(profile.target, profile.owner)
         if status.state is State.NOT_CONFIGURED and self.uses_login(profile):
-            return Status(State.DISCONNECTED, NoLogin.template)
+            return Status(State.DISCONNECTED, self.waiting_for_login(profile).template)
         return status
+
+    def waiting_for_login(self, profile: Profile) -> type[PardusConnectorError]:
+        """Why a profile that uses a login to the PC has no connection yet, as the error that says so."""
+        return self.connectors[profile.connector]().waiting_for_login(profile.settings)
 
     def active(self, target: Target) -> Profile | None:
         """The stored profile in use on ``target`` (connected or connecting), if any."""
@@ -289,7 +304,8 @@ class Profiles:
             raise InvalidProfile(problems, name=profile.name)
 
         target, owner = profile.target, profile.owner
-        if self._was_from_login(profile):
+        was_from_login = self._was_from_login(profile)
+        if was_from_login:
             if connector.from_login:
                 login = login or self._backend.stored_login(target, owner)
             else:  # the password of a login to the PC is used for nothing else, and not backed up
@@ -323,7 +339,8 @@ class Profiles:
             else:
                 eap = build(connector, settings)
             if eap is None:
-                changed |= self._backend.remove(target, owner)
+                changed |= self._backend.remove(target, owner, back_up=not was_from_login)
+                self._share(profile, connector, settings)  # nobody is logged in with it any more
             else:
                 changed |= self._backend.apply(target, owner, eap, connect=connect and self.connects(target, owner))
         except PardusConnectorError:
@@ -426,18 +443,19 @@ class Profiles:
         """A problem for each private key of a named user's profile, where the backend needs the user to read it (#83).
 
         Copies of private keys stay readable only by root (Q59). Machine and
-        any-user profiles aren't limited to a user, so they aren't checked.
+        any-user profiles aren't limited to a user, so they aren't checked,
+        except for one that is limited to whoever logs in to the PC (#116).
         When the backend can't tell, the profile is let through, so an
         unclear answer never blocks a profile that would work.
         """
-        if profile.scope is not Scope.USER or profile.user is None:
+        if profile.scope is not Scope.USER or (profile.user is None and not connector.from_login):
             return []
-        fields = [f.name for f in connector.fields if f.private and not Connector.is_missing(settings.get(f.name))]
+        fields = connector.private_settings(settings)
         if not fields:
             return []
         checked = self._backend.checks_private_files()
         if checked is None:
-            log.warning("profile %s: it isn't known whether NetworkManager lets %s's connection use a private key only root can read", profile.name, profile.user)  # fmt: skip
+            log.warning("profile %s: it isn't known whether NetworkManager lets %s's connection use a private key only root can read", profile.name, profile.user or "a person")  # fmt: skip
         if not checked:
             return []
         message = N_("NetworkManager here doesn't let a user's connection use a private key only root can read; use a username and password profile instead")  # fmt: skip

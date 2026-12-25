@@ -210,7 +210,10 @@ def build(app: App) -> click.Group:
         settings = dict(old.settings)
         if info.name != old.connector:
             before = {field.name: field.kind for field in _connector(app, old.connector, name).fields}
-            settings = {k: v for k, v in settings.items() if k in fields and fields[k].kind is before.get(k)}
+            settings = {
+                k: v for k, v in settings.items()
+                if k in fields and fields[k].kind is before.get(k) and (not fields[k].choices or v in fields[k].choices)
+            }  # fmt: skip
         for key in clear:
             field = fields.get(key)
             if field is None:
@@ -289,30 +292,41 @@ def build(app: App) -> click.Group:
     )  # fmt: skip
     @click.option("--due", is_flag=True, help=_(N_("Renew only those that need it, as the daily run does.")))
     def renew(due: bool) -> None:
-        if not due and not app.call(app.client.certificates):
+        infos = app.call(app.client.certificates)
+        if not due and not infos:
             app.say(N_("No profile uses a certificate that pardus-connector requests itself."))
             return
+        users = not due and any(info.user for info in infos)
         if app.change(app.client.renew, due):
             app.say(N_("The certificate was renewed."))
-        else:
+        elif not users:
             app.say(N_("No certificate needs to be renewed yet."))
+        if users:
+            app.say(N_("The certificates of users are renewed while their user is at the screen and the domain can be reached."))
 
     @certificate.command(
         "clear", cls=Command, app=app, options_metavar=metavar,
         help=_(N_("End a certificate request that got no clear answer, so that pardus-connector can make another. First look at the CA: if it issued a certificate for the request, revoke it.")),
     )  # fmt: skip
     @any_name
-    def clear(name: str | None) -> None:
-        if name is None:
-            pending = [info for info in app.call(app.client.certificates) if info.requested]
-            if not pending:
-                raise NoCertificateRequest
-            if len(pending) > 1:
-                names = ", ".join(info.profiles[0] for info in pending)
-                raise click.UsageError(_(N_("several requests are pending; give the profile of one: {names}"), names=names))
-            name = pending[0].profiles[0]
-        app.ask_daemon(app.client.clear_request, name)
-        app.say(N_("The request is over. pardus-connector requests another certificate in its daily run, or now with `pardus-connector certificate renew`."))
+    @click.option("--user", metavar=_(N_("USER")), help=_(N_("The request is for the certificate of this user.")))
+    def clear(name: str | None, user: str | None) -> None:
+        pending = [
+            info for info in app.call(app.client.certificates)
+            if info.requested and (name is None or name in info.profiles) and (user is None or _same_account(info.user, user))
+        ]  # fmt: skip
+        if len(pending) > 1:
+            names = ", ".join(info.profiles[0] + (f" --user {info.user}" if info.user else "") for info in pending)
+            raise click.UsageError(_(N_("several requests are pending; give the profile of one: {names}"), names=names))
+        if pending:
+            name, user = name or pending[0].profiles[0], pending[0].user
+        elif name is None:
+            raise NoCertificateRequest
+        app.ask_daemon(app.client.clear_request, name, user or "")
+        if user:
+            app.say(N_("The request is over. pardus-connector makes another while {user} is at the screen and the domain can be reached."), user=user)  # fmt: skip
+        else:
+            app.say(N_("The request is over. pardus-connector requests another certificate in its daily run, or now with `pardus-connector certificate renew`."))
 
     # --- fixing known problems (todo.md 1.5) ---------------------------------------------------------
 
@@ -443,6 +457,14 @@ def _me() -> str:
     return pwd.getpwuid(os.getuid()).pw_name
 
 
+def _same_account(name: str, other: str) -> bool:
+    """Whether both name the same account, such as ``alice`` and ``alice@example.org``."""
+    try:
+        return name == other or pwd.getpwnam(name).pw_uid == pwd.getpwnam(other).pw_uid
+    except (KeyError, ValueError):
+        return False
+
+
 def _find(app: App, name: str) -> ProfileInfo | None:
     return next((info for info in app.call(app.client.profiles) if info.name == name), None)
 
@@ -560,16 +582,23 @@ def _say_status(app: App, name: str) -> None:
 
 
 def _show_certificate(app: App, info: CertificateInfo) -> None:
-    app.say(N_("Certificate from {source}, for {profiles}"), source=info.source, profiles=", ".join(info.profiles))
+    profiles = ", ".join(info.profiles)
+    if info.user:
+        app.say(N_("Certificate of {user} from {source}, for {profiles}"), user=info.user, source=info.source, profiles=profiles)  # fmt: skip
+    else:
+        app.say(N_("Certificate from {source}, for {profiles}"), source=info.source, profiles=profiles)
     time = utils.Fixer.to_local_time
     if not info.expires:
         app.say(N_("  There is no certificate yet."))
     elif info.expired:
         app.say(N_("  Expired: {time}"), time=time(info.expires))
-        app.say(N_("  If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the domain."))  # fmt: skip
+        if not info.user:
+            app.say(N_("  If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the domain."))  # fmt: skip
     else:
         app.say(N_("  Expires: {time}"), time=time(info.expires))
         app.say(N_("  Renewal: from {time}"), time=time(info.renewal))
+    if info.wanted:
+        app.say(N_("  pardus-connector requests one while {user} is at the screen and the domain can be reached."), user=info.user)
     if info.attempted:
         if info.problem is None:
             result = app.text(N_("it worked"))
@@ -580,6 +609,8 @@ def _show_certificate(app: App, info: CertificateInfo) -> None:
         app.say(N_("  Last attempt: {time}: {result}"), time=time(info.attempted), result=result)
     if info.request_id:
         app.say(N_("  Request: waiting for approval at the CA, as number {request}"), request=info.request_id)
+    elif info.requested and info.user:
+        app.say(N_("  Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear --user {user}`."), user=info.user)  # fmt: skip
     elif info.requested:
         app.say(N_("  Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear`."))
     if info.refused:
@@ -598,6 +629,9 @@ def _warn_about_certificates(app: App) -> None:
         return
     for info in infos:
         profiles = ", ".join(info.profiles)
+        if info.user:
+            _warn_about_a_users(app, info, profiles)
+            continue
         if info.expired:
             app.say(N_("Warning: the certificate for {profiles} expired on {time} and wasn't renewed; see `pardus-connector certificate`."), err=True, profiles=profiles, time=time(info.expires))  # fmt: skip
         elif info.overdue:
@@ -605,6 +639,15 @@ def _warn_about_certificates(app: App) -> None:
         if info.refused:
             until = time(info.previous_expires) if info.previous_expires else "?"
             app.say(N_("Warning: the new certificate didn't work for {profiles}, so the old one is still used there; it expires on {time}."), err=True, profiles=", ".join(info.refused), time=until)  # fmt: skip
+
+
+def _warn_about_a_users(app: App, info: CertificateInfo, profiles: str) -> None:
+    """The same for a user's certificate. An old one is nothing to warn about while they are away."""
+    if info.overdue:
+        app.say(N_("Warning: renewing the certificate of {user} for {profiles} is overdue; see `pardus-connector certificate`."), err=True, user=info.user, profiles=profiles)  # fmt: skip
+    if info.refused:
+        until = utils.Fixer.to_local_time(info.previous_expires) if info.previous_expires else "?"
+        app.say(N_("Warning: the new certificate of {user} didn't work for {profiles}, so the old one is still used there; it expires on {time}."), err=True, user=info.user, profiles=", ".join(info.refused), time=until)  # fmt: skip
 
 
 def outsiders() -> list[str]:

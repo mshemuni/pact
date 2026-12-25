@@ -29,12 +29,15 @@ from pardus_connector.connectors.directory import DirectoryService
 from pardus_connector.connectors.enrolled import EnrolledCertificateSSO
 from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.daemon import utils
-from pardus_connector.daemon.access import Access, Caller, account_name, is_local, same_user, user_id
+from pardus_connector.daemon.access import Access, Caller, account_name, is_account, is_local, same_user, user_id
 from pardus_connector.daemon.switching import Switcher
+from pardus_connector.daemon.user_certificates import Enrolled, UserCertificates
 from pardus_connector.daemon.utils import Checker, Right
-from pardus_connector.daemon.wire import CertificateInfo, ProfileInfo
+from pardus_connector.daemon.wire import CertificateInfo, CertificateTask, ProfileInfo
 from pardus_connector.enrollment.dns_name import DnsHostName, DnsName
 from pardus_connector.enrollment.machine import MachineCertificate
+from pardus_connector.enrollment.user import UserCertificate
+from pardus_connector.enrollment.utils import Outcome, Trouble
 from pardus_connector.errors import (
     AccessDenied,
     AuthenticationFailed,
@@ -42,7 +45,6 @@ from pardus_connector.errors import (
     InvalidProfile,
     NoCertificateRequest,
     NoDomainController,
-    NoLogin,
     PardusConnectorError,
     ProfileNotFound,
 )
@@ -63,14 +65,6 @@ class OpenFile:
 
 
 Files = Mapping[str, OpenFile]  # by setting
-
-@dataclasses.dataclass
-class _Enrolled:
-    """A certificate that pardus-connector requests itself, and the profiles that use it."""
-
-    certificate: MachineCertificate
-    profiles: list[str]
-    share: float  # the share of its lifetime after which it is renewed: the smallest of the profiles' renew_at
 
 
 class _Untried:
@@ -139,6 +133,7 @@ class Service:
         self._logins: dict[int, tuple[Login, float]] = {}
         self._logins_lock = threading.Lock()
         self._login_untried: set[str] = set()
+        self._users = UserCertificates(profiles, switcher)  # that these people get (#116)
 
     # --- for everyone ------------------------------------------------------------------
 
@@ -183,8 +178,19 @@ class Service:
         return self._profiles.status(profile)
 
     def certificates(self, caller: Caller) -> list[CertificateInfo]:
-        """The certificates that pardus-connector requests itself, and how renewing them goes."""
-        return [_describe(enrolled) for enrolled in self._enrolled()]
+        """The certificates that pardus-connector requests itself, and how renewing them goes: the machine's and the caller's own.
+
+        Administrators see everybody's.
+        """
+        found = [_describe(enrolled) for enrolled in self._enrolled()]
+        everybodys = Checker.is_administrator(account_name(caller.uid))
+        for enrolled in self._users.everybodys() if everybodys else self._users.known(caller.uid):
+            info, certificate = _describe(enrolled), enrolled.certificate
+            # It can't be renewed before they log in again, so until then nothing is wrong.
+            overdue = info.overdue and self._switcher.is_logged_in(certificate.person)
+            wanted = not info.requested and certificate.is_wanted(enrolled.share)
+            found.append(dataclasses.replace(info, overdue=overdue, wanted=wanted))
+        return found
 
     # --- for the profile's own user, or with an administrator's password ------------------------
 
@@ -268,7 +274,7 @@ class Service:
 
     def _connect(self, profile: Profile) -> bool:
         if self._profiles.uses_login(profile) and self._profiles.stored_login(profile) is None:
-            raise NoLogin
+            raise self._profiles.waiting_for_login(profile)()
         return self._switcher.connect(profile)
 
     # --- for root alone: logins to the PC (1.6, #113) ------------------------------------------------------------------
@@ -279,12 +285,16 @@ class Service:
         Their session may not have started yet, so the login is only kept in
         memory here, and used once they are at the screen (``settle``). Return
         whether it is kept: not that of an account of this PC, nor without a
-        profile that uses it.
+        profile that takes a password.
+
+        It also means that they have a new Kerberos ticket, so a certificate
+        that couldn't be requested for them gets another try (#116).
         """
         if caller.uid != 0:
             log.warning("refused %s: only root passes on a login to the PC", caller)
             raise AccessDenied
-        if not password or not any(map(self._profiles.uses_login, self._switcher.all())):
+        profiles = [profile for profile in self._switcher.all() if self._profiles.uses_login(profile)]
+        if not password or not profiles:
             return False
         uid = user_id(user)
         person = account_name(uid) if uid is not None else None
@@ -293,10 +303,44 @@ class Service:
             return False
         if is_local(person):
             return False
-        with self._logins_lock:
-            self._logins[uid] = (Login(person, user, password), time.monotonic() + utils.LOGIN_KEPT)
+        keep = any(map(self._profiles.uses_password, profiles))
+        if keep:
+            with self._logins_lock:
+                self._logins[uid] = (Login(person, user, password), time.monotonic() + utils.LOGIN_KEPT)
+        self._users.ask_again(uid)
         self._changed()
-        return True
+        return keep
+
+    # --- for the program in a user's session that asks the CA for their certificate (1.6, #116) ------------------------
+
+    def certificate_tasks(self, caller: Caller) -> list[CertificateTask]:
+        """What the caller's program is to ask the CA. Only somebody who is logged in at the PC has any."""
+        return self._users.tasks(caller.uid)
+
+    def begin_certificate_request(self, caller: Caller, task: str, user_name: str) -> bytes:
+        """The certificate request for a task, which the program sends to the CA. The key stays here (Q59).
+
+        It waits for a change that is being made: one of the connection could cut off the CA's answer.
+        """
+        with self._changing:
+            return self._users.begin(caller.uid, task, user_name)
+
+    def end_certificate_request(
+        self, caller: Caller, task: str, outcome: Outcome | Trouble, certificate: bytes, request_id: str, reason: str
+    ) -> None:
+        """What came of a task. Raises why there is no new certificate.
+
+        It doesn't wait for a change that is being made, so that the CA's
+        answer isn't lost when they log out.
+        """
+        try:
+            self._users.end(caller.uid, task, outcome, certificate, request_id, reason)
+        except NoCertificateRequest:
+            raise  # and nothing has changed
+        except PardusConnectorError:
+            self._changed()
+            raise
+        self._changed()
 
     # --- certificates that pardus-connector requests itself (1.6) ----------------------------------------------------
 
@@ -305,6 +349,9 @@ class Service:
 
         With ``due``, which is the daily run, the profiles that use the
         computer account get its password too, if it has changed (Q82).
+
+        A user's certificate can only be requested in their session. So they
+        get another one the next time they are at the screen (#116).
 
         Return whether there is a new certificate. The daily timer calls this
         with ``due``. The profiles are applied even without a new certificate:
@@ -349,20 +396,38 @@ class Service:
                 continue  # deleted meanwhile
             except PardusConnectorError as error:
                 errors.append(error)
+        self._users.renew(due)
+        self._changed()
         if errors:
             raise errors[0]
         return renewed
 
-    def clear_request(self, caller: Caller, name: str) -> None:
+    def clear_request(self, caller: Caller, name: str, user: str = "") -> None:
         """End the certificate request that a profile waits for, after an administrator has looked at the CA.
 
-        Raises ``NoCertificateRequest`` if there is none.
+        ``user`` is whose request it is, if it isn't the machine's. Raises
+        ``NoCertificateRequest`` if there is none.
         """
         self._access.require(caller, Right.ALL)
+        if user:
+            self._clear_users_request(caller, name, user)
+            return
         for enrolled in self._enrolled():
             if name in enrolled.profiles:
                 log.info("%s: clear the certificate request to %s", caller, enrolled.certificate.source.name)
                 enrolled.certificate.clear()
+                return
+        raise NoCertificateRequest
+
+    def _clear_users_request(self, caller: Caller, name: str, user: str) -> None:
+        uid = user_id(user)
+        for enrolled in self._users.everybodys():
+            person = enrolled.certificate.person
+            if name in enrolled.profiles and (person == user or (uid is not None and is_account(person, uid))):
+                log.info("%s: clear the certificate request of %s to %s", caller, person, enrolled.certificate.source.name)
+                enrolled.certificate.clear()
+                self._users.ask_again(uid)
+                self._changed()
                 return
         raise NoCertificateRequest
 
@@ -437,9 +502,9 @@ class Service:
             certificate.failed_for(name, error)
             raise
 
-    def _enrolled(self) -> list[_Enrolled]:
-        """Every certificate that a profile uses. Profiles for the same one share it, with the settings of the first."""
-        found: dict[str, _Enrolled] = {}
+    def _enrolled(self) -> list[Enrolled[MachineCertificate]]:
+        """Every certificate of the machine that a profile uses. Profiles for the same one share it, with the settings of the first."""
+        found: dict[str, Enrolled[MachineCertificate]] = {}
         for profile in self._profiles.all():
             connector = self._enrolled_connector(profile)
             if connector is None:
@@ -449,7 +514,7 @@ class Service:
                 log.error("the certificate of %s", InvalidProfile(problems, name=profile.name))
                 continue
             certificate, share = connector.certificate(profile.settings), connector.renew_at(profile.settings)
-            enrolled = found.setdefault(certificate.id, _Enrolled(certificate, [], share))
+            enrolled = found.setdefault(certificate.id, Enrolled(certificate, [], share))
             enrolled.profiles.append(profile.name)
             enrolled.share = min(enrolled.share, share)
         return list(found.values())
@@ -465,7 +530,8 @@ class Service:
 
         Then see how the profiles that got a new certificate without a login fared since (#73), and whether
         the computer account's password has changed (#108). Logins to the PC are put to use first, and
-        forgotten once their person is on the machine's connection again (#113).
+        forgotten once their person is on the machine's connection again (#113). Whoever is at the screen
+        has the certificate requested that they need (#116).
         """
         with self._changing:
             self._use_logins()
@@ -473,14 +539,17 @@ class Service:
             self._forget_logins()
             self._follow_untested()
             self._follow_password()
+            ask = self._users.settle()  # last: a connection that changes could cut off the CA's answer
             with self._logins_lock:
                 waits = [until - time.monotonic() for _, until in self._logins.values()]
-            return min([max(wait, 0) for wait in waits] + ([pause] if pause is not None else []), default=None)
+            waits += [wait for wait in (ask, pause) if wait is not None]
+            return min((max(wait, 0) for wait in waits), default=None)
 
     def clean_up(self) -> None:
         """Delete clients' files that a crashed daemon left behind. Only call it before the first request."""
         for path in Path(root_utils.RUNTIME_DIR).glob(f"{utils.RECEIVED_FILES}*"):
             shutil.rmtree(path, ignore_errors=True)
+        self._users.open_directory()
 
     def close(self) -> bool:
         """Start no more changes, and wait a moment for the one being made. Return whether it finished."""
@@ -570,7 +639,7 @@ class Service:
                 elif status.refused:
                     self._put_back(profile, certificate, status.reason)
 
-    def _put_back(self, profile: Profile, certificate: MachineCertificate, reason: str) -> None:
+    def _put_back(self, profile: Profile, certificate: MachineCertificate | UserCertificate, reason: str) -> None:
         """The network refused the new certificate of ``profile`` later: use the one it logged in with before."""
         name, source = profile.name, certificate.source.name
         refusal = AuthenticationFailed(interface=profile.target.name, reason=reason)
@@ -586,6 +655,10 @@ class Service:
             "the network refused the new certificate from %s for profile %s (%s), so it goes back to the one "
             "it used before", source, name, reason,
         )  # fmt: skip
+        if isinstance(certificate, UserCertificate):
+            certificate.refused_by(name, refusal)
+            self._changed()  # the next look at the logins finds the one from before for them
+            return
         connector = self._enrolled_connector(profile)
         assert connector is not None
         try:
@@ -598,53 +671,71 @@ class Service:
         certificate.refused_by(name, refusal)  # the next daily run tries the new one again
         self._switcher.changed(profile)
 
-    # --- the computer account's password (#108) ---------------------------------------------------------------
-
-    # --- logins to the PC (#113) ---------------------------------------------------------------------------------------
+    # --- logins to the PC (#113, #116) ---------------------------------------------------------------------------------
 
     def _use_logins(self) -> None:
-        """Give the login of whoever is at the screen to their profiles. The switcher then connects with them."""
+        """Give the login of whoever is at the screen to their profiles. The switcher then connects with them.
+
+        That is their certificate, if there is one to use, or else the password they just gave.
+        """
         person = self._switcher.person()
         with self._logins_lock:
             now = time.monotonic()
             for uid in [uid for uid, (_, until) in self._logins.items() if until <= now]:
                 del self._logins[uid]
                 log.info("user ID %s didn't get to the screen, so their login is forgotten", uid)
-            login, until = self._logins.pop(person.uid, (None, 0.0)) if person is not None else (None, 0.0)
-        if login is None or person is None:
+            password, until = self._logins.pop(person.uid, (None, 0.0)) if person is not None else (None, 0.0)
+        name = account_name(person.uid) if person is not None else None
+        if person is None or name is None:
             return
         for profile in self._switcher.login_profiles(person):
+            login = self._users.login(profile, name) or (password if self._profiles.uses_password(profile) else None)
+            if login is None:
+                continue
             try:
                 self._use_login(profile, login)
             except PardusConnectorError as error:
-                log.error("profile %s can't use the login of %s: %s", profile.name, login.person, error)
-                if isinstance(error, CommandFailed):  # such as while NetworkManager starts: the next event tries again
+                log.error("profile %s can't use the login of %s: %s", profile.name, name, error)
+                if password is not None and isinstance(error, CommandFailed):  # such as while NetworkManager starts
                     with self._logins_lock:
-                        self._logins.setdefault(person.uid, (login, until))
+                        self._logins.setdefault(person.uid, (password, until))  # the next event tries again
 
     def _use_login(self, profile: Profile, login: Login) -> None:
         """Store somebody's login in the profile's connection. A connection that works isn't interrupted.
 
         The same password again changes nothing, so one that was refused isn't
         repeated each time they unlock the screen: that could lock their account.
+        Another certificate isn't even stored while the connection works, so
+        that a connection always tells which one the network accepted.
         """
         before = self._profiles.stored_login(profile)
         if before is not None and before.person != login.person:
             self._profiles.forget_login(profile)  # also if it is in use: the network must not take one for the other
             before = None
-        if before is not None and before.password == login.password:
+        if before is not None and (before.password, before.client_cert) == (login.password, login.client_cert):
             return
-        connected = self._profiles.status(profile).state is State.CONNECTED
+        status = self._profiles.status(profile)
+        connected = status.state is State.CONNECTED
+        if login.client_cert is not None and connected and not status.refused:
+            return
         self._profiles.apply(profile, login=login, connect=False)
         self._switcher.changed(profile)
-        if connected:
-            self._login_untried.add(profile.name)
-        else:
-            self._login_untried.discard(profile.name)
+        self._login_untried.discard(profile.name)
         log.info("profile %s is used with the login of %s", profile.name, login.person)
+        if login.client_cert is None:
+            if connected:
+                self._login_untried.add(profile.name)
+            return
+        certificate = self._users.current(profile, login)
+        if certificate is not None:
+            certificate.given_to(profile.name)
+        if connected and self._switcher.connects(profile.target, profile.owner):
+            log.info("the network refused profile %s, which has another certificate now: trying once more", profile.name)
+            self._switcher.connect(profile)
 
     def _forget_logins(self) -> None:
-        """Delete the password of everybody who has logged out (Q86), also what a stopped daemon or a power cut left."""
+        """Delete the connections of everybody who has logged out, with their password (Q86), also what a stopped daemon
+        or a power cut left. Then see how those who are logged in fare with a new password or certificate."""
         for profile in self._switcher.all():
             try:
                 login = self._profiles.stored_login(profile)
@@ -653,9 +744,11 @@ class Service:
                 elif not self._switcher.is_logged_in(login.person):
                     self._profiles.forget_login(profile)
                     self._login_untried.discard(profile.name)
-                    log.info("%s has logged out, so profile %s has no password any more", login.person, profile.name)
+                    log.info("%s has logged out, so profile %s isn't used with their login any more", login.person, profile.name)
                 elif profile.name in self._login_untried:
                     self._try_login_again(profile)
+                elif login.client_cert is not None:
+                    self._follow_certificate(profile, login)
             except PardusConnectorError as error:
                 log.error("can't look after the login in profile %s: %s", profile.name, error)
 
@@ -671,6 +764,18 @@ class Service:
         if status.state is State.CONNECTED and self._switcher.connects(profile.target, profile.owner):
             log.info("the network refused profile %s, whose password changed: trying once more", profile.name)
             self._switcher.connect(profile)
+
+    def _follow_certificate(self, profile: Profile, login: Login) -> None:
+        """See whether the network takes a person's new certificate, as ``_follow_untested`` does for the machine's (#73)."""
+        certificate = self._users.current(profile, login)
+        if certificate is None or not certificate.is_unproven_for(profile.name):
+            return
+        status = self._profiles.status(profile)
+        if status.state is State.CONNECTED:
+            log.info("%s logged in to profile %s with their certificate from %s", login.person, profile.name, certificate.source.name)  # fmt: skip
+            certificate.accepted_by(profile.name)
+        elif status.refused and profile.name in certificate.untested():
+            self._put_back(profile, certificate, status.reason)
 
     # --- the computer account (#108) ---------------------------------------------------------------------------------
 
@@ -856,7 +961,7 @@ def _with_system_name(profile: Profile) -> Profile:
     return dataclasses.replace(profile, user=name) if name is not None else profile
 
 
-def _describe(enrolled: _Enrolled) -> CertificateInfo:
+def _describe(enrolled: Enrolled) -> CertificateInfo:
     certificate = enrolled.certificate
     validity, attempt, pending = certificate.validity(), certificate.attempt(), None
     if not certificate.is_requesting():
@@ -868,6 +973,7 @@ def _describe(enrolled: _Enrolled) -> CertificateInfo:
     before = min((b for b in befores if b is not None), key=lambda validity: validity.end, default=None)
     return CertificateInfo(
         source=certificate.source.name,
+        user=certificate.person,
         profiles=tuple(enrolled.profiles),
         expires=validity.end.isoformat(timespec="seconds") if validity is not None else "",
         renewal=validity.renewal(enrolled.share).isoformat(timespec="seconds") if validity is not None else "",

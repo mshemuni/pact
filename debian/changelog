@@ -4,6 +4,11 @@ pardus-connector (0.3.0) unstable; urgency=medium
     account is logged in to the network with the same name and password, until
     they log out. A PAM profile passes them on from the login screen and its
     unlock. It does nothing without a profile that uses this connector.
+  * domain-login can use a certificate instead of the password (#116).
+    pardus-connector requests one for each user from Active Directory
+    Certificate Services, with the ticket of their domain login: a systemd
+    user unit asks the CA in their session. The certificates and keys stay on
+    the PC, readable only by root, and are renewed in time.
   * Removing the package takes it out of PAM first, and deletes the password of
     whoever is logged in from NetworkManager.
 

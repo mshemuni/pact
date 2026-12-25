@@ -5,7 +5,7 @@ import re
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-from pardus_connector import login_hook
+from pardus_connector import login_hook, user_enrollment
 from pardus_connector import utils as root_utils
 from pardus_connector.daemon import utils
 from pardus_connector.enrollment import utils as enrollment_utils
@@ -64,10 +64,13 @@ def test_the_daemon_starts_at_boot_and_when_it_is_called():
 def test_the_daemon_may_write_where_it_keeps_its_files():
     service = read_unit("pardus-connector.service")["Service"]
     writable = [Path("/etc") / service["ConfigurationDirectory"], Path("/var/lib") / service["StateDirectory"]]
-    writable += [Path("/run") / service["RuntimeDirectory"]]
+    writable += [Path("/run") / name for name in service["RuntimeDirectory"].split()]
     writable += [Path(path) for path in re.split(r"\s+-?", service["ReadWritePaths"].lstrip("-"))]
     assert service["RuntimeDirectoryPreserve"] == "yes"  # the logins that failed
-    for path in (root_utils.PROFILE_DIR, root_utils.FILES_DIR, root_utils.CERTIFICATES_DIR, root_utils.RUNTIME_DIR, root_utils.BACKUP_DIR):
+    for path in (
+        root_utils.PROFILE_DIR, root_utils.FILES_DIR, root_utils.CERTIFICATES_DIR, root_utils.RUNTIME_DIR,
+        root_utils.USER_TASKS_DIR, root_utils.BACKUP_DIR,
+    ):  # fmt: skip
         assert any(path.is_relative_to(directory) for directory in writable), path
 
 
@@ -108,6 +111,25 @@ def test_the_one_time_service_may_write_what_the_daemon_may_not():
         assert any(path.is_relative_to(directory) for directory in writable), path
     install = (SYSTEM.parent / "debian" / "pardus-connector.install").read_text()
     assert f"system/{root_utils.SAMBA_PASSWORD_UNIT} usr/lib/systemd/system/" in install
+
+
+def test_a_users_own_systemd_starts_the_program_that_asks_the_ca():
+    """#116: when the daemon changes the user's file, and only while there is one."""
+    file = f"{root_utils.USER_TASKS_DIR}/%U"
+    path = read_unit("pardus-connector-user.path")
+    assert dict(path["Path"]) == {"PathModified": file}
+    assert path["Install"]["WantedBy"] == "default.target"  # of every user, also in a text console
+    unit = read_unit("pardus-connector-user.service")
+    assert unit["Unit"]["ConditionPathExists"] == file and "Install" not in unit
+    service = unit["Service"]
+    assert service["Type"] == "oneshot"
+    assert service["ExecStart"].endswith(f" -I -m {user_enrollment.__spec__.name}")
+    # At the logout, it still tells the daemon the CA's answer, which nobody else knows, but not for too long.
+    assert service["KillMode"] == "mixed"
+    assert sum(enrollment_utils.TELL_AGAIN) < int(service["TimeoutStopSec"]) <= 30
+    install = (SYSTEM.parent / "debian" / "pardus-connector.install").read_text()
+    for name in ("pardus-connector-user.path", "pardus-connector-user.service"):
+        assert f"system/{name} usr/lib/systemd/user/" in install
 
 
 def pam_profile():

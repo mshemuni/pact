@@ -1,7 +1,8 @@
 """The certificates pardus-connector requested itself, and which of them is in use (todo.md 1.4, 1.6).
 
-There is one store for each CA and kind of certificate (``pardus_connector.enrollment.machine``),
-each a root-only directory in ``utils.CERTIFICATES_DIR``::
+There is one store for each CA and kind of certificate, and for users' certificates one
+for each user too (``pardus_connector.enrollment.requested``). Each is a root-only
+directory in ``utils.CERTIFICATES_DIR``::
 
     cert-20261221T113000Z-k3x9a2b1/   one directory per request
         key.pem                       the private key, made for this request only
@@ -75,6 +76,7 @@ class Enrollment:
     reason: str = ""  # why the certificate was rejected, in English
     request_id: str = ""  # the CA's number for a request that had to wait for approval
     dns_name: str = ""  # the machine's full name, which the certificate was checked for
+    user_name: str = ""  # for a user's certificate instead: their principal name, which it must have
 
     @property
     def certificate(self) -> Path:
@@ -132,12 +134,13 @@ class CertificateStore:
 
     # --- a request, step by step ---------------------------------------------------------------
 
-    def begin(self, source: str, key: PrivateKeyTypes) -> Enrollment:
+    def begin(self, source: str, key: PrivateKeyTypes, user_name: str = "") -> Enrollment:
         """Store the key of a new request and mark it as pending. Call it right before sending the request.
 
         ``key`` was made for this request only. ``source`` names the CA, for
-        people to read. Raises ``CertificateRequestPending`` if the result of an
-        earlier request isn't known.
+        people to read. ``user_name`` is the principal name of the user whom the
+        certificate is for, if it isn't the machine's. Raises
+        ``CertificateRequestPending`` if the result of an earlier request isn't known.
         """
         with self._locked():
             waiting = self._pending()
@@ -152,7 +155,8 @@ class CertificateStore:
                     serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
                 ),
             )
-            _write_record(directory, {"source": source, "requested": now.isoformat(timespec="seconds")})
+            record = {"source": source, "requested": now.isoformat(timespec="seconds")}
+            _write_record(directory, record | ({"user_name": user_name} if user_name else {}))
             sync_directory(directory)
             write_file(self.directory / utils.STORE_PENDING, f"{directory.name}\n".encode())
             # The marker must outlast a power cut: the request is sent next.
@@ -164,14 +168,15 @@ class CertificateStore:
         self,
         certificate: bytes | None,
         issuer: str | os.PathLike,
-        dns_name: str,
+        name: str,
         now: datetime | None = None,
     ) -> Enrollment:
         """Check the certificate the CA sent for the pending request, and switch to it.
 
         ``certificate`` is PEM or DER; with ``None``, the one stored before pardus-connector
         was stopped is used. ``issuer`` is the file with the issuing CA's
-        certificate, ``dns_name`` the machine's full name.
+        certificate. ``name`` is whom it must be for: the machine's full name, or
+        a user's principal name.
 
         Raises ``CertificateRejected`` if a check fails: the certificate is put
         aside and the request is over. After ``CertificateUnreadable`` or
@@ -190,11 +195,12 @@ class CertificateStore:
                 # Stored before anything else can fail, so its serial number is never lost.
                 write_file(request.certificate, loaded.public_bytes(serialization.Encoding.PEM))
             serial = f"{loaded.serial_number:X}"
-            _write_record(request.directory, _record(request) | {"serial": serial, "dns_name": dns_name})
+            kind = "user_name" if utils.Checker.is_principal_name(name) else "dns_name"
+            _write_record(request.directory, _record(request) | {"serial": serial, kind: name})
             sync_directory(request.directory)
 
             findings = check_enrolled_certificate(
-                request.certificate, request.private_key, load_issuers(issuer), dns_name, now
+                request.certificate, request.private_key, load_issuers(issuer), name, now
             )
             if findings:
                 reason = "; ".join(f"{f.part}: {f.template.format(**f.values)}" for f in findings)
@@ -330,7 +336,7 @@ def _read(path: Path) -> bytes:
 def _record(enrollment: Enrollment) -> dict[str, str]:
     """What the record says now, to add to."""
     enrollment = _read_enrollment(enrollment.directory)
-    fields = {name: getattr(enrollment, name) for name in ("source", "requested", "serial", "reason", "request_id", "dns_name")}
+    fields = {name: getattr(enrollment, name) for name in utils.STORE_RECORD_FIELDS}
     return {name: value for name, value in fields.items() if value}
 
 
@@ -359,4 +365,5 @@ def _read_enrollment(directory: Path) -> Enrollment:
         str(record.get("reason", "")),
         _request_id(record.get("request_id")),
         str(record.get("dns_name", "")),
+        str(record.get("user_name", "")),
     )

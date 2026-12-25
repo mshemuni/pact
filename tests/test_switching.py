@@ -84,10 +84,12 @@ def system(tmp_path, monkeypatch):
     monkeypatch.setattr(utils, "PROFILE_DIR", tmp_path / "etc" / "profiles")
     monkeypatch.setattr(utils, "FILES_DIR", tmp_path / "lib" / "files")
     monkeypatch.setattr(utils, "RUNTIME_DIR", tmp_path / "run")
+    monkeypatch.setattr(utils, "USER_TASKS_DIR", tmp_path / "run-users")
+    monkeypatch.setattr(utils, "CERTIFICATES_DIR", tmp_path / "lib" / "certificates")
     monkeypatch.setattr(utils, "BACKUP_DIR", tmp_path / "backups")
     names = {uid: name for name, uid in UIDS.items()}
-    monkeypatch.setattr(pwd, "getpwnam", lambda name: SimpleNamespace(pw_name=name, pw_uid=UIDS[name]))
-    monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_name=names[uid], pw_uid=uid))
+    monkeypatch.setattr(pwd, "getpwnam", lambda name: SimpleNamespace(pw_name=name, pw_uid=UIDS[name], pw_gid=UIDS[name]))
+    monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_name=names[uid], pw_uid=uid, pw_gid=uid))
 
 
 class Daemon:

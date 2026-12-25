@@ -74,7 +74,7 @@ class Pki:
 
 
 class Authority:
-    """A CA that issues machine certificates."""
+    """A CA that issues certificates for machines, and for users with their principal name (UPN)."""
 
     def __init__(self, pki, name="Example CA", ca=True, days_before=100, days_after=1000):
         self.key = pki.key()
@@ -96,10 +96,17 @@ class Authority:
             .not_valid_after(now + timedelta(days=days_after))
         )
 
-    def issue(self, key, names=("pc1.example.org",), usage=ExtendedKeyUsageOID.CLIENT_AUTH, days_before=1, days_after=30):
+    def issue(
+        self, key, names=("pc1.example.org",), usage=ExtendedKeyUsageOID.CLIENT_AUTH, days_before=1, days_after=30, user=None
+    ):
+        """``user`` is a principal name, which takes the place of the machine's ``names``."""
         builder = self._builder(x509.Name([]), key, days_before, days_after)
         builder = builder.add_extension(x509.ExtendedKeyUsage([usage]), critical=False)
-        if names is not None:
+        if user is not None:
+            text = user.encode()
+            other = x509.OtherName(x509.ObjectIdentifier("1.3.6.1.4.1.311.20.2.3"), bytes([0x0C, len(text)]) + text)
+            builder = builder.add_extension(x509.SubjectAlternativeName([other]), critical=False)
+        elif names is not None:
             names = x509.SubjectAlternativeName([x509.DNSName(name) for name in names])
             builder = builder.add_extension(names, critical=False)
         return builder.sign(self.key, hashes.SHA256())

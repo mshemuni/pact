@@ -149,7 +149,7 @@ def test_a_certificate_is_requested_and_used(source, store, tools, fake):
     assert store.current() == enrollment
     assert store.pending() is None
     assert enrollment.source == SOURCE == source.name
-    assert tools.names() == ["klist", "klist", "kinit", "kvno", "ldapsearch", "klist"]
+    assert tools.names() == ["klist", "klist", "kinit", "kvno", "ldapsearch"]
     assert tools.calls[3][0] == ["kvno", "-c", str(tools.cache), "host/ca1.example.org"]
     assert not tools.cache.parent.exists()  # the ticket is gone
 

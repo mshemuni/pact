@@ -1,5 +1,7 @@
 """Tests for what travels between the daemon and its clients (#37)."""
 
+import dataclasses
+
 import pytest
 
 from pardus_connector import errors
@@ -9,6 +11,7 @@ from pardus_connector.connectors.certificate import Certificate
 from pardus_connector.connectors.none import NoAuth
 from pardus_connector.connectors.password import UserPassword
 from pardus_connector.daemon import wire
+from pardus_connector.enrollment.utils import Outcome, Trouble
 from pardus_connector.errors import InvalidProfile, PardusConnectorError
 from pardus_connector.profiles import Profile
 
@@ -67,6 +70,25 @@ def test_the_list(info):
     plain = wire.pack_info(info)
     assert is_plain(plain)
     assert wire.unpack_info(plain) == info
+
+
+# --- the certificates of users (#116) ----------------------------------------------------------------------------
+
+
+def test_what_a_users_program_is_to_do():
+    task = wire.CertificateTask("0123", "alice", "dc1.example.org", "ca1.example.org", "Example CA", "User8021X", "42")
+    for each in (task, dataclasses.replace(task, request_id="")):
+        plain = wire.pack_task(each)
+        assert is_plain(plain) and wire.unpack_task(plain) == each
+
+
+def test_what_came_of_it():
+    for outcome in (*Outcome, *Trouble):
+        assert wire.unpack_outcome(outcome.value) is outcome
+    for text in ("", "ISSUED", "something else"):
+        with pytest.raises(wire.BadRequest):
+            wire.unpack_outcome(text)
+    assert not set(Outcome) & set(Trouble)
 
 
 GOOD = {"name": "office", "wired": "eno1", "scope": "machine", "connector": "none", "settings": {}}

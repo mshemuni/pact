@@ -129,9 +129,9 @@ class FakeClient:
         self.renewals.append(only_due)
         return self.renewed
 
-    def clear_request(self, profile):
+    def clear_request(self, profile, user=""):
         self._called("clear_request")
-        self.cleared.append(profile)
+        self.cleared.append((profile, user))
 
     def dns_name(self):
         self._called("dns_name")
@@ -830,7 +830,78 @@ def test_certificate_clear(cli, client):
     result = cli("certificate", "clear")
     assert result.code == 2 and "cable, lab" in result.err
     assert cli("certificate", "clear", "lab").code == 0
-    assert client.cleared == ["cable", "lab"]
+    assert client.cleared == [("cable", ""), ("lab", "")]
+
+
+# --- the certificates of users (#116) --------------------------------------------------------------------------------
+
+ALICES = dataclasses.replace(ENROLLED, profiles=("wired-users",), user="alice")
+
+
+def test_certificate_shows_the_certificates_of_users(cli, client):
+    client.enrolled = [ENROLLED, ALICES, dataclasses.replace(ALICES, user="bob", expires="", renewal="", attempted="", wanted=True)]
+    machines, alices, bobs = cli("certificate").out.split("\n\n")
+    assert "Certificate from ca1.example.org\\Example CA, for cable, wifi" in machines
+    assert "Certificate of alice from ca1.example.org\\Example CA, for wired-users" in alices
+    assert "Expires: 2027-01-20" in alices and "requests one while" not in alices
+    assert "There is no certificate yet" in bobs
+    assert "requests one while bob is at the screen and the domain can be reached" in bobs
+
+
+def test_certificate_shows_what_is_wrong_with_a_users(cli, client):
+    client.enrolled = [
+        dataclasses.replace(ALICES, requested="2026-12-01T12:00:00+00:00"),
+        dataclasses.replace(ALICES, expired=True, wanted=True),
+    ]
+    first, second = cli("certificate").out.split("\n\n")
+    assert "`pardus-connector certificate clear --user alice`" in first
+    assert "Expired: 2027-01-20" in second and "another network" not in second
+
+
+def test_certificate_renew_with_the_certificates_of_users(cli, client):
+    """Whether there will be new ones isn't known before they are at the screen."""
+    client.enrolled, client.renewed = [ALICES], False
+    result = cli("certificate", "renew")
+    assert result.code == 0 and client.renewals == [False]
+    assert result.out == (
+        "The certificates of users are renewed while their user is at the screen and the domain can be reached.\n"
+    )
+    client.enrolled, client.renewed = [ENROLLED, ALICES], True
+    result = cli("certificate", "renew")
+    assert "was renewed" in result.out and "certificates of users" in result.out
+    assert "certificates of users" not in cli("certificate", "renew", "--due").out
+
+
+def test_certificate_clear_with_a_user(cli, client):
+    machines, alices, bobs = (
+        dataclasses.replace(info, profiles=("office",), requested="2026-12-01T12:00:00+00:00")
+        for info in (ENROLLED, ALICES, dataclasses.replace(ALICES, user="bob"))
+    )
+    client.enrolled = [ENROLLED, alices]
+    result = cli("certificate", "clear")
+    assert result.code == 0 and "makes another while alice is at the screen" in result.out
+    client.enrolled = [machines, alices, bobs]
+    result = cli("certificate", "clear", "office")
+    assert result.code == 2 and "office, office --user alice, office --user bob" in result.err
+    assert cli("certificate", "clear", "--user", "bob").code == 0
+    assert cli("certificate", "clear", "office", "--user", "alice").code == 0
+    assert client.cleared == [("office", "alice"), ("office", "bob"), ("office", "alice")]
+    result = cli("certificate", "clear", "--user", "carol")
+    assert result.code == 1 and len(client.cleared) == 3
+
+
+@pytest.mark.parametrize(
+    ("changes", "text"),
+    [
+        ({"overdue": True}, "the certificate of alice for wired-users is overdue"),
+        ({"refused": ("wired-users",), "previous_expires": "2026-12-30T12:00:00+00:00"}, "of alice didn't work for wired-users"),
+        ({"expired": True, "wanted": True}, ""),  # she isn't here
+    ],
+)
+def test_check_warns_about_the_certificates_of_users(cli, client, changes, text):
+    client.enrolled = [dataclasses.replace(ALICES, **changes)]
+    result = cli("check")
+    assert result.code == 0 and result.err.count("Warning") == bool(text) and text in result.err
 
 
 # --- pardus-connector fix dns-hostname (#72) ----------------------------------------------------------------------

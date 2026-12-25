@@ -66,6 +66,11 @@ DEFAULT_PASSWORD_METHOD = "peap-mschapv2"
 # Whose name and password DirectoryService uses (Q12).
 ENTERED_CREDENTIALS = "entered"
 COMPUTER_ACCOUNT = "computer-account"
+# What DomainLoginSSO logs in to the network with (Q14): the certificate and, while there is none, the password; only
+# the password; or only the certificate.
+AUTO_CREDENTIALS = "auto"
+PASSWORD_CREDENTIALS = "password"
+CERTIFICATE_CREDENTIALS = "certificate"
 # A domain's name in DNS, such as example.org, also in capitals as Kerberos writes it.
 DOMAIN_NAME = re.compile(r"(?!-)[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*")
 # user@realm and DOMAIN\user. A user's name may have spaces inside, but neither @ nor a backslash.

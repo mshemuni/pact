@@ -65,7 +65,8 @@ Description: 802.1X network authentication for Pardus
  machine's own, a certificate, and a machine certificate that pardus-connector
  requests from Active Directory Certificate Services itself and renews in time.
  Users of a domain can also be logged in to the network with the name and
- password they give at the login screen.
+ password they give at the login screen, or with a certificate that
+ pardus-connector requests for them.
  .
  This package has the daemon, the command pardus-connector and the connectors
  that come with it. Until version 0.2.0 it was called pact.

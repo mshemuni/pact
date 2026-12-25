@@ -1,0 +1,23 @@
+# Asks the CA for the user's certificates, in their session and with their Kerberos ticket (#116). It goes to
+# /usr/lib/systemd/user/pardus-connector-user.service. pardus-connector-user.path starts it.
+[Unit]
+Description=pardus-connector: request the user's certificate
+Documentation=https://github.com/mshemuni/pardus-connector
+# Without this file there is nothing to ask, such as when the daemon has just deleted it.
+ConditionPathExists=/run/pardus-connector-users/%U
+# The daemon decides how often this is started.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# -I: use only what is installed for the system, not PYTHON* variables or the home directory.
+ExecStart=/usr/bin/python3 -I -m pardus_connector.user_enrollment
+# The tickets for the CA and the domain controller are kept here for a moment. It is deleted when the program ends.
+RuntimeDirectory=pardus-connector-user
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+# At the logout, it ends at once, except while the CA works: then it waits for the answer and tells the daemon. That is
+# limited, because the user's next login waits for it (seen in the lab). logind gives it another 10 seconds before.
+KillMode=mixed
+TimeoutStopSec=20
