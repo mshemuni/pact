@@ -125,6 +125,7 @@ def directories(tmp_path, monkeypatch):
     monkeypatch.setattr(utils, "CERTIFICATES_DIR", tmp_path / "lib" / "certificates")
     monkeypatch.setattr(utils, "BACKUP_DIR", tmp_path / "backups")
     monkeypatch.setattr(utils, "SETTINGS_FILE", tmp_path / "etc" / "pardus-connector.ini")
+    (tmp_path / "etc").mkdir(mode=0o755)  # as the package has it: group-writable, the settings file would be refused
 
 
 @pytest.fixture
