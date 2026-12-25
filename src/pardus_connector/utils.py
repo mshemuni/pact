@@ -104,7 +104,7 @@ CONNECTIONS_SECTION = "connections"
 CABLE_PREFIX_KEY = "cable_prefix"
 GENERAL_SECTION = "general"
 LANGUAGE_KEY = "language"
-# [defaults], [defaults wired] and [defaults wifi] have the names of connectors' settings (#128).
+# [defaults], [defaults wired], [defaults wifi] and [defaults <connector>] have the names of connectors' settings (#128).
 DEFAULTS_SECTION = "defaults"
 LOCKED_SECTION = "locked"
 LOCKED_KEY = "settings"
@@ -162,6 +162,7 @@ SAMBA_PASSWORD_TOOLS = {
 # Where a domain's controllers are in DNS, and the ports that must answer: Kerberos, LDAP and changing passwords.
 CONTROLLER_SERVICE = "dc._msdcs.{domain}"
 CONTROLLER_PORTS = (88, 389, 464)
+LDAP_PORTS = (389,)
 CONTROLLER_TIMEOUT = 3
 # The machine's own ticket from one controller only: another may not know the new password yet. SSSD's plugin
 # for finding controllers would overrule the file.

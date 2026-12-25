@@ -33,6 +33,7 @@ def test_connectors_keep_everything_a_form_needs(connector):
     assert (info.name, info.label, info.scopes) == (connector.name, connector.label, connector.scopes)
     assert info.domain == "pardus-connector"
     assert info.after_refusal == connector.after_refusal
+    assert info.from_directory == connector.from_directory
     assert info.text(info.label) == connector.label
     assert info.text("") == ""  # gettext would give the catalog's header
 

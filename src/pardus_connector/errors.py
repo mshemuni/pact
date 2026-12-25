@@ -201,6 +201,13 @@ class NoDomainController(PardusConnectorError):
     template = N_("no profile with a certificate that pardus-connector requests itself names a domain controller to ask")
 
 
+class DirectoryNotRead(PardusConnectorError):
+    """A domain controller didn't tell which certification authorities there are (#124). Values: ``controller``, ``reason``."""
+
+    code = "directory-not-read"
+    template = N_("Active Directory couldn't be read at {controller}: {reason}")
+
+
 class ComputerAccountNotFound(PardusConnectorError):
     """The domain controller has no computer account of this name. Values: ``account``, ``controller``."""
 
@@ -412,7 +419,7 @@ class ToolMissing(PardusConnectorError):
 
 
 class NoControllerAnswers(PardusConnectorError):
-    """No domain controller was found that answers and can change a password. Values: ``domain``."""
+    """No domain controller was found that answers, or none that can do what is needed. Values: ``domain``."""
 
     code = "no-controller-answers"
     template = N_("no domain controller of {domain} answers")

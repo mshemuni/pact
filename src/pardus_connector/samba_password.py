@@ -19,7 +19,6 @@ import os
 import secrets
 import shutil
 import signal
-import socket
 import sys
 import tempfile
 import time
@@ -30,6 +29,7 @@ from pathlib import Path
 from pardus_connector import utils
 from pardus_connector.backup import backup
 from pardus_connector.enrollment import utils as enrollment_utils
+from pardus_connector.enrollment.controllers import answers, find_controllers
 from pardus_connector.enrollment.kerberos import Account, Runner, machine_account, run_tool, ticket
 from pardus_connector.errors import (
     CommandFailed,
@@ -109,31 +109,6 @@ class _Undo:
                 replace_file(path, data)
             log.info("put %s back as it was", path)
         self._files.clear()
-
-
-def find_controllers(domain: str) -> list[str]:
-    """The names of the domain's controllers in DNS, in the order to try them."""
-    from gi.repository import Gio, GLib
-
-    try:
-        found = Gio.Resolver.get_default().lookup_service(
-            "ldap", "tcp", utils.CONTROLLER_SERVICE.format(domain=domain), None
-        )
-    except GLib.Error as error:
-        log.error("can't find the domain controllers of %s: %s", domain, error.message)
-        return []
-    return [target.get_hostname().rstrip(".") for target in found]
-
-
-def answers(host: str) -> bool:
-    """Whether the controller takes connections. adcli would wait minutes for one that doesn't."""
-    for port in utils.CONTROLLER_PORTS:
-        try:
-            socket.create_connection((host, port), utils.CONTROLLER_TIMEOUT).close()
-        except OSError as error:
-            log.info("%s doesn't answer on port %d: %s", host, port, error)
-            return False
-    return True
 
 
 def make_entry(path: Path, domain: str) -> None:

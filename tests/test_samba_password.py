@@ -546,7 +546,7 @@ def test_a_controller_must_answer_on_every_port(monkeypatch):
             raise TimeoutError
         return Connection()
 
-    monkeypatch.setattr(module.socket, "create_connection", connect)
+    monkeypatch.setattr("socket.create_connection", connect)
     assert module.answers("dc1") and asked == list(utils.CONTROLLER_PORTS)
     assert not module.answers("dc2")
 

@@ -9,15 +9,21 @@ from pardus_connector.errors import (
     CertificateRequestRefused,
     CertificateRequestWaiting,
     CertificateUnreadable,
+    CommandFailed,
+    DirectoryNotRead,
     DnsHostNameWrong,
     EnrollmentFailed,
     MachineAccountMissing,
+    NoControllerAnswers,
 )
 from pardus_connector.utils import Checker as _Checker
 from pardus_connector.utils import Fixer as _Fixer
 
 # NetworkManager shows every stored password to this group's members (Q54).
 NETWORK_GROUP = "netdev"
+
+# After these, Active Directory couldn't be asked for the CA (#124), which can then still be typed in.
+LOOKUP_ERRORS = (CommandFailed, DirectoryNotRead, MachineAccountMissing, NoControllerAnswers)
 
 # A new profile stays stored after these, and after a failed login (backends.utils.LOGIN_ERRORS).
 NO_CERTIFICATE_ERRORS = (

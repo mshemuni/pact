@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-25 17:16+0300\n"
+"POT-Creation-Date: 2026-12-25 19:02+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -260,6 +260,10 @@ msgid "Read secrets from standard input, as SETTING=VALUE lines."
 msgstr "Gizli bilgileri standart girdiden, AYAR=DEĞER satırları olarak okur."
 
 #: src/pardus_connector/cli/commands.py
+msgid "Take what Active Directory has for the CA's missing settings without asking."
+msgstr "CA'nın eksik ayarları için Active Directory'de bulunanları sormadan kullan."
+
+#: src/pardus_connector/cli/commands.py
 msgid "Create a profile and apply it. It is for you, unless you say for whom. In a terminal, you are asked for the settings that are missing."
 msgstr "Bir profil oluşturur ve uygular. Kimin için olduğunu belirtmezseniz profil sizin içindir. Uçbirimde, eksik ayarlar size sorulur."
 
@@ -276,10 +280,6 @@ msgstr "bağlayıcıyı --connector ile verin: {names}"
 #, python-brace-format
 msgid "there is already a profile named {name}; use `pardus-connector change`"
 msgstr "{name} adında bir profil zaten var; `pardus-connector change` kullanın"
-
-#: src/pardus_connector/cli/commands.py
-msgid "Set by an administrator, for new profiles:"
-msgstr "Yeni profiller için bir yöneticinin belirledikleri:"
 
 #: src/pardus_connector/cli/commands.py
 msgid "The profile is stored, and pardus-connector asks for its certificate again every day. `pardus-connector certificate` shows how that goes."
@@ -410,6 +410,35 @@ msgstr "Henüz yenilenmesi gereken bir sertifika yok."
 #: src/pardus_connector/cli/commands.py
 msgid "The certificates of users are renewed while their user is at the screen and the domain can be reached."
 msgstr "Kullanıcıların sertifikaları, kullanıcı ekran başındayken ve etki alanına erişilebildiğinde yenilenir."
+
+#: src/pardus_connector/cli/commands.py
+msgid "List the certification authorities in Active Directory, with the templates for logging a computer in to a network."
+msgstr "Active Directory'deki sertifika yetkililerini, bilgisayarın ağa girişine uygun şablonlarla birlikte listele."
+
+#: src/pardus_connector/cli/commands.py
+msgid "Also list the templates that don't fit, and why."
+msgstr "Uygun olmayan şablonları da nedenleriyle birlikte listele."
+
+#: src/pardus_connector/cli/commands.py
+msgid "HOST"
+msgstr "SUNUCU"
+
+#: src/pardus_connector/cli/commands.py
+msgid "Ask this domain controller. Without it, the first one that answers is asked."
+msgstr "Bu etki alanı denetleyicisine sor. Verilmezse yanıt veren ilk denetleyiciye sorulur."
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Domain controller: {controller}"
+msgstr "Etki alanı denetleyicisi: {controller}"
+
+#: src/pardus_connector/cli/commands.py
+msgid "Active Directory lists no certification authority, or this PC may not see it."
+msgstr "Active Directory'de sertifika yetkilisi yok ya da bu bilgisayarın onu görme izni yok."
+
+#: src/pardus_connector/cli/commands.py
+msgid "Whether this PC may use a template is only known for sure when it asks the CA."
+msgstr "Bu bilgisayarın bir şablonu kullanma izni olup olmadığı ancak CA'dan sertifika istendiğinde kesinleşir."
 
 #: src/pardus_connector/cli/commands.py
 msgid "End a certificate request that got no clear answer, so that pardus-connector can make another. First look at the CA: if it issued a certificate for the request, revoke it."
@@ -578,6 +607,49 @@ msgstr "geçerli bir kullanıcı adı değil"
 #: src/pardus_connector/cli/commands.py
 msgid "An administrator locked these settings, so the profile gets their values:"
 msgstr "Bu ayarları bir yönetici kilitledi; profil kilitli değerleri alır:"
+
+#: src/pardus_connector/cli/commands.py
+msgid "Set by an administrator, for new profiles:"
+msgstr "Yeni profiller için bir yöneticinin belirledikleri:"
+
+#: src/pardus_connector/cli/commands.py
+msgid "the domain controller must be a host name, such as dc1.example.org"
+msgstr "etki alanı denetleyicisi bir sunucu adı olmalıdır, örneğin dc1.example.org"
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "The missing settings of the CA couldn't be looked up: {reason}"
+msgstr "CA'nın eksik ayarları Active Directory'den alınamadı: {reason}"
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Active Directory has more than one that fits; choose with {option}: {options}. `pardus-connector certificate authorities` shows them."
+msgstr "Active Directory'de birden fazla uygun seçenek var; {option} ile seçin: {options}. Bunları `pardus-connector certificate authorities` gösterir."
+
+#: src/pardus_connector/cli/commands.py
+msgid "Active Directory lists no CA that fits, or this PC may not see it. `pardus-connector certificate authorities --all` shows what there is."
+msgstr "Active Directory'de uygun bir CA yok ya da bu bilgisayarın onu görme izni yok. Var olanları `pardus-connector certificate authorities --all` gösterir."
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Found in Active Directory, at {controller}:"
+msgstr "Active Directory'de bulunanlar ({controller}):"
+
+#: src/pardus_connector/cli/commands.py
+msgid "Whether this PC may use the template is only known for sure when it asks the CA."
+msgstr "Bu bilgisayarın şablonu kullanma izni olup olmadığı ancak CA'dan sertifika istendiğinde kesinleşir."
+
+#: src/pardus_connector/cli/commands.py
+msgid "nobody can be asked here; use --yes to take these settings, or give your own"
+msgstr "burada kimseye sorulamaz; bu ayarları kullanmak için --yes verin ya da kendi ayarlarınızı girin"
+
+#: src/pardus_connector/cli/commands.py
+msgid "Use these settings?"
+msgstr "Bu ayarlar kullanılsın mı?"
+
+#: src/pardus_connector/cli/commands.py
+msgid "Nothing was stored. You can give your own with the options."
+msgstr "Hiçbir şey kaydedilmedi. Kendi ayarlarınızı seçeneklerle verebilirsiniz."
 
 #: src/pardus_connector/cli/commands.py
 #, python-brace-format
@@ -1156,6 +1228,11 @@ msgstr "pardus-connector tarafından istenen bir sertifikayı kullanan hiçbir p
 
 #: src/pardus_connector/errors.py
 #, python-brace-format
+msgid "Active Directory couldn't be read at {controller}: {reason}"
+msgstr "Active Directory {controller} üzerinden okunamadı: {reason}"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
 msgid "{controller} has no computer account named {account}"
 msgstr "{controller} üzerinde {account} adlı bir bilgisayar hesabı yok"
 
@@ -1317,6 +1394,59 @@ msgstr "{name} adında bir profil yok"
 #, python-brace-format
 msgid "profile {name} can't be used as it is"
 msgstr "{name} profili bu haliyle kullanılamaz"
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "it isn't for computers"
+msgstr "bilgisayarlar için değil"
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "it doesn't allow client authentication"
+msgstr "istemci kimlik doğrulamasına izin vermiyor"
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "the certificate doesn't get this PC's DNS name from Active Directory"
+msgstr "sertifikaya bu bilgisayarın DNS adı Active Directory'den yazılmıyor"
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "a request needs somebody else's signature"
+msgstr "istek için başka birinin imzası gerekiyor"
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "Active Directory has no such template"
+msgstr "Active Directory'de böyle bir şablon yok"
+
+#: src/pardus_connector/frontends/authorities.py
+#, python-brace-format
+msgid "{subject}, valid until {date}, SHA-256 {fingerprint}"
+msgstr "{subject}, son geçerlilik tarihi {date}, SHA-256 {fingerprint}"
+
+#: src/pardus_connector/frontends/authorities.py
+#, python-brace-format
+msgid "Host: {host}"
+msgstr "Sunucu: {host}"
+
+#: src/pardus_connector/frontends/authorities.py
+#, python-brace-format
+msgid "Certificate: {certificate}"
+msgstr "Sertifika: {certificate}"
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "Certificate: Active Directory has none that is valid today"
+msgstr "Sertifika: Active Directory'de bugün geçerli olan yok"
+
+#: src/pardus_connector/frontends/authorities.py
+#, python-brace-format
+msgid "Template: {template}"
+msgstr "Şablon: {template}"
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "Template: none is for logging a computer in to a network"
+msgstr "Şablon: bilgisayarın ağa girişine uygun olan yok"
+
+#: src/pardus_connector/frontends/authorities.py
+#, python-brace-format
+msgid "Doesn't fit: {template}: {reasons}"
+msgstr "Uygun değil: {template}: {reasons}"
 
 #: src/pardus_connector/frontends/notices.py
 #, python-brace-format

@@ -12,6 +12,11 @@ pardus-connector (0.3.0) unstable; urgency=medium
   * An administrator can set defaults for new profiles, and lock settings, in
     /etc/pardus-connector/pardus-connector.ini (#128). The service refuses
     another value for a locked setting; stored profiles keep working.
+    A section such as [defaults domain-login] is for one connector.
+  * Find the CA, the certificate template and the domain controller in Active
+    Directory when an administrator creates an enrolled-certificate profile,
+    and show them before they are stored (#124). `pardus-connector certificate
+    authorities` lists them.
   * The CA's host and the domain controller must be names, not IP addresses,
     in a profile that is created or changed (#128).
   * Removing the package takes it out of PAM first, and deletes the password of

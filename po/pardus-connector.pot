@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-25 17:16+0300\n"
+"POT-Creation-Date: 2026-12-25 19:06+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -260,6 +260,10 @@ msgid "Read secrets from standard input, as SETTING=VALUE lines."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
+msgid "Take what Active Directory has for the CA's missing settings without asking."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
 msgid "Create a profile and apply it. It is for you, unless you say for whom. In a terminal, you are asked for the settings that are missing."
 msgstr ""
 
@@ -275,10 +279,6 @@ msgstr ""
 #: src/pardus_connector/cli/commands.py
 #, python-brace-format
 msgid "there is already a profile named {name}; use `pardus-connector change`"
-msgstr ""
-
-#: src/pardus_connector/cli/commands.py
-msgid "Set by an administrator, for new profiles:"
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
@@ -409,6 +409,35 @@ msgstr ""
 
 #: src/pardus_connector/cli/commands.py
 msgid "The certificates of users are renewed while their user is at the screen and the domain can be reached."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "List the certification authorities in Active Directory, with the templates for logging a computer in to a network."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Also list the templates that don't fit, and why."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "HOST"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Ask this domain controller. Without it, the first one that answers is asked."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Domain controller: {controller}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Active Directory lists no certification authority, or this PC may not see it."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Whether this PC may use a template is only known for sure when it asks the CA."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
@@ -577,6 +606,49 @@ msgstr ""
 
 #: src/pardus_connector/cli/commands.py
 msgid "An administrator locked these settings, so the profile gets their values:"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Set by an administrator, for new profiles:"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "the domain controller must be a host name, such as dc1.example.org"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "The missing settings of the CA couldn't be looked up: {reason}"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Active Directory has more than one that fits; choose with {option}: {options}. `pardus-connector certificate authorities` shows them."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Active Directory lists no CA that fits, or this PC may not see it. `pardus-connector certificate authorities --all` shows what there is."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+#, python-brace-format
+msgid "Found in Active Directory, at {controller}:"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Whether this PC may use the template is only known for sure when it asks the CA."
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "nobody can be asked here; use --yes to take these settings, or give your own"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Use these settings?"
+msgstr ""
+
+#: src/pardus_connector/cli/commands.py
+msgid "Nothing was stored. You can give your own with the options."
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py
@@ -1156,6 +1228,11 @@ msgstr ""
 
 #: src/pardus_connector/errors.py
 #, python-brace-format
+msgid "Active Directory couldn't be read at {controller}: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
 msgid "{controller} has no computer account named {account}"
 msgstr ""
 
@@ -1316,6 +1393,59 @@ msgstr ""
 #: src/pardus_connector/errors.py
 #, python-brace-format
 msgid "profile {name} can't be used as it is"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "it isn't for computers"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "it doesn't allow client authentication"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "the certificate doesn't get this PC's DNS name from Active Directory"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "a request needs somebody else's signature"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "Active Directory has no such template"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+#, python-brace-format
+msgid "{subject}, valid until {date}, SHA-256 {fingerprint}"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+#, python-brace-format
+msgid "Host: {host}"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+#, python-brace-format
+msgid "Certificate: {certificate}"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "Certificate: Active Directory has none that is valid today"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+#, python-brace-format
+msgid "Template: {template}"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+msgid "Template: none is for logging a computer in to a network"
+msgstr ""
+
+#: src/pardus_connector/frontends/authorities.py
+#, python-brace-format
+msgid "Doesn't fit: {template}: {reasons}"
 msgstr ""
 
 #: src/pardus_connector/frontends/notices.py
