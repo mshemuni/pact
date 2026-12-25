@@ -112,6 +112,8 @@ class Editor(Vertical):
             yield self.cancel
 
     def on_mount(self) -> None:
+        if not self.filling.is_open:
+            return
         # Its scroll bar exists from now on. Textual makes one when it is needed first, and never ends one that it makes while
         # the form is being removed.
         _ = self._content.vertical_scrollbar
