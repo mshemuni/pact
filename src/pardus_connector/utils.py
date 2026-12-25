@@ -122,6 +122,7 @@ STORE_PREVIOUS = "previous"
 STORE_PENDING = "pending"
 STORE_REJECTED = "rejected"
 STORE_LOCK = "lock"
+STORE_TRASH = ".deleted"  # next to the stores: those that are being deleted
 STORE_KEY = "key.pem"
 STORE_CERTIFICATE = "certificate.pem"
 STORE_RECORD = "record.json"

@@ -255,27 +255,31 @@ class RequestedCertificate(ABC):
                 log.error("can't note how renewing the certificate from %s went: %s", self.source.name, problem)
 
     def _read(self) -> Renewal:
-        """What was noted. A file that is missing or damaged counts as empty."""
-        try:
-            record = json.loads((self.store.directory / utils.RENEWAL_FILE).read_bytes())
-            noted, attempt = record["attempt"], None
-            if noted is not None:
-                problem = None
-                if noted.get("code"):
-                    problem = Problem(
-                        str(noted["profile"]), str(noted["template"]), dict(noted["values"]), str(noted["domain"])
-                    )
-                attempt = Attempt(str(noted["time"]), str(noted.get("code", "")), problem)
-            # Noted by versions before #73 without "untested" and "worked".
-            untested = tuple(str(name) for name in record.get("untested", []))
-            worked = {str(name): str(value) for name, value in dict(record.get("worked", {})).items()}
-            refused = tuple(str(name) for name in record["refused"])
-            return Renewal(attempt, refused, untested, worked, bool(record.get("wanted", False)))
-        except FileNotFoundError:
-            return Renewal()
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-            log.error("can't read how renewing the certificate from %s went: %s", self.source.name, error)
-            return Renewal()
+        return read_renewal(self.store, self.source.name)
+
+
+def read_renewal(store: CertificateStore, source: str = "?") -> Renewal:
+    """What was noted in a store. A file that is missing or damaged counts as empty. ``source`` is for the log."""
+    try:
+        record = json.loads((store.directory / utils.RENEWAL_FILE).read_bytes())
+        noted, attempt = record["attempt"], None
+        if noted is not None:
+            problem = None
+            if noted.get("code"):
+                problem = Problem(
+                    str(noted["profile"]), str(noted["template"]), dict(noted["values"]), str(noted["domain"])
+                )
+            attempt = Attempt(str(noted["time"]), str(noted.get("code", "")), problem)
+        # Noted by versions before #73 without "untested" and "worked".
+        untested = tuple(str(name) for name in record.get("untested", []))
+        worked = {str(name): str(value) for name, value in dict(record.get("worked", {})).items()}
+        refused = tuple(str(name) for name in record["refused"])
+        return Renewal(attempt, refused, untested, worked, bool(record.get("wanted", False)))
+    except FileNotFoundError:
+        return Renewal()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        log.error("can't read how renewing the certificate from %s went: %s", source, error)
+        return Renewal()
 
 
 def _failed(renewal: Renewal, profile: str) -> bool:

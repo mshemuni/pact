@@ -3,6 +3,7 @@
 import dataclasses
 import logging
 import os
+import shutil
 import stat
 import threading
 from datetime import datetime
@@ -17,12 +18,14 @@ from test_switching import ALICE, ANYONE, CABLE, MACHINE, REFUSED, SILENT, UIDS,
 
 from pardus_connector import utils
 from pardus_connector.backends import State
+from pardus_connector.certificate_store import CertificateStore
 from pardus_connector.connectors.domain_login import DomainLoginSSO
 from pardus_connector.daemon import user_certificates
 from pardus_connector.daemon import utils as daemon_utils
 from pardus_connector.daemon.access import Caller
 from pardus_connector.daemon.service import OpenFile
 from pardus_connector.enrollment.adcs import Exchange
+from pardus_connector.enrollment.user import people, stores
 from pardus_connector.enrollment.utils import Outcome, Trouble
 from pardus_connector.errors import (
     CertificateOutcomeUnknown,
@@ -852,3 +855,212 @@ def test_dates_in_the_information(pc):
     assert datetime.fromisoformat(info.renewal) < datetime.fromisoformat(info.expires)
     assert info.source == f"{CA_HOST}\\{CA_NAME}" and info.attempted and not info.requested
     assert DomainLoginSSO.name == "domain-login" and pc.service.certificates(ROOT) == [info]
+
+
+# --- expired certificates of people who aren't logged in are deleted (#130) ---------------------------------------
+
+
+def end(pc, *users, days_after=-1):
+    """All the certificates of these people are valid until then."""
+    for person, store in stores():
+        for path in store.directory.glob("cert-*/certificate.pem") if person in users else ():
+            certificate = pc.domain.ca.issue(pc.domain.ca.key, user=f"{person}@example.org", days_before=30, days_after=days_after)
+            path.write_bytes(certificate.public_bytes(PEM))
+
+
+def kept(pc, due=True):
+    """Whose certificates are left after the daily run."""
+    pc.service.renew(ROOT, due=due)
+    pc.settle()
+    assert people() or not list(utils.CERTIFICATES_DIR.rglob("key.pem"))
+    return people()
+
+
+@pytest.fixture
+def two(pc):
+    """alice and bob had logged in, and are gone."""
+    pc.add_with_ca()
+    for user in ("alice", "bob"):
+        pc.login(user)
+        pc.log_out(user)
+    assert people() == ["alice", "bob"]
+    return pc
+
+
+def test_expired_certificates_are_deleted_in_the_daily_run(two, domain, caplog):
+    caplog.set_level(logging.INFO)
+    assert kept(two) == ["alice", "bob"]
+    end(two, "alice")
+    assert kept(two, due=False) == ["alice", "bob"]  # by hand, nothing is deleted
+    assert kept(two) == ["bob"]
+    (line,) = [line for line in caplog.messages if line.startswith("deleted the certificate")]
+    assert f"of alice from {CA_HOST}\\{CA_NAME}: it had expired at 20" in line
+    assert two.info("alice") is None and two.info("bob")
+    asked = len(domain.asked)
+    assert two.login("alice") == ANYONE and len(domain.asked) == asked + 1  # her next login gets a new one
+
+
+def test_nothing_is_deleted_from_somebody_who_is_logged_in(two, domain):
+    domain.away = True  # so nobody gets a new one meanwhile
+    two.log_in("alice")
+    two.log_in("bob")  # alice's session is behind his
+    end(two, "alice", "bob")
+    assert kept(two) == ["alice", "bob"]
+    two.log_out("bob")
+    assert kept(two) == ["alice"]
+    two.log_out("alice")
+    two.logind.ssh("alice")
+    assert kept(two) == ["alice"]
+    del two.logind.sessions["ssh alice"]
+    assert kept(two) == []
+
+
+def test_logind_doesnt_answer(two, monkeypatch):
+    end(two, "alice")
+    screen = two.service._switcher._screen
+    monkeypatch.setattr(screen, "_sessions", lambda: (_ for _ in ()).throw(OSError("no answer")))
+    assert kept(two) == ["alice", "bob"]
+
+
+@pytest.mark.parametrize("what", ["waits", "unclear"])
+def test_an_open_request_keeps_the_store(pc, domain, what):
+    pc.add_with_ca(renew_at=50)
+    pc.login("alice")
+    pc.log_out("alice")
+    end(pc, "alice", days_after=1)  # it is due
+    if what == "waits":
+        domain.disposition = 5
+    else:
+        domain.exchange = Exchange(sent=True, reason="the connection broke")
+    pc.login("alice")
+    pc.log_out("alice")
+    end(pc, "alice")
+    assert pc.info().requested and kept(pc) == ["alice"]
+    pc.service.clear_request(ROOT, NAME, "alice")
+    assert kept(pc) == []
+
+
+def test_a_certificate_that_failed_a_check_keeps_the_store(pc, domain):
+    """Otherwise the CA would be asked again at the next login, for another one that fails."""
+    pc.add_with_ca(renew_at=50)
+    pc.login("alice")
+    pc.log_out("alice")
+    end(pc, "alice", days_after=1)
+    domain.issue = {"user": "mallory@example.org"}
+    pc.login("alice")
+    pc.log_out("alice")
+    end(pc, "alice")
+    assert pc.problem() == CertificateRejected.template and kept(pc) == ["alice"]
+    domain.issue, asked = {}, len(domain.asked)
+    pc.login("alice")
+    assert len(domain.asked) == asked
+    pc.log_out("alice")
+    pc.service.renew(ROOT, due=False)  # an administrator had a look
+    assert pc.login("alice") == ANYONE and len(domain.asked) == asked + 1
+
+
+@pytest.mark.parametrize("change", ["another template", "no profile"])
+def test_a_store_that_no_profile_uses_is_found_too(two, change):
+    save(two, template="Other") if change == "another template" else two.service.delete(ROOT, NAME)
+    assert two.service.certificates(ROOT) == []
+    end(two, "alice")
+    assert kept(two) == ["bob"]
+
+
+def test_somebody_who_isnt_in_the_domain_any_more(two, monkeypatch):
+    import pwd
+
+    by_name, by_id = pwd.getpwnam, pwd.getpwuid
+
+    def without_alice(look, account):
+        def looked(key):
+            if key == account:
+                raise KeyError(key)
+            return look(key)
+
+        return looked
+
+    monkeypatch.setattr(pwd, "getpwnam", without_alice(by_name, "alice"))
+    monkeypatch.setattr(pwd, "getpwuid", without_alice(by_id, UIDS["alice"]))
+    end(two, "alice")
+    assert kept(two) == ["bob"]
+
+
+def test_nothing_is_deleted_by_a_clock_that_isnt_set(two, caplog):
+    two.clock_is_set = False
+    kept(two)
+    assert "clock" not in caplog.text  # there was nothing to delete
+    end(two, "alice")
+    assert kept(two) == ["alice", "bob"] and "are kept (1), because this PC's clock isn't set from the network" in caplog.text
+    two.clock_is_set = True
+    assert kept(two) == ["bob"]
+
+
+def test_one_that_cant_be_deleted_doesnt_stop_the_others(two, monkeypatch, caplog):
+    end(two, "alice", "bob")
+    rename = os.rename
+    (theirs,) = [store.directory for person, store in stores() if person == "alice"]
+
+    def fail(source, target):
+        if source == theirs:
+            raise OSError(30, "Read-only file system")
+        rename(source, target)
+
+    monkeypatch.setattr(os, "rename", fail)
+    assert kept(two) == ["alice"]
+    assert "can't delete the expired certificate of alice" in caplog.text and "Read-only" in caplog.text
+    monkeypatch.setattr(os, "rename", rename)
+    assert kept(two) == []
+
+
+def test_one_that_cant_be_read_doesnt_stop_the_others(two, monkeypatch, caplog):
+    end(two, "alice", "bob")
+    (theirs,) = [store.directory for person, store in stores() if person == "alice"]
+    current = CertificateStore.current
+
+    def fail(store):
+        if store.directory == theirs:
+            raise OSError(5, "Input/output error")
+        return current(store)
+
+    monkeypatch.setattr(CertificateStore, "current", fail)
+    two.service._users.delete_expired(lambda: True)
+    assert people() == ["alice"] and "can't delete the expired certificate of alice from ?" in caplog.text
+
+
+def test_what_is_left_after_a_power_cut_is_deleted_in_the_next_run(two):
+    left = utils.CERTIFICATES_DIR / utils.STORE_TRASH / "alice-x1"
+    left.mkdir(parents=True)
+    (left / "person").write_text("alice\n")
+    (left / "key.pem").write_text("a key")
+    two.clock_is_set = False
+    assert people() == ["alice", "bob"]
+    kept(two)
+    assert not left.parent.exists()
+
+
+def test_a_login_at_the_same_moment_keeps_the_certificate(two, domain):
+    """Whoever's login is being put to use has it until that is done."""
+    end(two, "alice")
+    domain.away = True
+    run = threading.Thread(target=lambda: two.service.renew(ROOT, due=True))
+    with two.service._changing:
+        run.start()
+        run.join(0.2)
+        assert run.is_alive() and people() == ["alice", "bob"]
+        two.logind.log_in("alice")
+    run.join(10)
+    assert not run.is_alive() and people() == ["alice", "bob"]
+
+
+def test_the_machines_certificate_isnt_touched(two):
+    """Its store has no person."""
+    machine = utils.CERTIFICATES_DIR / "0123456789abcdef"
+    (theirs, *_) = [store.directory for _, store in stores()]
+    shutil.copytree(theirs, machine, symlinks=True)
+    (machine / "person").unlink()
+    end(two, "alice", "bob")
+    for path in machine.glob("cert-*/certificate.pem"):
+        path.write_bytes(next(theirs.glob("cert-*/certificate.pem")).read_bytes())
+    two.service.renew(ROOT, due=True)
+    assert people() == [] and len(list(machine.rglob("key.pem"))) == 1

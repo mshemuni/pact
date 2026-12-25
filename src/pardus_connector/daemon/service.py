@@ -124,6 +124,7 @@ class Service:
         dns_host_name: Callable[[str], DnsHostName] = DnsHostName,
         announce: Callable[[], None] = lambda: None,
         look_up: Callable[[str], Directory] = look_up,
+        clock_is_set: Callable[[], bool] = lambda: False,
     ) -> None:
         self._profiles = profiles
         self._presets = Presets(lambda: profiles.connectors)  # the administrator's defaults and locks (#128)
@@ -133,6 +134,7 @@ class Service:
         self._announce = announce
         self._dns_host_name = dns_host_name  # for a domain controller
         self._look_up = look_up  # at a domain controller
+        self._clock_is_set = clock_is_set  # from the network
         self._changing = threading.Lock()
         # For profiles that use the computer account (#108): what its password was last read from, and the profiles
         # that got a new one without a login that shows whether it works.
@@ -376,7 +378,8 @@ class Service:
         """Renew the certificates, with ``due`` only those that need it, and apply every profile that uses one.
 
         With ``due``, which is the daily run, the profiles that use the
-        computer account get its password too, if it has changed (Q82).
+        computer account get its password too, if it has changed (Q82). And
+        users' expired certificates are deleted (Q103).
 
         A user's certificate can only be requested in their session. So they
         get another one the next time they are at the screen (#116).
@@ -424,6 +427,9 @@ class Service:
                 continue  # deleted meanwhile
             except PardusConnectorError as error:
                 errors.append(error)
+        if due:
+            with self._changing:  # so nobody's login is being put to use, and no request is begun
+                self._users.delete_expired(self._clock_is_set)
         self._users.renew(due)
         self._changed()
         if errors:

@@ -9,6 +9,9 @@ pardus-connector (0.3.0) unstable; urgency=medium
     Certificate Services, with the ticket of their domain login: a systemd
     user unit asks the CA in their session. The certificates and keys stay on
     the PC, readable only by root, and are renewed in time.
+  * Delete users' certificates and keys once they have expired and their user
+    isn't logged in (#130). Nothing is deleted while the PC's clock isn't set
+    from the network.
   * An administrator can set defaults for new profiles, and lock settings, in
     /etc/pardus-connector/pardus-connector.ini (#128). The service refuses
     another value for a locked setting; stored profiles keep working.

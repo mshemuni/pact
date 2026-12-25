@@ -131,9 +131,12 @@ class Switcher:
     def person(self) -> Person | None:
         return self._screen.person()
 
-    def is_logged_in(self, account: str) -> bool:
-        """Whether an account is logged in at the PC, also while somebody else is at the screen."""
-        return self._screen.is_logged_in(lambda uid: is_account(account, uid))
+    def is_logged_in(self, account: str, anywhere: bool = False) -> bool:
+        """Whether an account is logged in at the PC, also while somebody else is at the screen.
+
+        With ``anywhere``, a login over the network counts too.
+        """
+        return self._screen.is_logged_in(lambda uid: is_account(account, uid), anywhere)
 
     def login_profiles(self, person: Person) -> list[Profile]:
         """The profiles that are to be used with this person's login to the PC, on every network (#113)."""

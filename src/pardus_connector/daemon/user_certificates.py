@@ -26,10 +26,13 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pardus_connector import utils as root_utils
+from pardus_connector.certificate_store import empty_trash
 from pardus_connector.connectors import Login
 from pardus_connector.connectors.domain_login import DomainLoginSSO
 from pardus_connector.daemon import utils
@@ -39,7 +42,7 @@ from pardus_connector.daemon.switching import Switcher
 from pardus_connector.daemon.wire import CertificateTask
 from pardus_connector.enrollment import AdcsSource, Answer
 from pardus_connector.enrollment.requested import RequestedCertificate
-from pardus_connector.enrollment.user import UserCertificate, people
+from pardus_connector.enrollment.user import UserCertificate, is_over, people, stores
 from pardus_connector.enrollment.utils import Fixer, Outcome, Trouble
 from pardus_connector.errors import (
     EnrollmentFailed,
@@ -199,6 +202,44 @@ class UserCertificates:
             else:
                 enrolled.certificate.want()
         self.ask_again()
+
+    def delete_expired(self, clock_is_set: Callable[[], bool]) -> None:
+        """Delete the certificates and keys of people who aren't logged in, once they have expired (Q103).
+
+        They get new ones at their next login. The caller makes sure that no
+        connection is being changed and no request is begun meanwhile.
+
+        A clock that is years ahead would make every certificate look expired.
+        So nothing is deleted unless ``clock_is_set``.
+        """
+        try:
+            empty_trash()
+        except OSError as error:
+            log.error("can't delete what is left of users' expired certificates: %s", error)
+        now, over = datetime.now(UTC), []
+        for person, store in stores():
+            try:
+                if is_over(store, now) and not self._switcher.is_logged_in(person, anywhere=True):
+                    over.append((person, store))
+            except OSError as error:
+                log.error("can't tell whether the certificate of %s has expired: %s", person, error)
+        if over and not clock_is_set():
+            log.warning(
+                "users' certificates that seem to have expired are kept (%d), because this PC's clock isn't set from the network",
+                len(over),
+            )  # fmt: skip
+            return
+        for person, store in over:
+            source = "?"
+            try:
+                current = store.current()
+                source = current.source if current is not None else source
+                end = store.delete_expired(now)
+            except OSError as error:
+                log.error("can't delete the expired certificate of %s from %s: %s", person, source, error)
+                continue
+            if end is not None:
+                log.info("deleted the certificate and the key of %s from %s: it had expired at %s", person, source, end.isoformat())
 
     def open_directory(self) -> None:
         """Let everybody's systemd watch the files in ``utils.USER_TASKS_DIR``. They hold nothing."""

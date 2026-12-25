@@ -104,6 +104,7 @@ sudo pardus-connector change users --ca-host ca1.example.org --ca-name "Example 
 - The template must be for client authentication and put the user principal name (UPN) from Active Directory into the certificate. Its users need the right to enroll. The users must be in the domain of the controller that the profile names.
 - The certificate is requested in the user's own session, once they are at the screen, over whichever connection is in use. The PC must reach the domain and the CA there. If it can't, pardus-connector tries again after a while, and at the next login or unlock.
 - The certificate and its key stay on the PC for the user's next login. Only root can read them, and they are only used while that user is logged in.
+- Once a certificate has expired and its user isn't logged in, the daily run deletes it with its key. The user gets a new one at their next login. It stays while somebody has to look at it: a request that waits for approval or got no clear answer, or a certificate that failed a check. Nothing is deleted while the PC's clock isn't set from the network (`timedatectl` shows "System clock synchronized"), because a wrong clock makes valid certificates look expired.
 - If the network refuses a new certificate, the one before it is used again. If there is none, the machine's connection is used, and the password isn't tried.
 - Some versions of NetworkManager refuse a key that only root can read in a user's connection. There, `auto` uses the password, and `certificate` is an error.
 
