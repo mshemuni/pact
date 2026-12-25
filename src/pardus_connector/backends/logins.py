@@ -36,9 +36,13 @@ class _Failure:
 
 
 class Logins:
-    """The last result by profile UUID. Any thread may use it."""
+    """The last result by profile UUID. Any thread may use it.
 
-    def __init__(self) -> None:
+    ``changed`` is called after each result that is another one than before: a status has it (#117).
+    """
+
+    def __init__(self, changed: Callable[[], None] = lambda: None) -> None:
+        self._changed = changed
         self._lock = threading.Lock()
         self._failures: dict[str, _Failure] = {}
         self._refused_again: set[str] = set()
@@ -47,17 +51,29 @@ class Logins:
         failure = _Failure(reason, refused)
         with self._lock:
             self._failures[uid] = failure
+        self._changed()
         return failure
+
+    def explain(self, failure: _Failure, reason: str, refused: bool) -> None:
+        """Fill in why a login failed."""
+        with self._lock:
+            failure.reason, failure.refused = reason, refused
+        self._changed()
 
     def worked(self, uid: str) -> None:
         with self._lock:
-            self._failures.pop(uid, None)
+            is_news = self._failures.pop(uid, None) is not None or uid in self._refused_again
             self._refused_again.discard(uid)
+        if is_news:
+            self._changed()
 
     def asked_again(self, uid: str, refused: bool) -> None:
         """A login of a profile ended that NetworkManager may not know of."""
         with self._lock:
+            is_news = refused is not (uid in self._refused_again)
             (self._refused_again.add if refused else self._refused_again.discard)(uid)
+        if is_news:
+            self._changed()
 
     def refused_again(self, uid: str) -> bool:
         """Whether the network refused the profile's last login, even if NetworkManager says it is connected."""
@@ -100,6 +116,11 @@ class LoginWatcher:
 
     ``changed`` is called whenever a device has connected or disconnected,
     looked for Wi-Fi networks, or NetworkManager has started.
+
+    ``status_changed`` is called whenever the status of a profile may be
+    another one (#117), also in the middle of a login: a device has another
+    state or connection, a connection was added or deleted, or NetworkManager
+    has started or stopped. Looking which profile it is would take nmcli.
     """
 
     def __init__(
@@ -108,8 +129,10 @@ class LoginWatcher:
         supplicant_log: SupplicantLog = read_supplicant_log,
         in_background: Callable[[Callable[[], None]], None] = _in_background,
         changed: Callable[[], None] = lambda: None,
+        status_changed: Callable[[], None] = lambda: None,
     ) -> None:
         self._changed = changed
+        self._status_changed = status_changed
         self._logins = logins
         self._supplicant_log = supplicant_log
         self._in_background = in_background
@@ -183,6 +206,7 @@ class LoginWatcher:
         self._interfaces.clear()
         self._uuids.clear()
         self._attempts.clear()
+        self._status_changed()
 
     def snapshot(self, objects: dict[str, dict[str, dict[str, object]]]) -> None:
         """What was there before the first signal, connections already starting included."""
@@ -194,17 +218,22 @@ class LoginWatcher:
                 # Its start wasn't seen. It can't be older than the timeout.
                 self._connecting(path, str(active), age=utils.AUTH_TIMEOUT)
         self._changed()
+        self._status_changed()
 
     def added(self, path: str, interfaces: dict[str, dict[str, object]]) -> None:
         if utils.NM_DEVICE in interfaces:
             self._interfaces[path] = str(interfaces[utils.NM_DEVICE].get("Interface", ""))
         if utils.NM_ACTIVE in interfaces:
             self._uuids[path] = str(interfaces[utils.NM_ACTIVE].get("Uuid", ""))
+        if utils.NM_CONNECTION in interfaces:
+            self._status_changed()
 
     def removed(self, path: str, interfaces: list[str]) -> None:
         if utils.NM_DEVICE in interfaces:
             self._interfaces.pop(path, None)
             self._attempts.pop(path, None)
+        if utils.NM_DEVICE in interfaces or utils.NM_CONNECTION in interfaces:
+            self._status_changed()
         if utils.NM_ACTIVE in interfaces:
             self._uuids.pop(path, None)
 
@@ -214,6 +243,7 @@ class LoginWatcher:
                 self._interfaces[path] = str(changed["Interface"])
             if "ActiveConnection" in changed:
                 self._connecting(path, str(changed["ActiveConnection"]))
+                self._status_changed()
         elif interface == f"{utils.NM_DEVICE}.Wireless" and "LastScan" in changed:
             self._changed()  # a network may have come into range
         elif interface == utils.NM_ACTIVE and changed.get("Uuid"):
@@ -234,9 +264,11 @@ class LoginWatcher:
         else:
             self._attempts.pop(device, None)
 
-    def state_changed(self, device: str, new: int, _old: int, reason: int) -> None:
+    def state_changed(self, device: str, new: int, old: int, reason: int) -> None:
         if new in utils.DEVICE_AT_REST:
             self._changed()
+        if max(new, old) > utils.DEVICE_UNMANAGED:  # otherwise a new device that NetworkManager leaves alone
+            self._status_changed()
         attempt = self._attempts.get(device)
         if attempt is None:
             return
@@ -251,7 +283,7 @@ class LoginWatcher:
                 if reason == utils.REASON_NO_SECRETS:
                     # Only until it ended: NetworkManager may be at the next login already.
                     refused = refusal(self._supplicant_log(attempt.since, ended).split("\n"), interface, ended=True)
-                    failure.reason, failure.refused = _explanation(refused, seconds), refuses_us(refused)
+                    self._logins.explain(failure, _explanation(refused, seconds), refuses_us(refused))
                 log.warning("802.1X on %s with profile %s failed: %s", interface, attempt.uid, failure.reason)
                 if failure.refused:
                     self._changed()  # the daemon may put an older certificate back (#73)

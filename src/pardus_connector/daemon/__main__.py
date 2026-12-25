@@ -49,15 +49,16 @@ def main() -> int:
     connection.set_exit_on_close(False)
     connection.connect("closed", lambda *_args: stop(1))
 
-    logins, server, logind = Logins(), Server(connection), Logind(connection)
+    server, logind = Server(connection), Logind(connection)
+    logins = Logins(server.announce_change)
     backend = NetworkManager(cable_prefix=settings.load().cable_prefix, logins=logins)
     profiles = Profiles(backend)
     switcher = Switcher(profiles, backend, Screen(logind.sessions), server.announce)
     profiles.connects = switcher.connects
     # The worker first runs once NetworkManager is there: the watcher sees that, and every change after it.
     worker = Worker(lambda: service.settle())
-    service = Service(profiles, Access(Polkit(connection)), switcher, worker.wake)
-    LoginWatcher(logins, changed=worker.wake).start(connection)
+    service = Service(profiles, Access(Polkit(connection)), switcher, worker.wake, announce=server.announce_change)
+    LoginWatcher(logins, changed=worker.wake, status_changed=server.announce_change).start(connection)
     logind.start(worker.wake)
     watch = watch_file(root_utils.SAMBA_SECRETS, worker.wake)  # noqa: F841 - it ends when nothing refers to it
     worker.start()
@@ -66,6 +67,7 @@ def main() -> int:
     def ready(_connection, _name: str) -> None:  # type: ignore[no-untyped-def]
         service.clean_up()  # nobody can call the daemon before this, and no other daemon is running
         log.info("ready")
+        server.announce_change()  # to a front end that was open while the daemon was restarted
 
     def lost(_connection, name: str) -> None:  # type: ignore[no-untyped-def]
         log.error("can't have the name %s on the system bus: another daemon has it, or its policy file is missing", name)

@@ -14,7 +14,7 @@ import pytest
 from fakes import Dummy, FakeBackend, MachineOnly, extra_acl
 
 from pardus_connector import utils
-from pardus_connector.backends import Owner, State, Status, Target
+from pardus_connector.backends import Network, Owner, State, Status, Target
 from pardus_connector.connectors import Scope
 from pardus_connector.connectors.none import NoAuth
 from pardus_connector.daemon import access
@@ -117,10 +117,16 @@ def announced():
 
 
 @pytest.fixture
-def service(profiles, polkit, backend, screen, announced):
+def news():
+    """How often the front ends are told to ask for the list again."""
+    return []
+
+
+@pytest.fixture
+def service(profiles, polkit, backend, screen, announced, news):
     switcher = Switcher(profiles, backend, screen, lambda *args: announced.append(args))
     profiles.connects = switcher.connects
-    return Service(profiles, Access(polkit), switcher)
+    return Service(profiles, Access(polkit), switcher, announce=lambda: news.append(1))
 
 
 @pytest.fixture
@@ -872,3 +878,60 @@ def test_files_that_a_crashed_daemon_left_behind_are_deleted(service):
     (utils.RUNTIME_DIR / daemon_utils.FAILED_LOGINS).write_text("[]")
     service.clean_up()
     assert [path.name for path in utils.RUNTIME_DIR.iterdir()] == [daemon_utils.FAILED_LOGINS]
+
+
+# --- what both the GUI and the TUI need (#117) ------------------------------------------------------------
+
+
+def test_everyone_sees_the_networks_to_choose_from(service, backend, polkit):
+    backend.around = [Network(WIRED, available=False), Network(WIFI, available=True, is_8021x=True)]
+    polkit.allowed = set()
+    assert service.networks(BOB) == backend.around
+    assert polkit.asked == []
+
+
+def test_a_slow_scan_holds_up_no_change(service, backend, monkeypatch):
+    scanning, found = threading.Event(), threading.Event()
+
+    def networks():
+        scanning.set()
+        assert found.wait(10)
+        return []
+
+    monkeypatch.setattr(backend, "networks", networks)
+    thread = threading.Thread(target=service.networks, args=(BOB,))
+    thread.start()
+    assert scanning.wait(10)
+    assert service.save(ALICE, make(), {}) is True
+    found.set()
+    thread.join()
+
+
+def test_the_front_ends_are_told_of_every_change(service, news):
+    def count(work, *arguments):
+        news.clear()
+        work(*arguments)
+        return len(news)
+
+    assert count(service.save, ALICE, make(), {}) == 1
+    assert count(service.save, ALICE, make(), {}) == 0  # nothing to change
+    assert count(service.save, ALICE, make(identity="alice2@example.org"), {}) == 1
+    assert count(service.apply, ALICE, "office") == 0
+    assert count(service.profiles, ALICE) == count(service.status, ALICE, "office") == count(service.read, ALICE, "office") == 0
+    assert count(service.delete, ALICE, "office") == 1
+
+
+def test_the_front_ends_are_told_of_a_new_profile_whose_login_failed(service, profiles, backend, screen, news):
+    screen.log_in(ALICE)
+    backend.fail = True
+    with pytest.raises(AuthenticationFailed):
+        service.save(ALICE, make(), {})
+    assert profiles.names() == ["office"]  # it stays stored
+    assert news
+
+
+def test_the_front_ends_arent_told_of_what_was_refused(service, polkit, news):
+    polkit.allowed = set()
+    with pytest.raises(AccessDenied):
+        service.save(ALICE, make(), {})
+    assert news == []

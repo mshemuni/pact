@@ -303,3 +303,74 @@ def test_a_new_connection_ends_such_a_refusal(nm, logins):
     nm.watcher.login_ended("eno1", refused=True)
     nm.succeed()
     assert not logins.refused_again(OURS)
+
+
+# --- news for the front ends (#117) ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def news():
+    """How often a front end is told that a status may be another one."""
+    return []
+
+
+@pytest.fixture
+def told(news, clock, journal):
+    note = lambda: news.append(1)  # noqa: E731
+    logins = Logins(note)
+    watcher = LoginWatcher(logins, supplicant_log=lambda *_: journal.text, in_background=lambda work: work(), status_changed=note)
+    nm = NetworkManager(watcher, clock)
+    news.clear()
+
+    def count(work, *arguments):
+        news.clear()
+        work(*arguments)
+        return len(news)
+
+    return SimpleNamespace(watcher=watcher, logins=logins, nm=nm, count=count)
+
+
+def test_every_step_of_a_login_is_news(told, journal):
+    journal.text = REFUSED
+    assert told.count(told.nm.connect, OURS) >= 1
+    assert told.count(told.nm.fail) >= 1
+    assert told.count(told.nm.connect, OURS) >= 1
+    assert told.count(told.nm.succeed) >= 1
+    assert told.count(told.watcher.state_changed, ENO1, 20, 100, 40) == 1  # the cable is out
+
+
+def test_the_reason_is_news_when_it_is_known(clock, journal, news):
+    """Reading the journal takes a moment. Whoever asked before has a status without the reason."""
+    waiting, logins, journal.text = [], Logins(lambda: news.append(logins.failure(OURS))), REFUSED
+    nm = NetworkManager(LoginWatcher(logins, lambda *_: journal.text, waiting.append), clock)
+    nm.connect(OURS)
+    nm.fail()
+    assert news == [""]
+    waiting.pop()()
+    assert news == ["", "the login was refused"]
+
+
+def test_a_result_is_news_only_once(told):
+    assert told.count(told.logins.failed, OURS, "refused", True) == 1
+    assert [told.count(told.logins.worked, OURS) for _ in range(2)] == [1, 0]
+    assert [told.count(told.logins.asked_again, OURS, True) for _ in range(2)] == [1, 0]
+    assert [told.count(told.logins.asked_again, OURS, False) for _ in range(2)] == [1, 0]
+    told.logins.asked_again(OURS, True)
+    assert [told.count(told.logins.forget, OURS) for _ in range(2)] == [1, 0]
+
+
+def test_connections_devices_and_networkmanager_itself(told):
+    path, connection = "/org/freedesktop/NetworkManager/Settings/9", f"{NM}.Settings.Connection"
+    assert told.count(told.watcher.added, path, {connection: {}}) == 1
+    assert told.count(told.watcher.removed, path, [connection]) == 1
+    assert told.count(told.watcher.removed, ENO1, [DEVICE]) == 1  # such as a USB adapter
+    assert told.count(told.watcher.reset) == 1
+    assert told.count(told.watcher.snapshot, {}) == 1
+
+
+def test_what_is_no_news(told):
+    veth = "/org/freedesktop/NetworkManager/Devices/9"  # Docker makes one for each container
+    assert told.count(told.watcher.added, veth, {DEVICE: {"Interface": "vethf3a1"}}) == 0
+    assert told.count(told.watcher.state_changed, veth, 10, 0, 0) == 0
+    assert told.count(told.watcher.properties_changed, ENO1, f"{DEVICE}.Wireless", {"LastScan": 5}) == 0
+    assert told.count(told.watcher.properties_changed, ENO1, DEVICE, {"Mtu": 1500}) == 0

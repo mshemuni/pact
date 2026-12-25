@@ -95,6 +95,7 @@ class FakeBackend(Backend):
         self.refused_files = set()  # client certificates that every network refuses
         self.retries = False  # NetworkManager tries a login that failed again at once, and for ever
         self.backed_up = []  # the passwords that a backup has
+        self.around = []  # what networks() says
         self.checked_files = None  # what checks_private_files() says (#83)
 
     def apply(self, target, owner, settings, connect=True):
@@ -174,6 +175,9 @@ class FakeBackend(Backend):
             state = State.CONNECTING if self.retries else State.FAILED
             return Status(state, str(failure), refused=isinstance(failure, AuthenticationFailed))
         return Status(State.DISCONNECTED)
+
+    def networks(self):
+        return self.around
 
     def stored_secrets(self, target, owner):
         settings = self.profiles.get((target, owner))

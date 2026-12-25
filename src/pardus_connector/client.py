@@ -16,7 +16,7 @@ import os
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from pardus_connector.backends import Status
+from pardus_connector.backends import Network, Status
 from pardus_connector.backends.utils import State
 from pardus_connector.connectors import Connector, Problem
 from pardus_connector.connectors.utils import FieldKind
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-__all__ = ["CertificateInfo", "CertificateTask", "Client", "ConnectorInfo", "DnsName", "ProfileInfo", "SambaCopy"]
+__all__ = ["CertificateInfo", "CertificateTask", "Client", "ConnectorInfo", "DnsName", "Network", "ProfileInfo", "SambaCopy"]
 
 
 # GLib closes a connection that nobody holds, and a handler would then hear nothing, without any error.
@@ -67,6 +67,14 @@ class Client:
     def status(self, name: str) -> Status:
         state, reason, refused = self._call("GetStatus", "(s)", name)
         return Status(State(state), reason, refused)
+
+    def networks(self) -> list[Network]:
+        """The networks to choose from for a profile: the cable interfaces, then the Wi-Fi networks in range, the strongest first.
+
+        It can take some seconds, as the PC may look for Wi-Fi networks first.
+        """
+        (networks,) = self._call("ListNetworks")
+        return [wire.unpack_network(network) for network in networks]
 
     def certificates(self) -> list[CertificateInfo]:
         """The certificates that pardus-connector requests itself, and how renewing them goes: the machine's and one's own.
@@ -163,15 +171,33 @@ class Client:
         connection is in use instead. It is called from the GLib main loop of
         the thread that calls this, so that thread must run one.
         """
+
+        def receive(profile: str, machine_connected: bool, _text: str, plain: wire.Plain) -> None:
+            handler(profile, wire.unpack_error(plain.pop("name"), plain), machine_connected)
+
+        return self._listen("LoginFailed", receive)
+
+    def on_changed(self, handler: Callable[[], None]) -> Callable[[], None]:
+        """Call ``handler`` when a profile was created, changed or deleted, or its status may be another one (#117).
+
+        Return how to stop that. It doesn't say what changed: ask for
+        ``profiles()`` again. It comes at most once a second. As with
+        ``on_login_failed``, this thread must run a GLib main loop, and calls
+        ``handler`` in it. ``profiles()`` takes a moment, so a window asks for
+        it in another thread.
+        """
+        return self._listen("Changed", handler)
+
+    def _listen(self, signal: str, handler: Callable[..., None]) -> Callable[[], None]:
+        """Call ``handler`` with the values of each such signal of the daemon. Return how to stop that."""
         Gio, _GLib = _pygobject()
 
         def receive(_connection, _sender, _path, _interface, _signal, parameters, *_data):  # type: ignore[no-untyped-def]
-            profile, machine_connected, _text, plain = parameters.unpack()
-            handler(profile, wire.unpack_error(plain.pop("name"), plain), machine_connected)
+            handler(*parameters.unpack())
 
         connection = self._bus()
         subscription = connection.signal_subscribe(
-            utils.BUS_NAME, utils.INTERFACE, "LoginFailed", utils.OBJECT_PATH, None, Gio.DBusSignalFlags.NONE, receive
+            utils.BUS_NAME, utils.INTERFACE, signal, utils.OBJECT_PATH, None, Gio.DBusSignalFlags.NONE, receive
         )
         listening = (connection, subscription)
         _LISTENING.add(listening)

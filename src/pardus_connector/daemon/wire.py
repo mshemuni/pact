@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from pardus_connector import errors
-from pardus_connector.backends import Status, Target
+from pardus_connector.backends import Network, Status, Target
 from pardus_connector.backends.utils import State, TargetKind
 from pardus_connector.connectors import Connector, Field, Problem
 from pardus_connector.connectors.utils import FieldKind, Scope
@@ -113,6 +113,25 @@ class ProfileInfo:
     user: str | None = None
     connector: str | None = None
     status: Status | None = None
+
+    @property
+    def is_refused(self) -> bool:
+        """Whether the network refused the last login of a user's profile, so that they may have to do something (#81).
+
+        A network that didn't answer doesn't count: that has nothing to do with their password.
+        """
+        status = self.status
+        return status is not None and status.state is State.FAILED and status.refused and self.scope is Scope.USER
+
+
+def pack_network(network: Network) -> Plain:
+    plain: Plain = {network.target.kind.value: network.target.name, "available": network.available}
+    return plain | ({"8021x": network.is_8021x} if network.is_8021x is not None else {})
+
+
+def unpack_network(plain: Plain) -> Network:
+    kind = next(kind for kind in TargetKind if kind.value in plain)
+    return Network(Target(kind, plain[kind.value]), plain["available"], plain.get("8021x"))
 
 
 def _pack_whom(profile: Profile) -> Plain:
