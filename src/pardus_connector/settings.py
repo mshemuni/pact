@@ -34,7 +34,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pardus_connector import ini, utils
-from pardus_connector.backends.utils import TargetKind
 from pardus_connector.connectors import Problem
 from pardus_connector.i18n import N_, resolve_language
 from pardus_connector.utils import Checker
@@ -89,9 +88,9 @@ def read() -> tuple[Settings, list[Message]]:
         return Settings(problem=problem), [(logging.ERROR, f"ignoring {path}: it {problem.message()}")]
 
     defaults = {}
-    sections_of_defaults = {utils.DEFAULTS_SECTION, *(f"{utils.DEFAULTS_SECTION} {kind.value}" for kind in TargetKind)}
     for section in parser.sections():
-        if section in sections_of_defaults:
+        # Whether there is such a kind of network or connector is for ``pardus_connector.presets`` to tell.
+        if section == utils.DEFAULTS_SECTION or section.startswith(f"{utils.DEFAULTS_SECTION} "):
             defaults[section] = dict(parser[section])
             continue
         if section not in utils.KNOWN_SETTINGS:

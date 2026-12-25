@@ -22,6 +22,7 @@ from pardus_connector.connectors import Connector, Problem
 from pardus_connector.connectors.utils import FieldKind
 from pardus_connector.daemon import utils, wire
 from pardus_connector.daemon.wire import CertificateInfo, CertificateTask, ConnectorInfo, ProfileInfo
+from pardus_connector.enrollment.authorities import Directory
 from pardus_connector.enrollment.dns_name import DnsName
 from pardus_connector.enrollment.utils import Outcome, Trouble
 from pardus_connector.errors import PardusConnectorError, PyGObjectMissing, ServiceUnavailable
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-__all__ = ["CertificateInfo", "CertificateTask", "Client", "ConnectorInfo", "Defaults", "DnsName", "Network", "ProfileInfo", "SambaCopy"]
+__all__ = ["CertificateInfo", "CertificateTask", "Client", "ConnectorInfo", "Defaults", "Directory", "DnsName", "Network", "ProfileInfo", "SambaCopy"]
 
 
 # GLib closes a connection that nobody holds, and a handler would then hear nothing, without any error.
@@ -139,6 +140,14 @@ class Client:
         """End the certificate request that a profile waits for, after looking at the CA. ``user`` is whose it is, if not the machine's."""
         self._call("ClearCertificateRequest", "(ss)", profile, user)
 
+    def authorities(self, controller: str = "") -> Directory:
+        """The certification authorities that Active Directory lists (#124), at ``controller`` or whichever answers.
+
+        For administrators. ``pardus_connector.frontends.authorities`` makes a profile's settings of them.
+        """
+        (directory,) = self._call("GetAuthorities", "(s)", controller)
+        return wire.unpack_directory(directory)
+
     def dns_name(self) -> DnsName:
         """The machine's DNS name in Active Directory, and the one it must be."""
         (name,) = self._call("GetDnsName")
@@ -224,7 +233,7 @@ class Client:
     # --- calling ------------------------------------------------------------------------------------
 
     def _send(self, method: str, profile: Profile) -> tuple:
-        """Call a method that takes a profile, with its files open."""
+        """Call a method that takes a profile, with its files open. A file's setting can also be its content (``bytes``)."""
         Gio, GLib = _pygobject()
 
         settings = {key: value for key, value in profile.settings.items() if value is not None}
@@ -232,6 +241,13 @@ class Client:
         for name in self._file_fields(profile.connector):
             path = settings.get(name)
             if Connector.is_missing(path):
+                continue
+            if isinstance(path, bytes):
+                del settings[name]
+                with open(os.memfd_create(name), "wb") as file:
+                    file.write(path)
+                    file.flush()
+                    files[name] = (f"{name}.pem", descriptors.append(file.fileno()))  # the list has its own descriptor
                 continue
             settings[name] = os.fspath(path)  # type: ignore[arg-type]
             try:

@@ -34,6 +34,7 @@ from pardus_connector.daemon.switching import Switcher
 from pardus_connector.daemon.user_certificates import Enrolled, UserCertificates
 from pardus_connector.daemon.utils import Checker, Right
 from pardus_connector.daemon.wire import CertificateInfo, CertificateTask, ProfileInfo
+from pardus_connector.enrollment.authorities import Directory, look_up
 from pardus_connector.enrollment.dns_name import DnsHostName, DnsName
 from pardus_connector.enrollment.machine import MachineCertificate
 from pardus_connector.enrollment.user import UserCertificate
@@ -122,6 +123,7 @@ class Service:
         changed: Callable[[], None] = lambda: None,
         dns_host_name: Callable[[str], DnsHostName] = DnsHostName,
         announce: Callable[[], None] = lambda: None,
+        look_up: Callable[[str], Directory] = look_up,
     ) -> None:
         self._profiles = profiles
         self._presets = Presets(lambda: profiles.connectors)  # the administrator's defaults and locks (#128)
@@ -130,6 +132,7 @@ class Service:
         self._changed = changed
         self._announce = announce
         self._dns_host_name = dns_host_name  # for a domain controller
+        self._look_up = look_up  # at a domain controller
         self._changing = threading.Lock()
         # For profiles that use the computer account (#108): what its password was last read from, and the profiles
         # that got a new one without a login that shows whether it works.
@@ -455,6 +458,17 @@ class Service:
                 self._changed()
                 return
         raise NoCertificateRequest
+
+    # --- the certification authorities in Active Directory (#124) -------------------------------------
+
+    def authorities(self, caller: Caller, controller: str) -> Directory:
+        """The CAs that ``controller`` lists, or without one, the first domain controller that answers.
+
+        It only reads, but with the machine's keys, so it is for administrators. No change waits for it.
+        """
+        self._access.require(caller, Right.ALL)
+        log.info("%s: look up the certification authorities in Active Directory", caller)
+        return self._look_up(controller)
 
     # --- the machine's DNS name in Active Directory (#72) -------------------------------------------
 

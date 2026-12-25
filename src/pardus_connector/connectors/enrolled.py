@@ -41,6 +41,7 @@ class EnrolledCertificateSSO(Certificate):
         *REQUEST_FIELDS,
         *SERVER_FIELDS,
     )
+    from_directory = tuple(field.name for field in CA_FIELDS)
 
     def validate(self, settings: Mapping[str, object]) -> list[Problem]:
         # Not Certificate's own checks: there are no certificate files to look at yet.

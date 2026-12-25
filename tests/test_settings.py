@@ -110,9 +110,9 @@ def test_defaults_and_locks_are_read_as_written(settings_file, caplog):
     assert loaded.defaults == {"defaults": {"server_name": "a%b"}, "defaults wifi": {"Case": "1"}}
     assert loaded.locked == ("server_name", "x")
     assert problems(caplog) == []
-    write(settings_file, "[defaults bluetooth]\nx = 1\n[locked]\nsetting = x\n")
-    assert settings.load() == Settings()
-    assert ["[defaults bluetooth]" in problems(caplog)[0], "setting in [locked]" in problems(caplog)[1]] == [True, True]
+    write(settings_file, "[defaults domain-login]\nx = 1\n[defaultsx]\nx = 1\n[locked]\nsetting = x\n")
+    assert settings.load() == Settings(defaults={"defaults domain-login": {"x": "1"}})
+    assert ["[defaultsx]" in problems(caplog)[0], "setting in [locked]" in problems(caplog)[1]] == [True, True]
 
 
 def test_unknown_settings_are_logged_and_the_rest_used(settings_file, caplog):

@@ -41,7 +41,7 @@ pardus-connector status office
 On a machine that is joined to an Active Directory domain, pardus-connector can request the machine's certificate itself and renew it in time:
 
 ```bash
-sudo pardus-connector create office --machine --wired eno1 --connector enrolled-certificate --ca-host ca1.example.org --ca-name "Example CA" --template Machine --controller dc1.example.org --issuer issuing-ca.pem --ca-cert radius-ca.pem --server-name radius.example.org
+sudo pardus-connector create office --machine --wired eno1 --connector enrolled-certificate --ca-cert radius-ca.pem --server-name radius.example.org
 ```
 
 ```bash
@@ -49,6 +49,18 @@ pardus-connector certificate
 ```
 
 The PC must reach the domain and the CA when the profile is created. `pardus-connector-renew.timer` checks every day whether the certificate has to be renewed.
+
+pardus-connector finds the CA, the certificate template and the domain controller in Active Directory, shows them, and asks before it stores them. `--yes` takes them without asking. The RADIUS server's name and its CA aren't in Active Directory, so they are always given.
+
+- What you give as an option comes first: `--ca-host`, `--ca-name`, `--template`, `--controller` and `--issuer` (the issuing CA's certificate, as a file). With all five, nothing is looked up.
+- If more than one CA or template fits, `create` lists them, and you choose with `--ca-name` or `--template`.
+- The profile keeps what was found. If your organization moves its CA, look it up again with `sudo pardus-connector change office --clear ca_host --clear ca_name --clear template --clear controller --clear issuer`.
+
+This lists the CAs and their templates, and with `--all` also the templates that don't fit, with the reason:
+
+```bash
+sudo pardus-connector certificate authorities --all
+```
 
 If Active Directory has only the machine's short name, the CA would put that name in the certificate, so pardus-connector requests none. An administrator can correct it, after a yes/no question:
 
@@ -126,13 +138,14 @@ pardus-connector create office --wired eno1 --connector user-password --identity
 ```
 
 - Every user must be able to read the file and the certificates it names, but only root may be able to change the file. So passwords and private keys can't have a default. pardus-connector logs such a line without its value, and ignores it.
-- The names are those of `pardus-connector connectors <connector>`. A default counts for every connector that has the setting. `[defaults wired]` and `[defaults wifi]` are for one kind of network and come before `[defaults]`.
+- The names are those of `pardus-connector connectors <connector>`. A default in `[defaults]` counts for every connector that has the setting. `[defaults wired]` and `[defaults wifi]` are for one kind of network and come before it. A section for one connector, such as `[defaults domain-login]`, comes before both. With it, machines and users can have different certificate templates.
 - `create` lists the defaults it uses, and an option comes before a default. A profile keeps the values it was saved with, so a new default doesn't change it.
 - A locked setting has its default in every profile that is created or changed from then on, also by administrators. Without a default it has the connector's own, such as `yes` for `check_server`. A lock without either is logged and ignored.
 - Profiles that already have another value keep working. `pardus-connector check` names them, and they get the locked value the next time they are changed.
 - A change of the file counts at once. If the file can't be read, or the default of a locked setting is wrong, stored profiles keep working, but none can be created or changed until the file is corrected.
 - What is wrong with the file is in the service's log: `journalctl -u pardus-connector`.
-- If the defaults name a CA (`ca_host`, `ca_name`, …), `domain-login` requests certificates, and also needs `issuer`. Where it should only use the password, add `credentials = password`.
+- If the defaults name a CA (`ca_host`, `ca_name`, …), `domain-login` requests certificates, and also needs `issuer`. Where it should only use the password, put the CA into `[defaults enrolled-certificate]`, or add `credentials = password`.
+- What the file leaves out about the CA, `enrolled-certificate` looks up in Active Directory.
 
 A lock counts for pardus-connector's profiles. It can't stop a connection that somebody makes in NetworkManager itself.
 

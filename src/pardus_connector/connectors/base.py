@@ -182,6 +182,9 @@ class Connector(ABC):
     # Whether it logs in to the network with a person's login to the PC (#113). Then ``build`` gives nothing, and
     # ``build_from_login`` is called when somebody logs in. Their connection exists only until they log out.
     from_login: ClassVar[bool] = False
+    # The fields that a front end can fill in with what Active Directory lists about its CAs (#124), of ``controller``,
+    # ``ca_host``, ``ca_name``, ``template`` and ``issuer``.
+    from_directory: ClassVar[tuple[str, ...]] = ()
     domain: ClassVar[str] = utils.TEXT_DOMAIN  # gettext domain of the texts above
 
     def __init__(self) -> None:

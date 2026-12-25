@@ -9,10 +9,14 @@ Both are in the system-wide settings file (``pardus_connector/settings.py``)::
     [defaults wifi]
     server_name = wifi-radius.example.org
 
+    [defaults enrolled-certificate]
+    template = PardusMachine
+
     [locked]
     settings = server_name, ca_cert, check_server
 
-A default goes by the name of a connector's field. It fills in a new profile's
+A default goes by the name of a connector's field. One for a connector comes
+before one for a kind of network, and that before ``[defaults]`` (Q107). It fills in a new profile's
 form, where it can be changed, and never changes a stored profile. Everyone may
 read the file, so a default is never a secret or a private key.
 
@@ -66,7 +70,7 @@ class Presets:
         current = self._read()
         if current.problem is not None:
             return Defaults(problems=(current.problem,))
-        texts, values, locked, problems = _texts(current, kind), {}, set(), []
+        texts, values, locked, problems = _texts(current, kind, connector.name), {}, set(), []
         for f in filter(_can_have_default, connector.fields):
             try:
                 value = _typed(f, texts[f.name]) if f.name in texts else None
@@ -120,15 +124,22 @@ class Presets:
 
     def _mistakes(self, current: Settings) -> Iterable[settings.Message]:
         """The lines that don't count, each without its value: it could be a secret."""
-        path = utils.SETTINGS_FILE
-        fields: dict[str, list[Field]] = {}
-        for connector in self._connectors().values():
+        path, connectors = utils.SETTINGS_FILE, self._connectors()
+        all_fields: dict[str, list[Field]] = {}
+        for connector in connectors.values():
             for f in connector.fields:
-                fields.setdefault(f.name, []).append(f)
+                all_fields.setdefault(f.name, []).append(f)
         for section, texts in current.defaults.items():
+            fields, nobody = all_fields, "no installed connector has this setting"
+            whose = section.removeprefix(utils.DEFAULTS_SECTION).strip()
+            if whose and whose not in set(TargetKind):
+                if whose not in connectors:
+                    yield logging.WARNING, f"{path}: ignoring the section [{section}]: no connector named {whose} is installed"
+                    continue
+                fields, nobody = {f.name: [f] for f in connectors[whose].fields}, "this connector has no such setting"
             for name, text in texts.items():
                 if name not in fields:
-                    yield logging.WARNING, f"{path}: ignoring {name} in [{section}]: no installed connector has this setting"
+                    yield logging.WARNING, f"{path}: ignoring {name} in [{section}]: {nobody}"
                     continue
                 usable = [f for f in fields[name] if _can_have_default(f)]
                 if not usable:
@@ -138,19 +149,24 @@ class Presets:
                 elif text.strip() and usable[0].kind is FieldKind.FILE and not Path(text.strip()).is_file():
                     yield logging.WARNING, f"{path}: {name} in [{section}]: there is no such file"
         for name in current.locked:
-            if name not in fields:
+            if name not in all_fields:
                 yield logging.ERROR, f"{path}: can't lock {name}: no installed connector has this setting"
                 continue
-            has_own = any(_can_have_default(f) and f.default is not None for f in fields[name])
+            having = {key: f for key, c in connectors.items() for f in c.fields if f.name == name and _can_have_default(f)}
             for kind in TargetKind:
-                if not has_own and (name not in _texts(current, kind) or not any(map(_can_have_default, fields[name]))):
+                without = [key for key, f in having.items() if f.default is None and name not in _texts(current, kind, key)]
+                if len(without) == len(having):
                     yield logging.ERROR, f"{path}: {name} isn't locked for {kind.value} networks: it has no default there"
+                elif without:
+                    names = ", ".join(sorted(without))
+                    yield logging.WARNING, f"{path}: {name} isn't locked for {kind.value} networks with {names}: it has no default there"  # fmt: skip
 
 
-def _texts(current: Settings, kind: TargetKind) -> dict[str, str]:
-    """The defaults for one kind of network, as written. A blank one counts as none."""
+def _texts(current: Settings, kind: TargetKind, connector: str) -> dict[str, str]:
+    """The defaults for a connector on one kind of network, as written. A blank one counts as none."""
     found: dict[str, str] = {}
-    for section in (utils.DEFAULTS_SECTION, f"{utils.DEFAULTS_SECTION} {kind.value}"):
+    for whose in ("", kind.value, connector):  # the last one counts
+        section = f"{utils.DEFAULTS_SECTION} {whose}".strip()
         found |= {name: text.strip() for name, text in current.defaults.get(section, {}).items() if text.strip()}
     return found
 

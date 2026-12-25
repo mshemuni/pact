@@ -23,6 +23,7 @@ from pardus_connector.daemon import utils, wire
 from pardus_connector.daemon.access import Caller
 from pardus_connector.daemon.service import OpenFile, Service
 from pardus_connector.daemon.utils import Checker, Right
+from pardus_connector.enrollment.utils import Checker as EnrollmentChecker
 from pardus_connector.errors import InternalError, PardusConnectorError, TooManyRequests
 
 log = logging.getLogger(__name__)
@@ -126,6 +127,7 @@ class Server:
             "ListCertificates": self._list_certificates,
             "RenewCertificates": self._renew_certificates,
             "ClearCertificateRequest": self._clear_certificate_request,
+            "GetAuthorities": self._get_authorities,
             "GetDnsName": self._get_dns_name,
             "FixDnsName": self._fix_dns_name,
             "GetSambaPassword": self._get_samba_password,
@@ -302,6 +304,11 @@ class Server:
             caller, task, wire.unpack_outcome(outcome), bytes(certificate), request_id, reason
         )
         return GLib.Variant("()", ())
+
+    def _get_authorities(self, caller: Caller, controller: str) -> GLib.Variant:
+        if controller and not EnrollmentChecker.is_host_name(controller):
+            raise wire.BadRequest("the domain controller must be a host name")
+        return _dictionary(wire.pack_directory(self._service.authorities(caller, controller)))
 
     def _get_dns_name(self, caller: Caller) -> GLib.Variant:
         return _dictionary(wire.pack_dns_name(self._service.dns_name(caller)))

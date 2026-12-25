@@ -20,8 +20,12 @@ from pardus_connector.cli import utils
 from pardus_connector.cli.__main__ import run
 from pardus_connector.cli.agent import Agent
 from pardus_connector.cli.utils import Checker
-from pardus_connector.client import CertificateInfo, Client, ConnectorInfo, DnsName, ProfileInfo
+from pardus_connector.client import CertificateInfo, Client, Directory, DnsName, ProfileInfo
 from pardus_connector.connectors import Field, FieldKind, Problem, Scope
+from pardus_connector.connectors.ca import CA_FIELDS
+from pardus_connector.daemon import wire
+from pardus_connector.enrollment.authorities import Authority, CaCertificate, Template
+from pardus_connector.enrollment.utils import Obstacle
 from pardus_connector.errors import (
     AccessDenied,
     AuthenticationFailed,
@@ -29,6 +33,7 @@ from pardus_connector.errors import (
     DnsHostNameNotChanged,
     InvalidProfile,
     MachinePasswordNotChanged,
+    NoControllerAnswers,
     OnlyTheirOwn,
     ProfileNotFound,
     ServiceUnavailable,
@@ -57,12 +62,26 @@ class Colourful(Dummy):
         return None
 
 
+class FromCa(MachineOnly):
+    """Like the real connector whose certificate comes from the organization's CA, but it asks no CA."""
+
+    name = "from-ca"
+    fields = (*CA_FIELDS, Field("server_name", FieldKind.TEXT, "Server name"))
+    from_directory = tuple(field.name for field in CA_FIELDS)
+
+    def validate(self, settings):  # the issuer's certificate can be its content, for the daemon to store
+        return [p for p in super().validate(settings) if not (p.field == "issuer" and isinstance(settings.get("issuer"), bytes))]
+
+    def build(self, settings, scope):
+        return None
+
+
 class FakeClient:
     """Does what the daemon does, without a bus. ``own`` tells which profiles are the caller's."""
 
     def __init__(self, own=lambda profile: profile.user == ME):
         self.backend = FakeBackend()
-        self.store = Profiles(self.backend, {c.name: c for c in (Colourful, Dummy, MachineOnly)}, lambda *_: True)
+        self.store = Profiles(self.backend, {c.name: c for c in (Colourful, Dummy, FromCa, MachineOnly)}, lambda *_: True)
         self.own = own
         self.sent = []
         self.calls = []
@@ -75,6 +94,8 @@ class FakeClient:
         self.dns_fixes = 0
         self.samba = SambaCopy("PC1$", True, "domain/example.org", (SambaSetting("workgroup", "", "EXAMPLE"),))
         self.samba_fixes = 0
+        self.directory = Directory("dc1.example.org")  # what Active Directory has (#124)
+        self.asked = []  # the controllers that were asked for it
         self.presets = Presets(lambda: self.store.connectors)  # what an administrator set in SETTINGS_FILE (#128)
 
     def _called(self, what):
@@ -84,7 +105,7 @@ class FakeClient:
 
     def connectors(self):
         self._called("connectors")
-        return [ConnectorInfo(c.name, c.label, c.scopes, c.fields, c.domain, c.after_refusal) for c in self.store.connectors.values()]
+        return [wire.unpack_connector(wire.pack_connector(c)) for c in self.store.connectors.values()]
 
     def profiles(self):
         self._called("profiles")
@@ -144,6 +165,13 @@ class FakeClient:
     def clear_request(self, profile, user=""):
         self._called("clear_request")
         self.cleared.append((profile, user))
+
+    def authorities(self, controller=""):
+        self._called("authorities")
+        self.asked.append(controller)
+        if isinstance(self.directory, Exception):
+            raise self.directory
+        return self.directory
 
     def dns_name(self):
         self._called("dns_name")
@@ -1145,3 +1173,161 @@ def test_the_defaults_in_turkish(cli, client, administrator, monkeypatch):
     result = cli(*CREATE, "--secrets-stdin", **WITH_SECRET)
     assert result.code == 0 and "Sunucuyu doğrula (check_server): evet (kilitli)" in result.out
     assert "Set by" not in result.out
+
+
+# --- the CA from Active Directory (#124) -----------------------------------------------------------------------
+
+CREATE_FROM_CA = ("create", "pc", "--wired", "eno1", "--machine", "--connector", "from-ca", "--server-name", "radius")
+FOUND = """\
+Found in Active Directory, at dc1.example.org:
+  CA host (ca_host): ca1.example.org
+  CA name (ca_name): Example CA
+  Certificate template (template): Machine8021X
+  Domain controller (controller): dc1.example.org
+  Issuing CA's certificate (issuer): CN=Example CA, valid until 2030-01-01, SHA-256 AB:CD
+Whether this PC may use the template is only known for sure when it asks the CA.
+"""
+FROM_AD = {
+    "ca_host": "ca1.example.org", "ca_name": "Example CA", "template": "Machine8021X", "controller": "dc1.example.org",
+    "issuer": b"PEM\n",
+}  # fmt: skip
+
+
+def listed(host="ca1.example.org", name="Example CA", templates=("Machine8021X",)):
+    certificate = CaCertificate("CN=Example CA", "2030-01-01T12:00:00+00:00", "AB:CD", "PEM\n")
+    web = Template("Web", "Web Server", (Obstacle.NOT_FOR_COMPUTERS, Obstacle.NO_DNS_NAME))
+    return Authority(host, name, "", (certificate,), (*map(Template, templates), web))
+
+
+@pytest.fixture
+def forest(client, monkeypatch):
+    """Give Active Directory these CAs. A profile is checked and then only kept in ``client.sent``."""
+
+    def save(profile):
+        client._called("save")
+        if problems := client.store.check(profile):
+            raise InvalidProfile(problems, name=profile.name)
+        client.sent.append(profile)
+        return True
+
+    monkeypatch.setattr(client, "save", save)
+
+    def forest(*authorities):
+        client.directory = Directory("dc1.example.org", authorities)
+
+    return forest
+
+
+def test_create_takes_the_ca_from_active_directory(cli, client, forest):
+    forest(listed())
+    result = cli(*CREATE_FROM_CA, typed=["y"])
+    assert (result.code, result.out.startswith(FOUND)) == (0, True), result.err
+    assert "Use these settings?" in result.err
+    assert client.sent[0].settings == FROM_AD | {"server_name": "radius"}
+    assert client.asked == [""]
+
+
+def test_create_without_anybody_to_ask(cli, client, forest):
+    forest(listed())
+    result = cli(*CREATE_FROM_CA)
+    assert result.code == 2 and "use --yes" in result.err and result.out == FOUND
+    assert client.sent == []
+    assert cli(*CREATE_FROM_CA, "--yes").code == 0
+    assert client.sent[0].settings == FROM_AD | {"server_name": "radius"}
+
+
+def test_create_and_the_answer_is_no(cli, client, forest):
+    forest(listed())
+    result = cli(*CREATE_FROM_CA, typed=["n"])
+    assert result.code == 1 and "Nothing was stored" in result.err and client.sent == []
+
+
+def test_create_with_two_cas_and_two_templates(cli, client, forest):
+    forest(listed(), listed("ca2.example.org", "Örnek CA", ("Machine8021X", "Other")))
+    result = cli(*CREATE_FROM_CA, "--yes")
+    assert result.code == 2 and "choose with --ca-name: 'Example CA', 'Örnek CA'." in result.err
+    result = cli(*CREATE_FROM_CA, "--yes", "--ca-name", "Örnek CA")
+    assert result.code == 2 and "choose with --template: Machine8021X, Other." in result.err
+    assert client.sent == []
+    assert cli(*CREATE_FROM_CA, "--yes", "--ca-name", "Örnek CA", "--template", "Other").code == 0
+    assert (client.sent[0].settings["ca_host"], client.sent[0].settings["template"]) == ("ca2.example.org", "Other")
+
+
+def test_nothing_is_looked_up_when_all_is_given(cli, client, forest, administrator, tmp_path):
+    options = ["--ca-host", "h", "--ca-name", "n", "--template", "t", "--controller", "dc7", "--issuer", str(tmp_path / "ca.pem")]
+    assert cli(*CREATE_FROM_CA, *options).code == 0
+    administrator("[defaults from-ca]\nca_host = h\nca_name = n\ntemplate = t\ncontroller = dc7\nissuer = {ca}\n")
+    assert cli("create", "pc2", *CREATE_FROM_CA[2:]).code == 0
+    assert client.asked == [] and client.sent[0].settings == client.sent[1].settings
+
+
+def test_a_default_comes_before_active_directory(cli, client, forest, administrator):
+    forest(listed(), listed("ca2.example.org", "Second CA"))
+    administrator("[defaults]\nca_name = Second CA\ncontroller = dc7.example.org\n[locked]\nsettings = ca_name\n")
+    result = cli(*CREATE_FROM_CA, "--yes")
+    assert result.code == 0 and "(ca_name)" not in result.out.partition("Found in Active Directory")[2]
+    assert client.asked == ["dc7.example.org"]
+    assert (client.sent[0].settings["ca_host"], client.sent[0].settings["ca_name"]) == ("ca2.example.org", "Second CA")
+
+
+def test_the_settings_can_still_be_typed_in(cli, client, forest, tmp_path):
+    (tmp_path / "ca.pem").write_bytes(b"the CA")
+    typed = ["ca9", "My CA", "Mine", "dc9", str(tmp_path / "ca.pem")]
+    client.directory = NoControllerAnswers(domain="example.org")
+    result = cli(*CREATE_FROM_CA, typed=typed)
+    assert result.code == 0 and "couldn't be looked up: " in result.err
+    assert (client.sent[0].settings["ca_host"], client.sent[0].settings["template"]) == ("ca9", "Mine")
+    forest(listed(templates=()))  # none that fits
+    result = cli(*CREATE_FROM_CA, typed=typed)
+    assert result.code == 0 and "lists no CA that fits" in result.err
+    result = cli(*CREATE_FROM_CA)
+    assert result.code == 1 and "ca_host: required" in result.err and len(client.sent) == 2  # the daemon says what is missing
+
+
+def test_a_controller_that_is_no_host_name(cli, client, forest):
+    for command in ((*CREATE_FROM_CA, "--controller", "dc 1"), ("certificate", "authorities", "--controller", "dc 1")):
+        result = cli(*command)
+        assert result.code == 2 and "must be a host name" in result.err
+    assert client.asked == []
+
+
+def test_change_looks_up_only_what_is_missing(cli, client, forest, monkeypatch, tmp_path):
+    forest(listed())
+    (tmp_path / "copy.pem").write_bytes(b"the CA")
+    settings = FROM_AD | {"issuer": str(tmp_path / "copy.pem"), "server_name": "radius"}
+    stored = Profile(name="pc", target=Target.wired("eno1"), scope=Scope.MACHINE, user=None, connector="from-ca", settings=settings)  # fmt: skip
+    monkeypatch.setattr(client, "read", lambda name: stored)
+    assert cli("change", "pc", "--server-name", "other").code == 0
+    assert client.asked == [] and client.sent[0].settings == {**stored.settings, "server_name": "other"}
+    assert cli("change", "pc", "--clear", "ca_host", "--clear", "issuer", "--yes").code == 0
+    assert client.asked == ["dc1.example.org"] and client.sent[1].settings == FROM_AD | {"server_name": "radius"}
+
+
+def test_certificate_authorities(cli, client, forest):
+    result = cli("certificate", "authorities")
+    assert (result.code, result.out.splitlines()[1]) == (0, "Active Directory lists no certification authority, or this PC may not see it.")  # fmt: skip
+    forest(listed(), listed("ca2.example.org", "Örnek CA", ()))
+    lines = cli("certificate", "authorities", "--controller", "dc1").out.splitlines()
+    assert client.asked == ["", "dc1"]
+    assert lines == [
+        "Domain controller: dc1.example.org",
+        "",
+        "Example CA",
+        "  Host: ca1.example.org",
+        "  Certificate: CN=Example CA, valid until 2030-01-01, SHA-256 AB:CD",
+        "  Template: Machine8021X",
+        "",
+        "Örnek CA",
+        "  Host: ca2.example.org",
+        "  Certificate: CN=Example CA, valid until 2030-01-01, SHA-256 AB:CD",
+        "  Template: none is for logging a computer in to a network",
+        "",
+        "Whether this PC may use a template is only known for sure when it asks the CA.",
+    ]
+    assert "  Doesn't fit: Web (Web Server): it isn't for computers; the certificate doesn't get this PC's DNS name from Active Directory" in cli("certificate", "authorities", "--all").out  # fmt: skip
+
+
+def test_certificate_authorities_that_cant_be_read(cli, client):
+    client.directory = NoControllerAnswers(domain="example.org")
+    result = cli("certificate", "authorities")
+    assert result.code == 1 and "example.org" in result.err

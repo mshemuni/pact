@@ -896,6 +896,44 @@ def test_the_dns_name_arrives_as_it_is(client, daemon, allowed, monkeypatch):
     assert client.fix_dns_name() is True
 
 
+# --- the certification authorities in Active Directory (#124) -----------------------------------------
+
+
+def test_the_authorities_arrive_as_they_are(client, daemon, allowed, monkeypatch):
+    from pardus_connector.enrollment.authorities import Authority, CaCertificate, Directory, Template
+    from pardus_connector.enrollment.utils import Obstacle
+
+    templates = (Template("Machine8021X", "Kablolu ağ"), Template("Web", obstacles=(Obstacle.NO_DNS_NAME, Obstacle.UNKNOWN)))
+    certificate = CaCertificate("CN=Örnek CA", "2030-01-01T00:00:00+00:00", "AB:CD", "-----BEGIN CERTIFICATE-----\n")
+    found = Directory("dc1.example.org", (Authority("ca1.example.org", "Örnek CA", "", (certificate,), templates), Authority("ca2", "B")))
+    asked = []
+    monkeypatch.setattr(daemon.service, "_look_up", lambda controller: asked.append(controller) or found)
+    with pytest.raises(AccessDenied):
+        client.authorities()
+    assert asked == []
+    allowed.add(Right.ALL)
+    assert client.authorities() == client.authorities("dc1.example.org") == found
+    assert asked == ["", "dc1.example.org"]
+    monkeypatch.setattr(daemon.service, "_look_up", lambda controller: Directory("dc1.example.org"))
+    assert client.authorities() == Directory("dc1.example.org")
+
+
+@pytest.mark.parametrize("controller", ["dc1 -x", "-H", "ldap://dc1", "dc1\n", "x" * 300])
+def test_a_strange_controller_is_never_asked(daemon, allowed, connect, monkeypatch, controller):
+    allowed.add(Right.ALL)
+    monkeypatch.setattr(daemon.service, "_look_up", lambda controller: pytest.fail("asked"))
+    name, _ = raw(connect(), "GetAuthorities", GLib.Variant("(s)", (controller,)))
+    assert name == daemon_utils.INVALID_ARGS
+
+
+def test_a_file_can_be_given_by_its_content(client, daemon):
+    """The CA's certificate from Active Directory isn't a file of the user's (#124)."""
+    client.save(make(ca_cert=b"from the directory" * 1000))
+    copy = Path(client.read("office").settings["ca_cert"])
+    assert copy.read_bytes() == b"from the directory" * 1000
+    assert (copy.suffix, copy.is_relative_to(utils.FILES_DIR)) == (".pem", True)
+
+
 # --- Samba's copy of the machine's password (#109) ----------------------------------------------------
 
 

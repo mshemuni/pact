@@ -115,6 +115,25 @@ def test_every_kind_of_field(presets, write, caplog):
     assert logged(caplog) == []  # each line counts for some connector
 
 
+def test_a_default_for_one_connector_comes_first(presets, write, caplog):
+    """Q107: then the one for the kind of network, then the one for all."""
+    write("[defaults keyed]\nidentity = key\n[defaults wifi]\nidentity = wifi\nretries = 5\n[defaults]\nidentity = pc\n")
+    assert presets.get(Keyed, WIRED).values == {"identity": "key"}
+    assert presets.get(Keyed, WIFI).values == {"identity": "key", "retries": 5}
+    assert presets.get(Dummy, WIFI).values == {"identity": "wifi", "retries": 5}
+    assert presets.get(Dummy, WIRED).values == {"identity": "pc"}
+    assert logged(caplog) == []
+
+
+def test_a_section_for_a_connector_that_isnt_there(presets, write, caplog):
+    write("[defaults bluetooth]\nidentity = pc\n[defaults keyed]\ncolour = red\nidentity = key\n")
+    assert presets.get(Dummy, WIRED) == Defaults()
+    assert presets.get(Keyed, WIRED).values == {"identity": "key"}
+    first, second = logged(caplog)
+    assert "ignoring the section [defaults bluetooth]: no connector named bluetooth is installed" in first
+    assert "ignoring colour in [defaults keyed]: this connector has no such setting" in second
+
+
 def test_a_blank_default_is_none(presets, write, caplog):
     write("[defaults]\nidentity = pc\nretries =\n[defaults wifi]\nidentity =\n")
     assert presets.get(Dummy, WIFI) == presets.get(Dummy, WIRED) == Defaults({"identity": "pc"})
@@ -229,6 +248,15 @@ def test_a_lock_for_one_kind_of_network_only(presets, write, caplog):
     assert locked(presets, {"identity": "x"}, WIRED) == []
     assert locked(presets, {"identity": "x"}, WIFI) == ["identity"]
     assert ["isn't locked for wired networks" in line for line in logged(caplog)] == [True]
+
+
+def test_a_lock_with_a_default_for_one_connector_only(presets, write, caplog):
+    write("[defaults keyed]\nidentity = key\n[locked]\nsettings = identity\n")
+    assert locked(presets, {"identity": "x"}, connector=Keyed) == ["identity"]
+    assert locked(presets, {"identity": "x"}, connector=Dummy) == []
+    names = "networks with dummy: it has no default there"
+    messages = [line for line in logged(caplog) if "isn't locked" in line]
+    assert [names in line for line in messages] == [True, True]  # cable and Wi-Fi
 
 
 def test_a_lock_of_something_unknown(presets, write, caplog):

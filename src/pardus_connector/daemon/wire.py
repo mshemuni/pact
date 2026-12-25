@@ -9,6 +9,7 @@ Turning the plain values into D-Bus ones needs PyGObject, which is imported
 only then: the rest of pardus-connector, and most tests, work without it.
 """
 
+import dataclasses
 import enum
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -21,8 +22,9 @@ from pardus_connector.connectors import Connector, Field, Problem
 from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.daemon import utils
 from pardus_connector.daemon.utils import ERROR_PREFIX, Checker
+from pardus_connector.enrollment.authorities import Authority, CaCertificate, Directory, Template
 from pardus_connector.enrollment.dns_name import DnsName
-from pardus_connector.enrollment.utils import Outcome, Trouble
+from pardus_connector.enrollment.utils import Obstacle, Outcome, Trouble
 from pardus_connector.errors import InvalidProfile, PardusConnectorError
 from pardus_connector.i18n import N_, translate
 from pardus_connector.presets import Defaults
@@ -52,6 +54,7 @@ class ConnectorInfo:
     fields: tuple[Field, ...]
     domain: str  # the gettext domain of the label and of the fields' texts
     after_refusal: str = ""  # English, with {profile}; see Connector.after_refusal
+    from_directory: tuple[str, ...] = ()  # the fields that Active Directory may know; see Connector.from_directory
 
     def text(self, text: str, language: str | None = None) -> str:
         """One of the connector's texts, such as its label or a field's help, in ``language``."""
@@ -65,6 +68,7 @@ def pack_connector(connector: type[Connector]) -> Plain:
         "scopes": sorted(scope.value for scope in connector.scopes),
         "domain": connector.domain,
         "after_refusal": connector.after_refusal,
+        "from_directory": list(connector.from_directory),
         "fields": [_pack_field(field) for field in connector.fields],
     }
 
@@ -91,7 +95,9 @@ def unpack_connector(plain: Plain) -> ConnectorInfo:
         for field in plain["fields"]
     )
     scopes = frozenset(Scope(scope) for scope in plain["scopes"])
-    return ConnectorInfo(plain["name"], plain["label"], scopes, fields, plain["domain"], plain["after_refusal"])
+    return ConnectorInfo(
+        plain["name"], plain["label"], scopes, fields, plain["domain"], plain["after_refusal"], tuple(plain["from_directory"])
+    )
 
 
 def pack_defaults(defaults: Defaults) -> Plain:
@@ -321,6 +327,39 @@ def pack_samba_copy(copy: SambaCopy) -> Plain:
 def unpack_samba_copy(plain: Plain) -> SambaCopy:
     settings = tuple(SambaSetting(each["name"], each["found"], each["expected"]) for each in plain["settings"])
     return SambaCopy(plain["account"], plain["password"], plain["section"], settings)
+
+
+def pack_directory(directory: Directory) -> Plain:
+    return {
+        "controller": directory.controller,
+        "authorities": [
+            {
+                "host": each.host,
+                "name": each.name,
+                "label": each.label,
+                "certificates": [dataclasses.asdict(certificate) for certificate in each.certificates],
+                "templates": [
+                    {"name": template.name, "label": template.label, "obstacles": [str(item) for item in template.obstacles]}
+                    for template in each.templates
+                ],
+            }
+            for each in directory.authorities
+        ],
+    }
+
+
+def unpack_directory(plain: Plain) -> Directory:
+    return Directory(plain["controller"], tuple(
+        Authority(
+            each["host"], each["name"], each["label"],
+            tuple(CaCertificate(**certificate) for certificate in each["certificates"]),
+            tuple(
+                Template(template["name"], template["label"], tuple(Obstacle(item) for item in template["obstacles"]))
+                for template in each["templates"]
+            ),
+        )
+        for each in plain["authorities"]
+    ))  # fmt: skip
 
 
 # --- problems and errors ------------------------------------------------------------------

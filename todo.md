@@ -83,7 +83,7 @@ What it does:
   - an authentication timeout.
 
   Wi-Fi uses WPA-EAP (RSN) and can pin the trusted root CAs by SHA-1 fingerprint.
-- **Group Policy (GPO):** the pilot reads none. Its notes tell an administrator to copy the trusted roots for cable and Wi-Fi out of the organization's Windows policies by hand. The CA, the template and the domain controller are typed into the INI file (#124, #125).
+- **Group Policy (GPO):** the pilot reads none. Its notes tell an administrator to copy the trusted roots for cable and Wi-Fi out of the organization's Windows policies by hand. The CA, the template and the domain controller are typed into its INI file; pardus-connector looks them up (#124, #125).
 - **Commands:**
   - `check`: read-only;
   - `apply`;
@@ -343,10 +343,19 @@ SCEP and EST are standard ways to request a certificate, mostly from CAs other t
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
   - **Decided (Q97):** EST (#120) and SCEP (#121) are connectors of their own, next to `enrolled-certificate`, so that a form has only the settings that count.
   - **Decided (Q98):** the password for such a server stays on the PC, readable only by root, so that the PC can get a new certificate by itself even after the old one has expired. Where it is kept is in 2.6. That has two limits (found 2026-12-25): with an expired certificate the PC must reach the server without 802.1X, such as over another network, and the server must take the same password again. The SCEP service of AD CS (NDES) by default takes one for a single request, within 60 minutes; its setting `UseSinglePassword` changes that.
-- **Settings from the domain:** an administrator types the CA, the template and the domain controller today, and brings the certificates as files. Three issues are to change that:
-  - **From AD (#124):** AD CS lists its CAs in AD, with their host, name, certificate and templates. The machine's ticket and `ldapsearch` should be enough to read them (Proposed).
+- **Settings from the domain:** before #124, an administrator typed the CA, the template and the domain controller, and brought the certificates as files. Three issues change that:
+  - **From AD (#124):** AD CS lists its CAs in AD, with their host, name, certificate and templates. The machine's ticket and `ldapsearch` are enough to read them (tried with Samba's AD in the lab). Built for `enrolled-certificate`; a user's certificate (`domain-login`) still needs its settings typed in or among the defaults.
     - **Decided (Q101):** pardus-connector looks them up once, when an administrator creates or changes a profile. They see what was found, and it is stored in the profile. If the organization moves its CA, somebody has to change the profile.
     - Proposed: a default in pardus-connector's settings file (2.6) comes before what AD says, and AD fills in what the file leaves out.
+    - **Proposed (#124's implementation, Claude's choices):**
+      - The controllers come from DNS. The first one that answers is asked, whichever site it is in, or only the one that was given. It says itself where the forest's configuration is, so a PC in a child domain finds the CAs too.
+      - Everything is read over a connection that Kerberos signs and encrypts, or not at all. So the issuing CA's certificate can be taken from there. It is shown with its subject, end date and SHA-256 fingerprint. Of several, all that are valid today are stored.
+      - A template fits if it is for computers, allows client authentication, takes the DNS name from AD and needs nobody else's signature. Whether this PC may use it shows only when the CA is asked, and the texts say so. A template's larger minimum key size isn't taken over.
+      - With one CA and one template that fit, they are proposed. With more, nothing is chosen, and the person gives the option. A CA without a fitting template doesn't count. What was given, or is a default, always wins and narrows the choice.
+      - AD doesn't tell "there is no CA" from "this PC may not see it", so the text names both. No controller that answers, and a controller that can't be read, are told apart from that.
+      - Only `kinit` and `ldapsearch` run as processes of their own, each with a time limit, instead of the whole lookup as #124 says. After 60 seconds no other controller is tried.
+      - The machine's keytab is needed, as for the certificate itself. A PC that joined with winbind and has no keytab can't look anything up, nor request a certificate.
+    - **Tried in a copy of the lab (2026-12-25)**, with entries like those of AD CS added to Samba's AD: on an SSSD join and a winbind join, `create` with only the RADIUS server's name and CA made a profile that got its certificate and logged in. With two CAs, and with two templates, nothing was chosen. A profile from before read the same and still connected. Not tried: a real AD CS, and a forest with a child domain.
   - **From Group Policy (#125 reads the policies, #129 makes the profiles):** the wired and wireless policies have the EAP method, the trusted roots, the server name and the Wi-Fi's name. The auto-enrollment policy only tells a PC to request a certificate by itself; the request still goes to the CA, as today.
     - **Decided (Q102):** pardus-connector does with the policies what Windows does: it creates and updates the profiles by itself, and nobody has to do anything on the PC. So a mistake in a policy, or in reading it, reaches every PC.
     - What Windows does, by Microsoft's documentation (looked up 2026-12-25): it reads the policies again about every 90 minutes, plus up to 30. Wi-Fi profiles from a policy are read-only and always come before the PC's and the users' own. Not found there: the same for cable, and what becomes of a profile once its policy is gone.
@@ -526,6 +535,7 @@ So:
   - `nmcli` looks for Wi-Fi networks again if its list is older than 30 seconds. How long that takes on a real Wi-Fi card isn't measured.
   - **Tried on a copy of the Pardus 25 VM (2026-12-25):** another ordinary user's program got the signal when `alice` created a profile, when the network refused a login, and about 6 seconds after a cable was pulled out, which is when NetworkManager itself reports it. `ListNetworks` gave the cables and a simulated Wi-Fi network with 802.1X. A real Wi-Fi card hasn't been tried.
 - **Proposed (#128's implementation, Claude's choices):** *the method `GetDefaults`* takes a connector and a kind of network (`wired` or `wifi`). It gives the values for a new profile's form, the names of the locked settings, and what is wrong if no profile can be saved now. Everyone may call it, as everyone may read the file. A problem from `CheckProfile` or `SaveProfile` has `locked` when the setting only differs from a locked value, so front ends can tell it from a real one.
+- **Proposed (#124's implementation, Claude's choices):** *the method `GetAuthorities`* takes a domain controller, or an empty text for whichever answers, and gives the CAs in AD with their certificates and templates. Only administrators may call it, because it uses the machine's ticket. It changes nothing, and no change waits for it. `ListConnectors` says which of a connector's settings can be filled in from there. What is taken, and when somebody has to choose, is in `frontends/authorities.py`, the same for the CLI, the TUI and the GUI.
 - **Decided (Q34): Gio/GDBus through PyGObject**, in the daemon, CLI, TUI and GUI. It's already a dependency (`python3-gi`, `gir1.2-glib-2.0`), so pardus-connector needs no D-Bus library of its own. The Textual TUI makes its D-Bus calls from Textual worker threads.
 
 ### 2.5 Package layout
@@ -541,12 +551,14 @@ pardus_connector/
   daemon/         root service + API: access.py (who may do what), service.py, bus.py, wire.py,
                   screen.py (who is at the screen), switching.py
   client.py       how the CLI, TUI and GUI talk to the daemon
-  enrollment/     asks a CA for certificates: the machine's (machine.py) and users' (user.py)
+  enrollment/     asks a CA for certificates: the machine's (machine.py) and users' (user.py); finds the domain
+                  controllers in DNS (controllers.py) and the CAs in Active Directory (authorities.py, #124)
   user_enrollment.py   asks the CA for a user's certificate, in their own session (#116)
   login_hook.py   gives the daemon the password of a domain login; PAM runs it (#113)
   upgrade.py      takes over what `pact` 0.1.0 left; only the package's `postinst` runs it
   frontends/      what the CLI, TUI and GUI share, without Click (#117): texts.py (what networks, owners and
-                  statuses are called), fields.py (typed text to a setting's value), notices.py (warnings)
+                  statuses are called), fields.py (typed text to a setting's value), notices.py (warnings),
+                  authorities.py (a profile's CA from what Active Directory lists)
   cli/            the command `pardus-connector`: commands.py, settings.py (options from the connectors' fields),
                   app.py (client, printing), agent.py (password prompt in a terminal)
   tui/
@@ -591,7 +603,9 @@ The answers below were given by approving the drafted issues with the defaults p
   - Proposed: it is the same file as for the cable prefix, `/etc/pardus-connector/pardus-connector.ini`, with the sections `[defaults]`, `[defaults wired]` and `[defaults wifi]`, because the pilot has a RADIUS server name and roots of its own for Wi-Fi. A default never holds a secret or a private key, because everyone may read the file.
   - Proposed: a profile stores the value it was saved with. So a new default changes what the forms show, never an existing profile. `pardus-connector create` uses the defaults too, and shows them.
   - **Proposed (#128's implementation, Claude's choices):** a default goes by the setting's name, for every connector that has it. A blank one counts as none. One for a secret or a private key, or one that doesn't fit the setting, is logged without its value and ignored. A file's default is its whole path, and a missing file is logged. The log says it once, until something else is wrong.
-  - Found with #128: `domain-login` takes a file that names a CA as the wish for certificates, and then also needs `issuer`. `credentials = password` among the defaults avoids that. A machine's and a user's certificate normally have different templates, but `template` can have only one default ([Q107](#open-questions)).
+  - Found with #128: `domain-login` takes a file that names a CA as the wish for certificates, and then also needs `issuer`. `credentials = password` among the defaults avoids that.
+  - **Decided (Q107):** a connector can have a section of its own too, such as `[defaults domain-login]`, which comes before the others. A machine's and a user's certificate normally have different templates, and so each can have its default. Built with #124.
+  - Proposed (Claude's choices for Q107): the order is `[defaults <connector>]`, then `[defaults wired]` or `[defaults wifi]`, then `[defaults]`. There is no section for a connector on one kind of network. A section for a connector that isn't installed, or a setting that it doesn't have, is logged and ignored. A lock counts for the connectors that have a default, and the log names those that have none.
 - **Locked settings — Proposed (the user's idea, 2026-12-25: "We might need another settings were the admin locks the change to default address"):** the same file can also lock a setting to its default. The form shows it, but nobody can change it there.
   - Why it makes sense: ordinary users create their own profiles without an administrator (Q51), and can turn off the check of the RADIUS server there today. A fake access point can then capture their password (1.5). With `check_server`, `server_name` and `ca_cert` locked, pardus-connector doesn't let them. It can't stop a connection that somebody makes in NetworkManager itself.
   - Proposed: the daemon enforces it when a profile is saved, because a lock only in the forms could be passed by with the CLI or over D-Bus. It counts for administrators too: they change the file instead.
@@ -844,7 +858,7 @@ If the tests fail, stop and report instead of merging.
   - First what the forms need:
   - [x] #117 Front ends: what the GUI and the TUI both need (networks to choose from, a signal for changes, shared parts of the CLI) (2026-12-25)
   - [x] #128 Defaults for the forms, and settings that an administrator locks (2.6) (2026-12-25)
-  - [ ] #124 Find the CA, the template and the domain controller in Active Directory (the forms of #118 and #119 use it, and #128's defaults come before it)
+  - [x] #124 Find the CA, the template and the domain controller in Active Directory (the forms of #118 and #119 use it, and #128's defaults come before it) (2026-12-25)
   - Then the front ends:
   - [ ] #118 GUI: a window for the profiles (needs #117 and #128). It also leaves room for profiles that can't be changed on the PC, as #129 makes them
   - [ ] #119 TUI: the profiles in a full-screen terminal (needs #117 and #128)
@@ -866,7 +880,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Connector `DirectoryService` (#108)
 - [x] Connector `SingleSignOn`: it became two, `enrolled-certificate` (#63) and `domain-login` (#113)
 - [ ] Certificate enrollment sources: EST (#120) and SCEP (#121). AD CS (#62) and renewal (#63) are done
-- [ ] Settings from the domain instead of typing them: from AD (#124) and from Group Policy (#125)
+- [ ] Settings from the domain instead of typing them: from Group Policy (#125). From AD (#124) is done
 - [ ] Create and update the profiles from Group Policy, as Windows does (#129, Q102)
 - [x] Defaults for the forms, and locked settings (#128, 2.6). Before the GUI and the TUI
 - [ ] Delete users' expired certificates (#130, Q103)
@@ -897,11 +911,7 @@ If the tests fail, stop and report instead of merging.
 
 Numbers are never reused. An answered question leaves this table and gets a History line.
 
-| # | Question | Options |
-|---|----------|---------|
-| Q107 | A machine's certificate (`enrolled-certificate`) and users' certificates (`domain-login`) normally have different templates, but the settings file can have only one default for `template`. How can it have both? (#128) | (a) sections for a connector too, such as `[defaults domain-login]`, which come before the others *(Claude's recommendation)*; (b) not at all: the file has the template of one of them, and whoever creates the other profile gives `--template`; (c) wait for #124, which looks up the templates in AD. |
-
-The next number is Q108.
+There are none now. The next number is Q108.
 
 ---
 
@@ -909,6 +919,8 @@ The next number is Q108.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-25**: Wrote #124: the CA, the template, the domain controller and the issuing CA's certificate come from Active Directory when an administrator creates or changes an `enrolled-certificate` profile. New are the method `GetAuthorities` and `pardus-connector certificate authorities`. The choices Claude made are marked Proposed in 1.6 and 2.4. Tried in a copy of the lab, on an SSSD and a winbind join.
+- **2026-12-25**: Answered Q107 with option (a): a connector can have its own section of defaults, such as `[defaults domain-login]`, which comes before the others. Built together with #124, as the user asked for both at once.
 - **2026-12-25**: Wrote #128: defaults for new profiles and locked settings in the settings file, the method `GetDefaults`, and both in the CLI. The daemon enforces the locks. An IP address for the CA's host or the domain controller is now refused when a profile is saved, after a trial with a Samba domain. The choices Claude made are marked Proposed in 2.4 and 2.6. Tried on a copy of the Pardus 25 VM. Opened Q107.
 - **2026-12-25**: Wrote #117: the signal `Changed`, the method `ListNetworks`, and the package `frontends/` with what the CLI, the TUI and the GUI share. The CLI's output stays the same. The choices Claude made are marked Proposed in 2.4. Tried on a copy of the Pardus 25 VM.
 - **2026-12-25**: The user confirmed the order of the next issues that Claude recommended: first what the forms need (#117, #128, #124), then the GUI and the TUI (#118, #119), then the rest (#130, #122, #125, #129, #120, #121).

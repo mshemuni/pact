@@ -83,6 +83,19 @@ TELL_AGAIN = (1, 4, 10)
 SHELL_TIMED_OUT = 124
 SHELL_NOT_STARTED = 127
 
+# Looking up the CAs in Active Directory (pardus_connector/enrollment/authorities.py): where they and their templates
+# are (MS-WCCE 2.2.2.11, MS-CRTD), and seconds after which no other domain controller is tried.
+ENROLLMENT_SERVICES = "CN=Enrollment Services,CN=Public Key Services,CN=Services,{configuration}"
+CERTIFICATE_TEMPLATES = "CN=Certificate Templates,CN=Public Key Services,CN=Services,{configuration}"
+LOOKUP_TIMEOUT = 60
+# The exit status of ldapsearch when the place to search doesn't exist (RFC 4511: noSuchObject).
+LDAP_NO_SUCH_OBJECT = 32
+# In a template's flags: it is for computers (MS-CRTD 2.4), and the CA takes the DNS name from the computer account
+# (2.28). And the purposes that allow logging in: client authentication, or any.
+TEMPLATE_FOR_MACHINES = 0x40
+TEMPLATE_DNS_NAME = 0x08000000
+CLIENT_AUTHENTICATION = ("1.3.6.1.5.5.7.3.2", "2.5.29.37.0")
+
 # RFC 4515: the characters with a meaning in an LDAP filter, and how they are escaped.
 LDAP_FILTER_ESCAPES = str.maketrans({c: f"\\{ord(c):02x}" for c in "\\*()\0"})
 
@@ -96,6 +109,16 @@ class Outcome(enum.StrEnum):
     REFUSED = "refused"
     WAITING = "waiting"  # for a person's approval
     UNCLEAR = "unclear"  # it may have issued a certificate
+
+
+class Obstacle(enum.StrEnum):
+    """Why a machine can't use a certificate template to log in to a network (pardus_connector/enrollment/authorities.py)."""
+
+    NOT_FOR_COMPUTERS = "not-for-computers"
+    NO_CLIENT_AUTHENTICATION = "no-client-authentication"
+    NO_DNS_NAME = "no-dns-name"  # the CA doesn't put the computer account's DNS name into the certificate
+    NEEDS_SIGNATURE = "needs-signature"  # of somebody else, such as an enrollment agent
+    UNKNOWN = "unknown"  # the CA offers it, but Active Directory has no such template
 
 
 class Trouble(enum.StrEnum):

@@ -7,6 +7,8 @@ when a command is made.
 import dataclasses
 import os
 import pwd
+import shlex
+from collections.abc import Mapping
 
 import click
 
@@ -17,11 +19,12 @@ from pardus_connector.backends.utils import State
 from pardus_connector.cli import utils
 from pardus_connector.cli.app import App
 from pardus_connector.cli.settings import Command, SettingsCommand, ask, describe, given, secrets
-from pardus_connector.client import ConnectorInfo, Defaults, ProfileInfo
+from pardus_connector.client import ConnectorInfo, Defaults, Directory, ProfileInfo
 from pardus_connector.connectors import Connector, Problem
 from pardus_connector.connectors.utils import Scope
 from pardus_connector.enrollment import utils as enrollment_utils
 from pardus_connector.errors import InvalidProfile, NoCertificateRequest, PardusConnectorError, ProfileNotFound
+from pardus_connector.frontends import authorities
 from pardus_connector.frontends import fields as shared_fields
 from pardus_connector.frontends import notices
 from pardus_connector.frontends import utils as frontends_utils
@@ -147,6 +150,7 @@ def build(app: App) -> click.Group:
                 click.option("--any-user", is_flag=True, help=_(N_("The profile is for every user without one of their own."))),
                 click.option("--connector", metavar=_(N_("CONNECTOR")), help=_(N_("The way to authenticate; `pardus-connector connectors` lists them."))),
                 click.option("--secrets-stdin", is_flag=True, help=_(N_("Read secrets from standard input, as SETTING=VALUE lines."))),
+                click.option("--yes", is_flag=True, help=_(N_("Take what Active Directory has for the CA's missing settings without asking."))),
             ]
         ):  # fmt: skip
             function = option(function)
@@ -159,7 +163,7 @@ def build(app: App) -> click.Group:
     )  # fmt: skip
     @name
     @profile_options
-    def create(name: str, connector: str | None, secrets_stdin: bool, **options: object) -> None:
+    def create(name: str, connector: str | None, secrets_stdin: bool, yes: bool, **options: object) -> None:
         target, owner = _target(app, options), _owner(app, options)
         if target is None:
             raise click.UsageError(_(N_("give the network with --wired or --wifi")))
@@ -173,11 +177,9 @@ def build(app: App) -> click.Group:
         settings = given(app, info, options)
         defaults = _defaults(app, info, target, name)
         taken = {key: value for key, value in defaults.values.items() if key not in settings}
-        if taken:
-            app.say(N_("Set by an administrator, for new profiles:"))
-            for line in notices.from_administrator(app.texts, info, defaults, taken):
-                app.echo(f"  {line}")
+        _say_defaults(app, info, defaults, taken)
         settings = taken | settings | secrets(app, info, options, secrets_stdin)
+        settings |= _looked_up(app, info, settings, yes)
         if app.terminal:
             for field in info.fields:
                 if field.required and Connector.is_missing(settings.get(field.name)):
@@ -208,7 +210,7 @@ def build(app: App) -> click.Group:
         "--clear", metavar=_(N_("SETTING")), multiple=True,
         help=_(N_("Remove an optional setting, such as server_name. Can be given more than once.")),
     )  # fmt: skip
-    def change(name: str, connector: str | None, secrets_stdin: bool, clear: tuple[str, ...], **options: object) -> None:
+    def change(name: str, connector: str | None, secrets_stdin: bool, yes: bool, clear: tuple[str, ...], **options: object) -> None:  # fmt: skip
         target, owner = _target(app, options), _owner(app, options)
         settings_given = any(value is not None and value is not False for value in options.values())
         if not (target or owner or connector or secrets_stdin or clear or settings_given):
@@ -234,6 +236,7 @@ def build(app: App) -> click.Group:
             name=name, target=target or old.target, scope=scope, user=user, connector=info.name, settings=settings
         )
         profile = _locked(app, info, profile, defaults, {*new, *clear})
+        profile = _completed_from_directory(app, info, profile, defaults, yes)
         profile = _complete(app, info, profile)
         changed = app.change(app.client.save, profile)
         app.say(N_("Changed profile {name}.") if changed else N_("Profile {name} was already like this."), name=name)
@@ -314,6 +317,27 @@ def build(app: App) -> click.Group:
             app.say(N_("No certificate needs to be renewed yet."))
         if users:
             app.say(N_("The certificates of users are renewed while their user is at the screen and the domain can be reached."))
+
+    @certificate.command(
+        "authorities", cls=Command, app=app, options_metavar=metavar,
+        help=_(N_("List the certification authorities in Active Directory, with the templates for logging a computer in to a network.")),
+    )  # fmt: skip
+    @click.option("--all", "everything", is_flag=True, help=_(N_("Also list the templates that don't fit, and why.")))
+    @click.option("--controller", metavar=_(N_("HOST")), default="", help=_(N_("Ask this domain controller. Without it, the first one that answers is asked.")))  # fmt: skip
+    def list_authorities(everything: bool, controller: str) -> None:
+        directory = _directory(app, controller)
+        app.say(N_("Domain controller: {controller}"), controller=directory.controller)
+        if not directory.authorities:
+            app.say(N_("Active Directory lists no certification authority, or this PC may not see it."))
+            return
+        for item in directory.authorities:
+            title, lines = authorities.authority(app.texts, item, everything)
+            app.echo("")
+            app.echo(title)
+            for line in lines:
+                app.echo(f"  {line}")
+        app.echo("")
+        app.say(N_("Whether this PC may use a template is only known for sure when it asks the CA."))
 
     @certificate.command(
         "clear", cls=Command, app=app, options_metavar=metavar,
@@ -550,6 +574,64 @@ def _locked(app: App, info: ConnectorInfo, profile: Profile, defaults: Defaults,
         for line in notices.from_administrator(app.texts, info, defaults, taken):
             app.echo(f"  {line}")
     return dataclasses.replace(profile, settings={**profile.settings, **taken})
+
+
+def _completed_from_directory(app: App, info: ConnectorInfo, profile: Profile, defaults: Defaults, yes: bool) -> Profile:
+    """A changed profile with the CA's settings that it lacks, such as after ``--clear ca_host`` or with another connector."""
+    settings = dict(profile.settings)
+    taken = {key: defaults.values[key] for key in authorities.missing(info, settings) if key in defaults.values}
+    _say_defaults(app, info, defaults, taken)
+    settings |= taken
+    settings |= _looked_up(app, info, settings, yes)
+    return dataclasses.replace(profile, settings=settings)
+
+
+def _say_defaults(app: App, info: ConnectorInfo, defaults: Defaults, taken: Mapping[str, object]) -> None:
+    if taken:
+        app.say(N_("Set by an administrator, for new profiles:"))
+        for line in notices.from_administrator(app.texts, info, defaults, taken):
+            app.echo(f"  {line}")
+
+
+def _directory(app: App, controller: str) -> Directory:
+    if controller and not enrollment_utils.Checker.is_host_name(controller):
+        raise click.UsageError(app.text(N_("the domain controller must be a host name, such as dc1.example.org")))
+    return app.ask_daemon(app.client.authorities, controller)
+
+
+def _looked_up(app: App, info: ConnectorInfo, settings: Mapping[str, object], yes: bool) -> dict[str, object]:
+    """What Active Directory has for the CA's settings that are missing (#124), once the user has seen it and agreed.
+
+    Where there is a choice, they are told to give the option. If Active
+    Directory can't be asked, the settings can still be typed in.
+    """
+    if not authorities.missing(info, settings):
+        return {}
+    controller = settings.get("controller")
+    try:
+        directory = _directory(app, "" if Connector.is_missing(controller) else str(controller))
+    except frontends_utils.LOOKUP_ERRORS as error:
+        app.say(N_("The missing settings of the CA couldn't be looked up: {reason}"), reason=error.message(app.language), err=True)  # fmt: skip
+        return {}
+    choice = authorities.choose(info, settings, directory)
+    if choice.open:
+        option, options = f"--{choice.open.replace('_', '-')}", ", ".join(map(shlex.quote, choice.options))
+        raise click.UsageError(app.text(N_("Active Directory has more than one that fits; choose with {option}: {options}. `pardus-connector certificate authorities` shows them."), option=option, options=options))  # fmt: skip
+    if choice.authority is None:
+        app.say(N_("Active Directory lists no CA that fits, or this PC may not see it. `pardus-connector certificate authorities --all` shows what there is."), err=True)  # fmt: skip
+        return {}
+    app.say(N_("Found in Active Directory, at {controller}:"), controller=directory.controller)
+    for line in authorities.found(app.texts, info, choice):
+        app.echo(f"  {line}")
+    if "template" in choice.settings:
+        app.say(N_("Whether this PC may use the template is only known for sure when it asks the CA."))
+    if not yes:
+        if not app.terminal:
+            raise click.UsageError(app.text(N_("nobody can be asked here; use --yes to take these settings, or give your own")))
+        if not _yes(app, app.text(N_("Use these settings?"))):
+            app.say(N_("Nothing was stored. You can give your own with the options."), err=True)
+            raise click.exceptions.Exit(utils.FAILURE)
+    return dict(choice.settings)
 
 
 def _complete(app: App, info: ConnectorInfo, profile: Profile) -> Profile:

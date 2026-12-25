@@ -192,6 +192,54 @@ def _read_account(
     )  # fmt: skip
 
 
+@dataclass(frozen=True)
+class Entry:
+    """An entry in Active Directory: the values of its attributes, whose names are in lower case here."""
+
+    attributes: Mapping[str, tuple[bytes, ...]]
+
+    def values(self, attribute: str) -> tuple[bytes, ...]:
+        return self.attributes.get(attribute.lower(), ())
+
+    def texts(self, attribute: str) -> list[str]:
+        return [Fixer.to_line(value.decode(errors="replace")) for value in self.values(attribute)]
+
+    def text(self, attribute: str) -> str:
+        """Its first value. Empty if there is none."""
+        return "".join(self.texts(attribute)[:1])
+
+    def number(self, attribute: str) -> int:
+        """Its first value as an unsigned number: Active Directory's have 32 bits and a sign. 0 if there is none."""
+        try:
+            return int(self.text(attribute)) & 0xFFFFFFFF
+        except ValueError:
+            return 0
+
+
+def read_entries(
+    base: str, condition: str, attributes: Iterable[str], controller: str, cache: str, run: Runner = run_tool,
+    scope: str = "sub",
+) -> list[Entry]:  # fmt: skip
+    """The entries under ``base`` that meet the LDAP filter ``condition``. Raises ``CommandFailed``."""
+    output = run(
+        ["ldapsearch", *_ldap_options(controller), "-LLL", "-o", "ldif-wrap=no", "-s", scope, "-b", base, condition, *attributes],
+        {"KRB5CCNAME": cache},
+    )  # fmt: skip
+    entries = []
+    for block in output.split("\n\n"):
+        found: dict[str, tuple[bytes, ...]] = {}
+        for line in block.splitlines():
+            name, colon, value = line.partition(":")
+            if not colon or line.startswith("#"):
+                continue
+            name = name.partition(";")[0].lower()  # without an option, such as cACertificate;binary
+            data = base64.b64decode(value[1:]) if value.startswith(":") else value.removeprefix(" ").encode()
+            found[name] = (*found.get(name, ()), data)
+        if "dn" in found:
+            entries.append(Entry(found))
+    return entries
+
+
 def change_computer(
     computer: Computer, change: str, attribute: str, values: Iterable[str], controller: str, cache: str,
     run: Runner = run_tool,
