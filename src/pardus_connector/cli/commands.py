@@ -17,7 +17,7 @@ from pardus_connector.backends.utils import State
 from pardus_connector.cli import utils
 from pardus_connector.cli.app import App
 from pardus_connector.cli.settings import Command, SettingsCommand, ask, describe, given, secrets
-from pardus_connector.client import ConnectorInfo, ProfileInfo
+from pardus_connector.client import ConnectorInfo, Defaults, ProfileInfo
 from pardus_connector.connectors import Connector, Problem
 from pardus_connector.connectors.utils import Scope
 from pardus_connector.enrollment import utils as enrollment_utils
@@ -170,7 +170,14 @@ def build(app: App) -> click.Group:
             raise click.UsageError(_(N_("there is already a profile named {name}; use `pardus-connector change`"), name=name))
         info = _connector(app, connector, name)
         scope, user = owner if owner is not None else (Scope.USER, _me())
-        settings = given(app, info, options) | secrets(app, info, options, secrets_stdin)
+        settings = given(app, info, options)
+        defaults = _defaults(app, info, target, name)
+        taken = {key: value for key, value in defaults.values.items() if key not in settings}
+        if taken:
+            app.say(N_("Set by an administrator, for new profiles:"))
+            for line in notices.from_administrator(app.texts, info, defaults, taken):
+                app.echo(f"  {line}")
+        settings = taken | settings | secrets(app, info, options, secrets_stdin)
         if app.terminal:
             for field in info.fields:
                 if field.required and Connector.is_missing(settings.get(field.name)):
@@ -219,11 +226,14 @@ def build(app: App) -> click.Group:
             if field.secret:
                 raise click.UsageError(_(N_("a stored secret can only be replaced, not cleared: {name}"), name=key))
             settings.pop(key, None)
-        settings |= given(app, info, options) | secrets(app, info, options, secrets_stdin)
+        new = given(app, info, options)
+        defaults = _defaults(app, info, target or old.target, name)
+        settings |= new | secrets(app, info, options, secrets_stdin)
         scope, user = owner if owner is not None else (old.scope, old.user)
         profile = Profile(
             name=name, target=target or old.target, scope=scope, user=user, connector=info.name, settings=settings
         )
+        profile = _locked(app, info, profile, defaults, {*new, *clear})
         profile = _complete(app, info, profile)
         changed = app.change(app.client.save, profile)
         app.say(N_("Changed profile {name}.") if changed else N_("Profile {name} was already like this."), name=name)
@@ -425,12 +435,16 @@ def build(app: App) -> click.Group:
                 app.error(error)
                 found = True
                 continue
-            if problems:
+            wrong = [problem for problem in problems if not problem.locked]
+            if wrong:
                 found = True
                 app.say(N_("{name}: has problems"), name=each)
-                app.problems(problems)
+                app.problems(wrong)
             else:
                 app.say(N_("{name}: no problems found"), name=each)
+            warning = notices.lock_warning(app.texts, each, problems)
+            if warning:
+                app.echo(warning, err=True)
             info = next((info for info in infos if info.name == each), None)
             what_to_do = _what_to_do(app, info) if info is not None else None
             if what_to_do:
@@ -511,6 +525,31 @@ def _owner(app: App, options: dict[str, object]) -> tuple[Scope, str | None] | N
     if not Checker.is_user_name(user):  # an empty one would mean any user
         raise click.UsageError(app.text(N_("not a valid user name")))
     return Scope.USER, str(user)
+
+
+def _defaults(app: App, info: ConnectorInfo, target: Target, name: str) -> Defaults:
+    """What an administrator set for new profiles (#128). Raises ``InvalidProfile`` if no profile can be saved now."""
+    defaults = app.call(app.client.defaults, info.name, target.kind)
+    if defaults.problems:
+        raise InvalidProfile(defaults.problems, name=name)
+    return defaults
+
+
+def _locked(app: App, info: ConnectorInfo, profile: Profile, defaults: Defaults, touched: set[str]) -> Profile:
+    """A changed profile with the values that an administrator has locked since it was saved (Q104).
+
+    Only the daemon can tell which ones differ, as it alone can read a
+    profile's copies of files. What the user just gave stays, for the daemon to refuse.
+    """
+    if not defaults.locked:
+        return profile
+    differing = {problem.field for problem in app.ask_daemon(app.client.check, profile)}
+    taken = {key: defaults.values[key] for key in sorted((defaults.locked & differing) - touched)}
+    if taken:
+        app.say(N_("An administrator locked these settings, so the profile gets their values:"))
+        for line in notices.from_administrator(app.texts, info, defaults, taken):
+            app.echo(f"  {line}")
+    return dataclasses.replace(profile, settings={**profile.settings, **taken})
 
 
 def _complete(app: App, info: ConnectorInfo, profile: Profile) -> Profile:

@@ -17,7 +17,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from pardus_connector.backends import Network, Status
-from pardus_connector.backends.utils import State
+from pardus_connector.backends.utils import State, TargetKind
 from pardus_connector.connectors import Connector, Problem
 from pardus_connector.connectors.utils import FieldKind
 from pardus_connector.daemon import utils, wire
@@ -25,6 +25,7 @@ from pardus_connector.daemon.wire import CertificateInfo, CertificateTask, Conne
 from pardus_connector.enrollment.dns_name import DnsName
 from pardus_connector.enrollment.utils import Outcome, Trouble
 from pardus_connector.errors import PardusConnectorError, PyGObjectMissing, ServiceUnavailable
+from pardus_connector.presets import Defaults
 from pardus_connector.profiles import Profile
 from pardus_connector.samba_password import SambaCopy
 
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-__all__ = ["CertificateInfo", "CertificateTask", "Client", "ConnectorInfo", "DnsName", "Network", "ProfileInfo", "SambaCopy"]
+__all__ = ["CertificateInfo", "CertificateTask", "Client", "ConnectorInfo", "Defaults", "DnsName", "Network", "ProfileInfo", "SambaCopy"]
 
 
 # GLib closes a connection that nobody holds, and a handler would then hear nothing, without any error.
@@ -75,6 +76,17 @@ class Client:
         """
         (networks,) = self._call("ListNetworks")
         return [wire.unpack_network(network) for network in networks]
+
+    def defaults(self, connector: str, kind: TargetKind) -> Defaults:
+        """What an administrator set for new profiles with this connector on this kind of network (#128).
+
+        A form starts with its ``values``, and shows those of its ``locked``
+        settings without letting anyone change them. With ``problems``, no
+        profile can be saved. A default for a file is its path, which
+        ``save`` opens as this user, like any other.
+        """
+        (defaults,) = self._call("GetDefaults", "(ss)", connector, TargetKind(kind).value)
+        return wire.unpack_defaults(defaults)
 
     def certificates(self) -> list[CertificateInfo]:
         """The certificates that pardus-connector requests itself, and how renewing them goes: the machine's and one's own.

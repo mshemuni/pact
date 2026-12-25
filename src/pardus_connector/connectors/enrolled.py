@@ -9,7 +9,7 @@ from collections.abc import Mapping
 
 from pardus_connector.certificate_store import Enrollment
 from pardus_connector.connectors.base import Connector, EapSettings, Field, Problem
-from pardus_connector.connectors.ca import CA_FIELDS, REQUEST_FIELDS, ca_problems, ca_source
+from pardus_connector.connectors.ca import CA_FIELDS, REQUEST_FIELDS, address_problems, ca_problems, ca_source
 from pardus_connector.connectors.certificate import Certificate, tls_settings
 from pardus_connector.connectors.server import SERVER_FIELDS, server_problems
 from pardus_connector.connectors.utils import FieldKind, Scope
@@ -49,6 +49,9 @@ class EnrolledCertificateSSO(Certificate):
             problems = [p for p in problems if p.field != "renew_days"]
             problems.append(self.problem("renew_days", N_("is no longer a setting: use {name} instead"), name="renew_at"))
         return problems + ca_problems(self.with_defaults(settings), {p.field for p in problems})
+
+    def save_problems(self, settings: Mapping[str, object]) -> list[Problem]:
+        return address_problems(self.with_defaults(settings))
 
     def source(self, settings: Mapping[str, object]) -> EnrollmentSource:
         """The CA that the settings name."""

@@ -14,7 +14,7 @@ from collections.abc import Mapping
 
 from pardus_connector.connectors import utils
 from pardus_connector.connectors.base import Connector, EapSettings, Field, Login, Problem
-from pardus_connector.connectors.ca import CA_FIELDS, REQUEST_FIELDS, ca_problems, ca_source
+from pardus_connector.connectors.ca import CA_FIELDS, REQUEST_FIELDS, address_problems, ca_problems, ca_source
 from pardus_connector.connectors.certificate import tls_settings
 from pardus_connector.connectors.directory import DirectoryService
 from pardus_connector.connectors.password import UserPassword
@@ -102,6 +102,9 @@ class DomainLoginSSO(DirectoryService):
         if "domain" not in taken and values["domain"] is not None and not Checker.is_domain_name(values["domain"]):
             problems.append(self.problem("domain", N_("must be a domain's name, such as example.org")))
         return problems + ca_problems(values, taken)
+
+    def save_problems(self, settings: Mapping[str, object]) -> list[Problem]:
+        return address_problems(self.with_defaults(settings))
 
     def scope_problems(self, settings: Mapping[str, object], scope: Scope) -> list[Problem]:
         return []

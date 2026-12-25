@@ -18,6 +18,7 @@ from typing import Any
 
 from gi.repository import Gio, GLib
 
+from pardus_connector.backends.utils import TargetKind
 from pardus_connector.daemon import utils, wire
 from pardus_connector.daemon.access import Caller
 from pardus_connector.daemon.service import OpenFile, Service
@@ -114,6 +115,7 @@ class Server:
             "ListConnectors": self._list_connectors,
             "ListProfiles": self._list_profiles,
             "ListNetworks": self._list_networks,
+            "GetDefaults": self._get_defaults,
             "GetStatus": self._get_status,
             "ReadProfile": self._read_profile,
             "CheckProfile": self._check_profile,
@@ -242,6 +244,12 @@ class Server:
 
     def _list_networks(self, caller: Caller) -> GLib.Variant:
         return _dictionaries(wire.pack_network(network) for network in self._service.networks(caller))
+
+    def _get_defaults(self, caller: Caller, connector: str, network: str) -> GLib.Variant:
+        if network not in set(TargetKind):
+            raise wire.BadRequest("the network must be wired or wifi")
+        defaults = self._service.defaults(caller, connector, TargetKind(network))
+        return GLib.Variant("(a{sv})", (wire.variants(wire.pack_defaults(defaults)),))
 
     def _get_status(self, caller: Caller, name: str) -> GLib.Variant:
         status = self._service.status(caller, name)

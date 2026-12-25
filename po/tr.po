@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-25 13:57+0300\n"
+"POT-Creation-Date: 2026-12-25 17:16+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -276,6 +276,10 @@ msgstr "bağlayıcıyı --connector ile verin: {names}"
 #, python-brace-format
 msgid "there is already a profile named {name}; use `pardus-connector change`"
 msgstr "{name} adında bir profil zaten var; `pardus-connector change` kullanın"
+
+#: src/pardus_connector/cli/commands.py
+msgid "Set by an administrator, for new profiles:"
+msgstr "Yeni profiller için bir yöneticinin belirledikleri:"
 
 #: src/pardus_connector/cli/commands.py
 msgid "The profile is stored, and pardus-connector asks for its certificate again every day. `pardus-connector certificate` shows how that goes."
@@ -572,6 +576,10 @@ msgid "not a valid user name"
 msgstr "geçerli bir kullanıcı adı değil"
 
 #: src/pardus_connector/cli/commands.py
+msgid "An administrator locked these settings, so the profile gets their values:"
+msgstr "Bu ayarları bir yönetici kilitledi; profil kilitli değerleri alır:"
+
+#: src/pardus_connector/cli/commands.py
 #, python-brace-format
 msgid "Delete profile {name}, {network}, for {owner}?"
 msgstr "{name} profili silinsin mi? Ağ: {network}, kimin için: {owner}"
@@ -822,6 +830,10 @@ msgstr "0'dan büyük ve 100'den küçük olmalı"
 #: src/pardus_connector/connectors/ca.py
 msgid "not a certificate: use PEM or DER"
 msgstr "sertifika değil: PEM ya da DER kullanın"
+
+#: src/pardus_connector/connectors/ca.py
+msgid "must be a name, not an IP address: pardus-connector logs in there with Kerberos, which goes by names"
+msgstr "IP adresi değil, ad olmalı: pardus-connector oraya Kerberos ile giriş yapar, Kerberos da adlarla çalışır"
 
 #: src/pardus_connector/connectors/certificate.py
 msgid "Certificate"
@@ -1407,6 +1419,15 @@ msgstr "Uyarı: yeni sertifika şu profillerde çalışmadı: {profiles}. Orada 
 msgid "Warning: {user} is in the group {group} without being an administrator, and can read every stored network password."
 msgstr "Uyarı: {user}, yönetici olmadığı halde {group} grubunda ve kayıtlı tüm ağ parolalarını okuyabilir."
 
+#: src/pardus_connector/frontends/notices.py
+msgid "locked"
+msgstr "kilitli"
+
+#: src/pardus_connector/frontends/notices.py
+#, python-brace-format
+msgid "Warning: {name} differs from what an administrator locked: {settings}. It keeps working, and gets the locked values the next time it is changed."
+msgstr "Uyarı: {name}, bir yöneticinin kilitlediği değerlerden farklı: {settings}. Çalışmaya devam eder ve bir sonraki değişikliğinde kilitli değerleri alır."
+
 #: src/pardus_connector/frontends/texts.py
 #, python-brace-format
 msgid "{name} (cable)"
@@ -1432,6 +1453,20 @@ msgstr "kullanıcılar"
 #: src/pardus_connector/frontends/texts.py
 msgid "unknown"
 msgstr "bilinmiyor"
+
+#: src/pardus_connector/presets.py
+#, python-brace-format
+msgid "the default of the locked setting {setting} is wrong"
+msgstr "kilitli {setting} ayarının varsayılan değeri yanlış"
+
+#: src/pardus_connector/presets.py
+#, python-brace-format
+msgid "an administrator locked this setting to a file that can't be read: {path}"
+msgstr "bir yönetici bu ayarı okunamayan bir dosyaya kilitledi: {path}"
+
+#: src/pardus_connector/presets.py
+msgid "an administrator locked this setting, and it must have the locked value"
+msgstr "bu ayarı bir yönetici kilitledi; kilitlenen değer kullanılmalı"
 
 #: src/pardus_connector/profiles.py
 #, python-brace-format

@@ -1,10 +1,12 @@
-"""What a front end tells people about certificates that pardus-connector requests itself, and what it warns about."""
+"""What a front end tells people about certificates that pardus-connector requests itself and about what an
+administrator set for profiles, and what it warns about."""
 
 import grp
 import pwd
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
-from pardus_connector.client import CertificateInfo
+from pardus_connector.client import CertificateInfo, ConnectorInfo, Defaults
+from pardus_connector.connectors import Problem
 from pardus_connector.frontends import utils
 from pardus_connector.frontends.texts import Texts
 from pardus_connector.frontends.utils import Checker, Fixer
@@ -86,3 +88,29 @@ def outsiders() -> list[str]:
         return []
     members = set(group.gr_mem) | {account.pw_name for account in pwd.getpwall() if account.pw_gid == group.gr_gid}
     return sorted(user for user in members if not Checker.is_administrator(user))
+
+
+def from_administrator(texts: Texts, connector: ConnectorInfo, defaults: Defaults, taken: Mapping[str, object]) -> list[str]:
+    """A line for each setting in ``taken``, which a profile gets from the administrator's defaults (#128)."""
+    lines = []
+    for field in connector.fields:
+        if field.name not in taken:
+            continue
+        locked = " (" + texts.text(N_("locked")) + ")" if field.name in defaults.locked else ""
+        label = connector.text(field.label, texts.language)
+        lines.append(f"{label} ({field.name}): {texts.value(taken[field.name])}{locked}")
+    return lines
+
+
+def lock_warning(texts: Texts, name: str, problems: Iterable[Problem]) -> str | None:
+    """A warning if a stored profile differs from what an administrator locked, or ``None``.
+
+    ``problems`` are what the daemon found. The profile keeps working (Q104).
+    """
+    settings = ", ".join(problem.field for problem in problems if problem.locked)
+    if not settings:
+        return None
+    return texts.text(
+        N_("Warning: {name} differs from what an administrator locked: {settings}. It keeps working, and gets the locked values the next time it is changed."),
+        name=name, settings=settings,
+    )  # fmt: skip

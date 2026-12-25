@@ -69,7 +69,9 @@ def test_a_wrong_prefix_is_logged_and_the_default_used(settings_file, caplog, pr
 )
 def test_a_broken_file_is_logged_and_ignored(settings_file, caplog, text, reason):
     write(settings_file, text)
-    assert settings.load() == Settings()
+    loaded = settings.load()
+    assert (loaded.cable_prefix, loaded.defaults, loaded.locked) == ("pardus-connector", {}, ())
+    assert loaded.problem.message() == f"can't be read: {reason}"
     (problem,) = problems(caplog)
     assert problem.endswith(reason)
 
@@ -77,28 +79,40 @@ def test_a_broken_file_is_logged_and_ignored(settings_file, caplog, text, reason
 def test_a_file_that_isnt_text_is_logged_and_ignored(settings_file, caplog):
     settings_file.write_bytes(b"[connections]\ncable_prefix = \xff\n")
     settings_file.chmod(0o644)
-    assert settings.load() == Settings()
+    assert settings.load().problem.message() == "can't be read: not UTF-8 text"
     assert problems(caplog) == [f"ignoring {settings_file}: it can't be read: not UTF-8 text"]
 
 
 def test_a_file_others_could_change_is_ignored(settings_file, tmp_path, caplog):
     text = "[connections]\ncable_prefix = CORP\n"
     write(settings_file, text, mode=0o664)
-    assert settings.load() == Settings()
+    assert settings.load().problem.message() == "must be a regular file that only root can change"
     write(settings_file, text, mode=0o646)
-    assert settings.load() == Settings()
+    assert settings.load().problem.message() == "must be a regular file that only root can change"
 
     settings_file.chmod(0o644)
     settings_file.parent.chmod(0o777)
-    assert settings.load() == Settings()
+    assert settings.load().problem.message() == "must be a regular file that only root can change"
     settings_file.parent.chmod(0o755)
     assert settings.load() == Settings(cable_prefix="CORP")
 
     settings_file.unlink()
     write(tmp_path / "elsewhere.ini", text)
     settings_file.symlink_to(tmp_path / "elsewhere.ini")
-    assert settings.load() == Settings()
+    assert "can't be read" in settings.load().problem.message()
     assert len(problems(caplog)) == 4
+
+
+def test_defaults_and_locks_are_read_as_written(settings_file, caplog):
+    """What they mean depends on the connectors (test_presets.py)."""
+    write(settings_file, "[defaults]\nserver_name = a%b\n[defaults wifi]\nCase = 1\n[locked]\nsettings = server_name, x\n")
+    loaded = settings.load()
+    assert loaded.defaults == {"defaults": {"server_name": "a%b"}, "defaults wifi": {"Case": "1"}}
+    assert loaded.locked == ("server_name", "x")
+    assert problems(caplog) == []
+    write(settings_file, "[defaults bluetooth]\nx = 1\n[locked]\nsetting = x\n")
+    assert settings.load() == Settings()
+    assert ["[defaults bluetooth]" in problems(caplog)[0], "setting in [locked]" in problems(caplog)[1]] == [True, True]
 
 
 def test_unknown_settings_are_logged_and_the_rest_used(settings_file, caplog):

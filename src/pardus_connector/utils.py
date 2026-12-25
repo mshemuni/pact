@@ -104,7 +104,15 @@ CONNECTIONS_SECTION = "connections"
 CABLE_PREFIX_KEY = "cable_prefix"
 GENERAL_SECTION = "general"
 LANGUAGE_KEY = "language"
-KNOWN_SETTINGS = {GENERAL_SECTION: {LANGUAGE_KEY}, CONNECTIONS_SECTION: {CABLE_PREFIX_KEY}}
+# [defaults], [defaults wired] and [defaults wifi] have the names of connectors' settings (#128).
+DEFAULTS_SECTION = "defaults"
+LOCKED_SECTION = "locked"
+LOCKED_KEY = "settings"
+KNOWN_SETTINGS = {
+    GENERAL_SECTION: {LANGUAGE_KEY},
+    CONNECTIONS_SECTION: {CABLE_PREFIX_KEY},
+    LOCKED_SECTION: {LOCKED_KEY},
+}
 
 # The names in a certificate store (pardus_connector/certificate_store.py): a request's directory starts with
 # STORE_PREFIX and holds STORE_KEY, STORE_CERTIFICATE and STORE_RECORD, which has some of STORE_RECORD_FIELDS.

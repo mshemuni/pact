@@ -50,6 +50,7 @@ from pardus_connector.errors import (
 )
 from pardus_connector.files import write_file
 from pardus_connector.i18n import N_
+from pardus_connector.presets import Defaults, Presets
 from pardus_connector.profiles import Profile, Profiles, one_per_field
 from pardus_connector.samba_password import SambaCopy, SambaPassword, run_service
 
@@ -123,6 +124,7 @@ class Service:
         announce: Callable[[], None] = lambda: None,
     ) -> None:
         self._profiles = profiles
+        self._presets = Presets(lambda: profiles.connectors)  # the administrator's defaults and locks (#128)
         self._access = access
         self._switcher = switcher
         self._changed = changed
@@ -189,6 +191,14 @@ class Service:
         """
         return self._profiles.networks()
 
+    def defaults(self, caller: Caller, connector: str, kind: TargetKind) -> Defaults:
+        """What an administrator set for new profiles with this connector on this kind of network (#128).
+
+        Everyone may read the file it is in. There is nothing for a connector that isn't installed.
+        """
+        cls = self._profiles.connectors.get(connector)
+        return self._presets.get(cls, kind) if cls is not None else Defaults()
+
     def certificates(self, caller: Caller) -> list[CertificateInfo]:
         """The certificates that pardus-connector requests itself, and how renewing them goes: the machine's and the caller's own.
 
@@ -219,7 +229,10 @@ class Service:
         return profile
 
     def check(self, caller: Caller, profile: Profile, files: Files) -> list[Problem]:
-        """Every problem that would stop ``save``. It uses the stored secrets, so it needs the same rights."""
+        """Every problem that would stop ``save``. It uses the stored secrets, so it needs the same rights.
+
+        Those that are ``locked`` don't stop a stored profile from working (Q104).
+        """
         profile = _with_system_name(profile)
         stored, exists = self._stored(profile.name)
         self._access.require_creator(caller, profile, stored)  # before polkit: no password helps
@@ -945,6 +958,10 @@ class Service:
         the answer alone could tell what is in a file. The only paths it takes
         are those already in the same setting of the stored profile, which are
         pardus-connector's own copies.
+
+        What an administrator locked counts here and not when a stored profile
+        is applied, so a lock never takes a PC off the network (#128). It comes
+        last, so that it never hides another problem with the same setting.
         """
         settings, problems = dict(profile.settings), list(problems)
         for name in sorted(self._file_fields(profile) - set(files)):
@@ -955,7 +972,9 @@ class Service:
             problems.append(Problem(name, N_("must be a readable file")))
             del settings[name]
         profile = dataclasses.replace(profile, settings=settings)
-        return profile, one_per_field([*problems, *self._profiles.check(profile)])
+        connector = self._profiles.connectors.get(profile.connector)
+        locks = self._presets.problems(connector, profile.target.kind, settings) if connector is not None else []
+        return profile, one_per_field([*problems, *self._profiles.check(profile), *locks])
 
     def _file_fields(self, profile: Profile) -> set[str]:
         connector = self._profiles.connectors.get(profile.connector)
