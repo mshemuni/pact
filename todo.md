@@ -931,6 +931,7 @@ If the tests fail, stop and report instead of merging.
   - Then the front ends:
   - [x] #118 GUI: a window for the profiles (needs #117 and #128). It also leaves room for profiles that can't be changed on the PC, as #129 makes them (2026-12-25)
   - [x] #119 TUI: the profiles in a full-screen terminal (needs #117 and #128) (2026-12-25)
+  - [x] #140 The terminal view could crash while the form was open (2026-12-26)
   - Then the rest:
   - [ ] #122 Connector developer guide, with an example connector
   - [ ] #120 EST: request a machine certificate from an EST server (the pilot doesn't need it, as it uses AD CS)
@@ -985,6 +986,7 @@ There are none now. The next number is Q108.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-26**: CI on #122's pull request found a crash of the TUI that was there since #119. As the user decided, it became an issue of its own (#140) and was fixed before #122 was merged. The TUI ended when somebody gave up on the form before the daemon's answers for it came, or when a part of the form was replaced or closed while it was still being drawn. Late answers are now dropped in `frontends/`, for the GUI too.
 - **2026-12-25**: The user said to start the TUI (#119). Wrote it: the package `pardus-connector-tui`. What the GUI's window decided is now in `frontends/`, and both use it. The choices Claude made are marked Proposed in 1.1 and 2.4. One differs from Q34: the calls to the daemon don't run in Textual's worker threads. Found on the way, and corrected in the GUI too: a network, a name, an owner or a connector stayed marked as wrong after it was corrected, the window could end by itself, rarely, when Python tidied up in the wrong thread (1.1), and after a new profile was refused, the keyboard was in a text instead of the field for the new password. Tried on a copy of the Pardus 25 VM.
 - **2026-12-25**: The user said to start the GUI (#118), while #129 waits for real policies. Wrote it: the package `pardus-connector-gui` with the program Pardus Connector. The text after a refused `user-password` login now names it (Q72), and the reasons for a failed login are translated (3.5). The choices Claude made are marked Proposed in 1.1 and 3.5. Tried on a copy of the Pardus 25 VM.
 - **2026-12-25**: The user agreed to build #125 now, the part that only reads and shows the policies, and to leave #129 until that was tried with real policies made by Windows. Wrote #125: the method `GetPolicies` and the command `pardus-connector policy`. The choices Claude made are marked Proposed in 1.6 and 2.4. Corrected in 1.6 which of several policies at one OU wins. Tried in a copy of the lab.
