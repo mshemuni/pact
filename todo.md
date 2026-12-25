@@ -83,6 +83,7 @@ What it does:
   - an authentication timeout.
 
   Wi-Fi uses WPA-EAP (RSN) and can pin the trusted root CAs by SHA-1 fingerprint.
+- **Group Policy (GPO):** the pilot reads none. Its notes tell an administrator to copy the trusted roots for cable and Wi-Fi out of the organization's Windows policies by hand. The CA, the template and the domain controller are typed into the INI file (#124, #125).
 - **Commands:**
   - `check`: read-only;
   - `apply`;
@@ -309,6 +310,9 @@ SCEP and EST are standard ways to request a certificate, mostly from CAs other t
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
   - **Decided (Q97):** EST (#120) and SCEP (#121) are connectors of their own, next to `enrolled-certificate`, so that a form has only the settings that count.
   - **Decided (Q98):** the password for such a server stays on the PC, readable only by root, so that the PC can get a new certificate by itself even after the old one has expired. Where it is kept is in 2.6. That has two limits (found 2026-12-25): with an expired certificate the PC must reach the server without 802.1X, such as over another network, and the server must take the same password again. The SCEP service of AD CS (NDES) by default takes one for a single request, within 60 minutes; its setting `UseSinglePassword` changes that.
+- **Settings from the domain — Proposed (2026-12-25):** an administrator types the CA, the template and the domain controller today, and brings the certificates as files. Two issues are to change that:
+  - **From AD (#124):** AD CS lists its CAs in AD, with their host, name, certificate and templates. The machine's ticket and `ldapsearch` should be enough to read them. When this happens is Q101.
+  - **From Group Policy (#125):** the wired and wireless policies have the EAP method, the trusted roots, the server name and the Wi-Fi's name. The auto-enrollment policy only tells a PC to request a certificate by itself; the request still goes to the CA, as today. What pardus-connector does with the policies is Q102.
 
 ### 1.7 Network types
 **Decided:** both **wired** and **wireless**.
@@ -343,6 +347,7 @@ What exists (checked 2026-12-18). Every package below is in Pardus 25's `yirmibe
 | Join Pardus to AD (used by the target machines) | Ahenk, the Lider Ahenk agent (LGPL-3.0) | Not in the Pardus 25 repositories (`yirmibes`, `yirmibes-deb`). Joins with `realm join` (SSSD + adcli). |
 | AD CS enrollment over RPC | pardus-connector's own client (Q23), on `python3-impacket` 0.12 and `python3-cryptography` 43 | `python3-impacket` 0.12.0. The existing code's `certipy-ad` is **not used**: it isn't in the Pardus repositories and needs impacket 0.13 and cryptography 42. |
 | AD CS enrollment over CEP/CES web services | cepces, a certmonger helper | Not in the Pardus repositories. **Not needed:** every AD CS answers over RPC, which pardus-connector's own client covers. |
+| Find out which GPOs apply to a PC, and read them | Proposed for #125: Samba's Python modules (`samba.gp`). `samba-gpupdate`, in the same package, needs `cepces` to request certificates, so it doesn't replace pardus-connector's own client. | `python3-samba` 4.22 |
 | Kerberos and LDAP from the machine account | `klist`, `kinit`, `kvno`, `ldapsearch` with GSSAPI | `krb5-user` 1.21.3, `ldap-utils` 2.6.10, `libsasl2-modules-gssapi-mit`; `python3-gssapi` 1.9.0 |
 | Certificate checks | python cryptography, `openssl` | `python3-cryptography` 43.0.0, `openssl` |
 | CLI | Click | `python3-click` 8.1.8 (PyPI: 8.5.1) |
@@ -760,9 +765,11 @@ If the tests fail, stop and report instead of merging.
 - [ ] Solve the next issues, in the order that Claude recommends:
   - [ ] #116 `DomainLoginSSO` connector: use a certificate from the domain login (certificate way), and the `auto` choice
   - [ ] #117 Front ends: what the GUI and the TUI both need (networks to choose from, a signal for changes, shared parts of the CLI)
+  - [ ] #124 Find the CA, the template and the domain controller in Active Directory (the forms of #118 and #119 can use it)
   - [ ] #118 GUI: a window for the profiles (needs #117)
   - [ ] #119 TUI: the profiles in a full-screen terminal (needs #117)
   - [ ] #122 Connector developer guide, with an example connector
+  - [ ] #125 Read 802.1X and certificate settings from Group Policy (needs #124, and real policies made by Windows)
   - [ ] #120 EST: request a machine certificate from an EST server (the pilot doesn't need it, as it uses AD CS)
   - [ ] #121 SCEP: request a machine certificate from a SCEP server (the same; needs a part of #120)
 
@@ -776,6 +783,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Connector `DirectoryService` (#108)
 - [x] Connector `SingleSignOn`: it became two, `enrolled-certificate` (#63) and `domain-login` (#113)
 - [ ] Certificate enrollment sources: EST (#120) and SCEP (#121). AD CS (#62) and renewal (#63) are done
+- [ ] Settings from the domain instead of typing them: from AD (#124) and from Group Policy (#125)
 - [x] Domain-login SSO, password way: the PAM hook and the connector `domain-login` (#113)
 - [ ] Domain-login SSO: user certificate enrollment (certificate way) and the `auto` choice (#116)
 - [x] Choose the final package and import names: `pardus-connector` (Q74), for everything (Q75)
@@ -803,9 +811,12 @@ If the tests fail, stop and report instead of merging.
 
 Numbers are never reused. An answered question leaves this table and gets a History line.
 
-None are open.
+| # | Question | Options |
+|---|----------|---------|
+| Q101 | For the certificate, an administrator types the CA's host and name, the template and the domain controller today. AD has all of them. When should pardus-connector look them up? (#124) | (a) once, when an administrator creates or changes a profile: they see what was found, and it is stored. If the organization moves its CA, somebody has to change the profile *(Claude's recommendation)*; (b) each time a certificate is requested, for every setting left empty: a moved CA is found by itself, but a change in AD changes what the PCs use without anyone looking |
+| Q102 | Windows PCs get their 802.1X settings from Group Policy, which an administrator sets once for the whole domain. What should pardus-connector do with what it reads there? (#125) | (a) fill in the settings when an administrator creates a profile, and say in `check` when a policy has changed since *(Claude's recommendation)*; (b) create and update the profiles by itself, as Windows does: nobody has to do anything on the PC, but a mistake in a policy, or in reading it, reaches every PC |
 
-The next number is Q101.
+The next number is Q103.
 
 ---
 
@@ -813,6 +824,7 @@ The next number is Q101.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-25**: Created #124 (find the CA, the template and the domain controller in AD) and #125 (read 802.1X and certificate settings from Group Policy). The user asked whether getting certificates through GPOs was covered, as in the pilot. Checked the pilot again: it asks the CA over RPC, as pardus-connector does, and reads no GPO; an administrator copies the trusted roots out of the policies by hand. Nothing here covered reading either from the domain. The user decided to create both issues; their details are Claude's proposals. Opened Q101 and Q102. Where AD and the policies keep these settings comes from Microsoft's documentation and Samba's source; nothing was tried. Recorded in 1.4, 1.6 and 1.8. No code is written.
 - **2026-12-25**: Answered Q98 with option (b): the password for an EST or SCEP server stays on the PC, readable only by root, so that the PC can get a new certificate by itself even after the old one has expired. This is an exception to Q44. Recorded in 1.6, 1.10 and 2.6, and added to #120 and #121 with two limits: the PC must reach the server without the expired certificate, and the server must take the same password again. AD CS's SCEP service doesn't by default (Microsoft's documentation of NDES, not tried). No open questions remain. No code changed.
 - **2026-12-25**: Answered Q92 to Q97, Q99 and Q100; Q92, Q93, Q94, Q96, Q97 and Q99 with option (a). Q92: a small program in the user's session asks the CA, so the daemon never gets the user's ticket. Q93: a user's certificate and key stay on the PC after the logout. Q94: in the GUI an administrator can do everything about profiles, while renewing certificates and `fix` stay in the CLI. Q95: neither option, but "Pardus Connector". Q96: pardus-connector gets an EST client of its own. Q97: EST and SCEP are connectors of their own. Q99: nothing is promised to connectors from other packages before version 1.0. Q100: the developer guide is in English and Turkish. Recorded in 1.1, 1.3, 1.6, 1.8 and 3.5, and added to #116 and #118 to #122. Q98 stays open: the user asked what EST is, and took the password for the one that a domain user logs in with. So 1.6 now explains EST and SCEP, and Q98 is in plainer words. Claude now recommends doing both last, because the pilot uses AD CS and needs neither. No code changed.
 - **2026-12-25**: Answered Q91 ("No fingerprint support for now"), which is option (a): the hook stays on `pam_exec`, and what that means on a PC with a fingerprint reader is written down in 1.6 as a known limit. Not chosen: a small PAM module of pardus-connector's own, which never asks for a password but makes the package depend on the architecture. No code changed.
