@@ -22,6 +22,9 @@ from pardus_connector.errors import (
 from pardus_connector.utils import Checker as _Checker
 from pardus_connector.utils import Fixer as _Fixer
 
+# What the GUI and the TUI are called, in the menu too (Q95), in every language.
+APP_NAME = "Pardus Connector"
+
 # NetworkManager shows every stored password to this group's members (Q54).
 NETWORK_GROUP = "netdev"
 
@@ -50,6 +53,17 @@ UNNAMED = "network"
 
 # Letters that Unicode doesn't take apart into a plain letter and a mark.
 PLAIN_LETTERS = str.maketrans({"ı": "i", "ß": "ss", "ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "ł": "l", "Ł": "L"})
+
+
+class Kind(enum.Enum):
+    """How somebody answers what a form asks."""
+
+    NOTHING = enum.auto()  # they only read it: an administrator locked it (#128)
+    TEXT = enum.auto()
+    SECRET = enum.auto()
+    SWITCH = enum.auto()  # yes or no
+    CHOICE = enum.auto()
+    FILE = enum.auto()
 
 
 class Place(enum.StrEnum):

@@ -1,5 +1,6 @@
 """A display of its own for the window's tests (#118), so that nothing appears on anybody's screen."""
 
+import gc
 import os
 import shutil
 import subprocess
@@ -26,6 +27,7 @@ def display():
             patch.delenv("WAYLAND_DISPLAY", raising=False)
             _load_gtk()
             yield
+            _close()
         finally:
             server.terminate()  # or leaving it would wait for ever
 
@@ -41,6 +43,16 @@ def _load_gtk():
     from gi.repository import Gdk, Gtk  # noqa: F401
 
     assert Gdk.Display.get_default() is not None
+
+
+def _close():
+    """Leave the display while it is there. GDK ends the whole process if anything needs it later, as a window that Python forgets late would."""
+    from gi.repository import Gdk, GLib
+
+    gc.collect()
+    while GLib.MainContext.default().iteration(False):
+        pass
+    Gdk.Display.get_default().close()
 
 
 def wait_for(condition, seconds=10):

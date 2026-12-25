@@ -1,15 +1,17 @@
 """The window (#118), with a fake client on a virtual screen."""
 
+import gc
 import os
 import subprocess
 import sys
 import threading
 import time
+import weakref
 from types import SimpleNamespace
 
 import pytest
 from display import display, inside, wait_for  # noqa: F401 - a fixture
-from fake_client import ME, SECRET, FakeClient
+from fake_client import CABLE, CORP, FINE, ME, REFUSED, SECRET, Asking, FrontendClient, Quiet, store
 from fakes import Dummy
 from test_i18n import TR_PO, compile_po
 
@@ -22,9 +24,6 @@ from pardus_connector.errors import AccessDenied, AuthenticationFailed, InvalidP
 from pardus_connector.frontends.texts import Texts
 from pardus_connector.profiles import Profile
 
-CABLE, CORP = Target.wired("eno1"), Target.wifi("Corp")
-FINE, REFUSED = Status(State.CONNECTED), Status(State.FAILED, "the login was refused", refused=True)
-
 # A warning from GTK is a mistake in the window.
 pytestmark = [pytest.mark.usefixtures("display"), pytest.mark.filterwarnings("error::Warning")]
 
@@ -36,67 +35,9 @@ def system(tmp_path, monkeypatch):
     monkeypatch.setattr("pardus_connector.ini.read_safely", lambda path, **options: path.read_text())
 
 
-class GuiClient(FakeClient):
-    """Counts passwords: ``asked_for`` has each call that an administrator's password would be needed for."""
-
-    def __init__(self):
-        super().__init__()
-        self.statuses = {}
-        self.asked_for = []
-        self.handlers = []
-        self.going_on = threading.Event()  # what takes a while waits for it
-        self.going_on.set()
-        self.store.status = lambda profile: self.statuses.get(getattr(profile, "name", profile), FINE)
-
-    def on_changed(self, handler):
-        self.handlers.append(handler)
-        return lambda: self.handlers.remove(handler)
-
-    def _needs(self, name, what):
-        if not any(info.name == name and info.own for info in FakeClient.profiles(self)):
-            self.asked_for.append(what)
-
-    def read(self, name):
-        self._needs(name, "read")
-        return super().read(name)
-
-    def connect(self, name):
-        self.going_on.wait(10)
-        return super().connect(name)
-
-
 @pytest.fixture
 def client():
-    return GuiClient()
-
-
-class Quiet:
-    """The client that never has anybody asked for a password."""
-
-    def __init__(self, client):
-        self._client = client
-        self.refused = []
-
-    def __getattr__(self, name):
-        return getattr(self._client, name)
-
-    def read(self, name):
-        if not any(info.name == name and info.own for info in self._client.profiles()):
-            self.refused.append(name)
-            raise AccessDenied
-        return self._client.read(name)
-
-
-class Asking:
-    """The other client. ``calls`` has everything it was used for, as each of these may ask somebody for a password."""
-
-    def __init__(self, client):
-        self._client = client
-        self.calls = []
-
-    def __getattr__(self, name):
-        self.calls.append(name)
-        return getattr(self._client, name)
+    return FrontendClient()
 
 
 @pytest.fixture
@@ -122,25 +63,24 @@ def gui(client):
         gui.window.present()
         gui.window.listen()
         if loaded:
-            wait_for(lambda: gui.window._loaded and at_rest(gui.window))
+            wait_for(lambda: gui.window.desk.loaded and at_rest(gui.window))
         return gui
 
     yield open_window
     for window in windows:
         window.close()
         assert client.handlers == []
+    windows.clear()
+    gc.collect()  # what is left of them must not end in another thread
+    gc.enable()
 
 
 def at_rest(window):
     """Whether the window waits for nothing."""
-    pending = window.editor is not None and window.editor._waits
-    reading = window.chosen in window.profiles and window.profiles[window.chosen].own and window.chosen not in window.known
-    return not (window._loading or window._busy or pending or reading)
-
-
-def store(client, name="office", target=CABLE, user=ME, scope=Scope.USER, **settings):
-    settings = {"identity": "alice", "password": SECRET, **settings}
-    client.store.save(Profile(name=name, target=target, scope=scope, user=user, connector="dummy", settings=settings))
+    desk = window.desk
+    pending = desk.form is not None and window.editor.filling.waits
+    reading = desk.info is not None and desk.info.own and desk.chosen not in desk.known
+    return not (desk.loading or desk.busy or pending or reading)
 
 
 def shown(widget):
@@ -199,7 +139,7 @@ def test_the_list(gui, client):
     client.statuses["pc"] = Status(State.FAILED, "no answer")
     window = gui().window
     assert listed(window) == ["eno1 (cable)", "all", "any user, connected", "office", f"{ME}, connected", "Corp (Wi-Fi)", "pc", "the machine, failed"]  # fmt: skip
-    assert window.chosen == "office"  # one's own
+    assert window.desk.chosen == "office"  # one's own
 
 
 def test_ones_own_profile(gui, client):
@@ -265,7 +205,7 @@ def test_settings_that_come_too_late(gui, client, monkeypatch):
     later = []
     window.worker.start(time.sleep, 0.05, done=later.append, failed=later.append)  # what it says comes after that answer
     wait_for(lambda: later)
-    assert window.chosen == "office" and "alice" in shown(window.details) and "bob" not in shown(window.details)
+    assert window.desk.chosen == "office" and "alice" in shown(window.details) and "bob" not in shown(window.details)
 
 
 def test_a_change_while_the_window_is_reading(gui, client, monkeypatch):
@@ -279,7 +219,7 @@ def test_a_change_while_the_window_is_reading(gui, client, monkeypatch):
         return infos
 
     monkeypatch.setattr(Quiet, "profiles", slowly, raising=False)
-    window.load()
+    window.desk.load()
     assert was_read.wait(10)
     client.statuses["office"] = Status(State.DISCONNECTED, "the cable is out")
     client.handlers[0]()
@@ -294,7 +234,7 @@ def test_ones_own_settings_from_another_pc(gui, client, monkeypatch):
     window = gui().window
     assert "Showing the settings needs your password." in shown(window.details)
     monkeypatch.setattr(Quiet, "read", lambda self, name: read(name))
-    window.show_settings()
+    window.desk.show_settings()
     wait_for(lambda: at_rest(window))
     assert "alice" in shown(window.details)
 
@@ -305,7 +245,7 @@ def test_choosing_a_profile(gui, client):
     window = gui().window
     window.sidebar.list.select_row(window.sidebar.rows[1])
     wait_for(lambda: at_rest(window))
-    assert window.chosen == "wifi" and "bob" in shown(window.details) and "alice" not in shown(window.details)
+    assert window.desk.chosen == "wifi" and "bob" in shown(window.details) and "alice" not in shown(window.details)
 
 
 def test_what_changes_from_outside(gui, client):
@@ -332,7 +272,7 @@ def test_a_broken_profile(gui, client, monkeypatch):
     monkeypatch.setattr(client, "read", read)
     window = gui().window
     assert listed(window) == ["Unknown network", "bad", "?, unknown (broken file)"]
-    window.show_settings()
+    window.desk.show_settings()
     wait_for(lambda: at_rest(window))
     assert "identity: required" in shown(window.details)
     press(window, window.change_button)
@@ -368,17 +308,43 @@ def test_names_that_hold_markup_or_control_characters(gui, client):
 def test_the_service_not_running(gui, client):
     client.fail = ServiceUnavailable(reason="not there")
     window = gui(loaded=False).window
-    wait_for(lambda: not window._loading)
+    wait_for(lambda: not window.desk.loading)
     assert "not there" in shown(window.pages)[0] and not window.new_button.get_sensitive()
     client.fail = None
     store(client)
     window.empty_button.emit("clicked")
-    wait_for(lambda: window._loaded and at_rest(window))
+    wait_for(lambda: window.desk.loaded and at_rest(window))
     assert window.pages.get_visible_child_name() == "details"
     client.fail = ServiceUnavailable(reason="gone again")
-    window.load()
-    wait_for(lambda: not window._loading)
+    window.desk.load()
+    wait_for(lambda: not window.desk.loading)
     assert "gone again" in window.notice.text and "office" in shown(window.details)
+
+
+def test_widgets_only_end_in_gtks_thread(gui, client, monkeypatch):
+    """Python would do it in any thread, also in one that asks the daemon. GTK then sometimes ended the whole program."""
+    from pardus_connector.gui import utils
+
+    monkeypatch.setattr(utils, "OBJECTS_MAX", 0)
+    threads, before = set(), gc.get_threshold()
+
+    def collecting(_phase, _info):
+        threads.add(threading.current_thread())
+
+    class Unused:
+        def __init__(self):
+            self.itself = self
+
+    window, unused = gui().window, weakref.ref(Unused())
+    gc.callbacks.append(collecting)
+    gc.set_threshold(1)  # so that each thread would do it at once
+    try:
+        window.desk.load()
+        wait_for(lambda: at_rest(window) and unused() is None)
+    finally:
+        gc.set_threshold(*before)
+        gc.callbacks.remove(collecting)
+    assert threads == {threading.main_thread()}
 
 
 def test_a_mistake_in_the_program_does_not_make_the_window_wait_for_ever(gui, client, monkeypatch, caplog):
@@ -462,7 +428,7 @@ def refused(client, monkeypatch):
 
 def test_a_refused_profile_is_shown_and_asks_for_the_new_password(gui, client, refused):
     window = gui().window
-    assert window.chosen == "office"
+    assert window.desk.chosen == "office"
     texts = shown(window.details)
     assert "failed: the login was refused" in texts and "New password" in texts
     assert not any("pardus-connector change" in text for text in texts)  # that is for a terminal
@@ -543,7 +509,7 @@ def test_the_keyboard_after_the_form(gui, client):
     editor.name.set_text("another")
     editor.save.grab_focus()
     press(gui.window, editor.save)
-    assert gui.window.chosen == "another" and has_focus(gui.window, gui.window.sidebar.list.get_selected_row())
+    assert gui.window.desk.chosen == "another" and has_focus(gui.window, gui.window.sidebar.list.get_selected_row())
 
 
 def test_the_password_gets_the_keyboard_once_connecting_was_refused(gui, client, monkeypatch):
@@ -564,15 +530,29 @@ def test_the_password_gets_the_keyboard_once_connecting_was_refused(gui, client,
     assert has_focus(window, window.sidebar.rows[0])
 
 
-def test_the_password_gets_the_keyboard_once_the_form_was_saved_and_refused(gui, client, monkeypatch):
-    """Seen on Pardus: nothing had it, so what was typed went nowhere."""
+@pytest.mark.parametrize("told", [False, True])
+def test_the_password_gets_the_keyboard_once_the_form_was_saved_and_refused(gui, client, monkeypatch, told):
+    """Seen on Pardus: nothing had it, or a text that can be selected, so what was typed went nowhere.
+
+    The daemon tells of the new profile (``told``) before it is done with saving.
+    """
+    from gi.repository import GLib
+
     monkeypatch.setattr(Dummy, "after_refusal", "Use `pardus-connector change {profile}`.")
     save = client.save
 
     def refuse(profile):
         save(profile)
         client.statuses[profile.name] = REFUSED
+        if told:
+            GLib.idle_add(lambda: client.handlers[0]() and False)
+            wait_until(lambda: profile.name in gui.window.desk.profiles)
         raise AuthenticationFailed(interface="eno1", reason=REFUSED.reason)
+
+    def wait_until(true):
+        end = time.monotonic() + 5
+        while not true() and time.monotonic() < end:
+            time.sleep(0.01)
 
     monkeypatch.setattr(client, "save", refuse)
     gui = gui()
@@ -599,7 +579,7 @@ def test_a_new_profile(gui, client):
     (sent,) = client.sent
     assert (sent.name, sent.target, sent.scope, sent.user, sent.connector) == ("eno1", CABLE, Scope.USER, ME, "dummy")
     assert sent.settings == {"identity": "alice", "password": SECRET}
-    assert gui.window.editor is None and gui.window.chosen == "eno1" and "alice" in shown(gui.window.details)
+    assert gui.window.editor is None and gui.window.desk.chosen == "eno1" and "alice" in shown(gui.window.details)
     assert gui.window.notice.text == f"Created profile eno1 for {ME}." and gui.window.new_button.get_sensitive()
     assert client.asked_for == []
 
@@ -625,9 +605,11 @@ def test_a_wifi_network_that_is_not_in_the_list(gui, client):
     from pardus_connector.frontends.utils import Place
 
     assert editor.places[Place.NETWORK].problem.get_label() == "required" and client.sent == []
+    assert editor.places[Place.NAME].problem.get_visible()
     editor.ssid.set_text("Hidden")
     wait_for(lambda: at_rest(gui.window))
     assert editor.name.get_text() == "Hidden"
+    assert not editor.places[Place.NETWORK].problem.get_visible() and not editor.places[Place.NAME].problem.get_visible()
     press(gui.window, editor.save)
     assert client.sent[0].target == Target.wifi("Hidden")
 
@@ -702,7 +684,7 @@ def test_what_a_file_is_called(display, tmp_path):
     for path in (own, copy):
         path.write_text("a certificate")
     taken = []
-    chooser = FileInput(Texts("en"), None, "CA certificate", str(copy), taken.append, lambda *_: None)
+    chooser = FileInput(Texts("en"), "CA certificate", str(copy), taken.append, lambda *_: None)
     assert chooser._shown.get_label() == "stored by pardus-connector" and chooser.clear.get_sensitive()
     chooser.take(str(own))
     assert chooser._shown.get_label() == "ca.pem" and chooser.button.get_tooltip_text() == str(own)
@@ -748,7 +730,7 @@ def test_a_new_profile_that_does_not_work(gui, client, monkeypatch):
     monkeypatch.setattr(client, "save", save)
     fill(editor, identity="alice", password="wrong")
     press(gui.window, editor.save)
-    assert gui.window.editor is None and gui.window.chosen == "eno1"
+    assert gui.window.editor is None and gui.window.desk.chosen == "eno1"
     assert gui.window.notice.text.startswith("Profile eno1 is stored, but it doesn't work yet: ") and "rejected" in gui.window.notice.text
 
 
@@ -915,8 +897,8 @@ def test_starting_it_again_brings_the_window_to_the_front(client, monkeypatch):
     app.register()
     app.activate()
     (window,) = app.get_windows()
-    wait_for(lambda: window._loaded and at_rest(window))
-    assert client.handlers == [window.load] and "office" in shown(window.details)
+    wait_for(lambda: window.desk.loaded and at_rest(window))
+    assert client.handlers == [window.desk.load] and "office" in shown(window.details)
     app.activate()
     assert app.get_windows() == [window]
     window.close()
@@ -927,7 +909,7 @@ def test_the_password_for_somebody_elses_settings_is_not_given(gui, client, monk
     store(client, "pc", scope=Scope.MACHINE, user=None)
     window = gui().window
     monkeypatch.setattr(client, "read", lambda name: (_ for _ in ()).throw(AccessDenied()))
-    window.show_settings()
+    window.desk.show_settings()
     wait_for(lambda: at_rest(window))
     assert window.notice.text == "This needs a password that wasn't given, or you aren't allowed to do it."
     from gi.repository import Gtk

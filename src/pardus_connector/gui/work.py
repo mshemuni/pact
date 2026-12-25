@@ -1,51 +1,30 @@
-"""Asking the daemon without making the window wait.
+"""What the window's threads have to leave to GTK's: showing an answer, and ending widgets."""
 
-An answer can take minutes: somebody may have to type an administrator's
-password, and a login that nobody answers takes 75 seconds. Each call runs in
-a thread of its own, and what comes of it is given back in GTK's.
-"""
-
-import logging
-import threading
+import gc
 from collections.abc import Callable
 from typing import Any
 
 from gi.repository import GLib
 
-from pardus_connector.errors import InternalError, PardusConnectorError
-
-log = logging.getLogger(__name__)
+from pardus_connector.gui import utils
 
 
-class Worker:
-    """Runs a window's calls. After ``stop``, nobody hears what came of them."""
+def hand_over(take: Callable[[Any], None], what: Any) -> None:
+    """Have ``take`` called with ``what`` in GTK's thread, from any other one."""
 
-    def __init__(self) -> None:
-        self._stopped = False
-
-    def start(
-        self, function: Callable[..., Any], *arguments: object,
-        done: Callable[[Any], None], failed: Callable[[PardusConnectorError], None],
-    ) -> None:  # fmt: skip
-        """Call ``function`` in a thread, and then ``done`` with its answer, or ``failed`` with its error, in this one."""
-
-        def work() -> None:
-            try:
-                answer = function(*arguments)
-            except PardusConnectorError as error:
-                GLib.idle_add(self._give, failed, error)
-            except Exception:  # a mistake of this program's: the window must not wait for ever
-                log.exception("%s failed", getattr(function, "__name__", function))
-                GLib.idle_add(self._give, failed, InternalError())
-            else:
-                GLib.idle_add(self._give, done, answer)
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def stop(self) -> None:
-        self._stopped = True
-
-    def _give(self, take: Callable[[Any], None], what: object) -> bool:
-        if not self._stopped:
-            take(what)
+    def give() -> bool:
+        take(what)
+        if gc.get_count()[0] >= utils.OBJECTS_MAX:
+            gc.collect()
         return GLib.SOURCE_REMOVE
+
+    GLib.idle_add(give)
+
+
+def tidy_up_only_here() -> None:
+    """Have Python end what nobody needs any more only in GTK's thread, whenever there was an answer (``hand_over``).
+
+    By itself it does that in whichever thread makes the next object. In one that asks the daemon, it would end the
+    widgets of a closed form while GTK uses others, and GTK then ends the whole program (found with #119).
+    """
+    gc.disable()

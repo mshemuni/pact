@@ -22,8 +22,8 @@ jobs:
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             git ca-certificates python3 python3-venv python3-pip python3-setuptools python3-pytest \
-            python3-gi gir1.2-glib-2.0 gir1.2-gtk-4.0 dbus-daemon python3-cryptography python3-click python3-impacket \
-            acl gettext xvfb >/dev/null
+            python3-gi gir1.2-glib-2.0 gir1.2-gtk-4.0 gir1.2-polkit-1.0 dbus-daemon python3-cryptography python3-click \
+            python3-impacket python3-textual acl gettext xvfb >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check the Turkish translations
         run: msgfmt --check --statistics --output-file=/dev/null po/tr.po
@@ -44,17 +44,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install the build tools, dbus-daemon, GTK 4 and Xvfb
+      - name: Install the build tools, dbus-daemon, GTK 4, polkit's library and Xvfb
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             gcc pkg-config libgirepository1.0-dev libcairo2-dev libffi-dev python3-dev dbus-daemon acl gettext python3-venv \
-            gir1.2-gtk-4.0 xvfb >/dev/null
+            gir1.2-gtk-4.0 gir1.2-polkit-1.0 xvfb >/dev/null
       - name: Set up the venv as CONTRIBUTING.md describes
         run: |
           /usr/bin/python3 --version
           /usr/bin/python3 -m venv .venv
-          .venv/bin/pip install --quiet -e ".[dev]" "click==8.1.8" "PyGObject==3.50.0"
+          .venv/bin/pip install --quiet -e ".[dev,tui]" "click==8.1.8" "PyGObject==3.50.0" "textual==2.1.2" "rich==13.9.4"
           .venv/bin/pip install --quiet --no-deps "impacket==0.12.0"
           .venv/bin/pip install --quiet pyasn1 pyasn1_modules pycryptodomex six
       - name: Run the tests
@@ -105,6 +105,12 @@ jobs:
           if dpkg --status libgtk-4-1 >/dev/null 2>&1 || test -e /usr/bin/pardus-connector-gui; then exit 1; fi
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./out/pardus-connector-gui_*.deb >/dev/null
           pardus-connector-gui 2>&1 | grep "There is no screen"
+      - name: Install the terminal view, which alone needs Textual (#119)
+        run: |
+          if dpkg --status python3-textual >/dev/null 2>&1 || test -e /usr/bin/pardus-connector-tui; then exit 1; fi
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./out/pardus-connector-tui_*.deb >/dev/null
+          pardus-connector-tui </dev/null 2>&1 | grep "There is no terminal"
+          python3 -I -c 'import pardus_connector.tui.app, pardus_connector.tui.agent'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deb
@@ -127,6 +133,7 @@ jobs:
           ls *.deb
           test -f "pardus-connector_${GITHUB_REF_NAME#v}_all.deb"
           test -f "pardus-connector-gui_${GITHUB_REF_NAME#v}_all.deb"
+          test -f "pardus-connector-tui_${GITHUB_REF_NAME#v}_all.deb"
           test -f "pact_${GITHUB_REF_NAME#v}_all.deb"  # brings it to PCs with pact 0.1.0 (#100)
       - name: Attach the packages to a release
         env:

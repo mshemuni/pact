@@ -4,6 +4,7 @@ The texts are finished but not made safe for a terminal: a network's name can
 hold control characters (``Fixer.to_printable``).
 """
 
+from pardus_connector import utils as root_utils
 from pardus_connector.backends import Owner, Status, Target
 from pardus_connector.backends.utils import TargetKind
 from pardus_connector.client import ConnectorInfo, ProfileInfo
@@ -68,6 +69,14 @@ class Texts:
         """A setting's value."""
         if isinstance(value, bool):
             return self.text(N_("yes")) if value else self.text(N_("no"))
+        return str(value)
+
+    def file(self, value: object) -> str:
+        """What to call a file: pardus-connector's own copy of one has no name that anybody knows."""
+        if isinstance(value, bytes):
+            return self.text(N_("from Active Directory"))
+        if str(value).startswith(f"{root_utils.FILES_DIR}/"):
+            return self.text(N_("stored by pardus-connector"))
         return str(value)
 
     def what_to_do(self, info: ProfileInfo, connector: ConnectorInfo | None) -> str | None:

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-25 21:23+0300\n"
+"POT-Creation-Date: 2026-12-25 23:38+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -152,8 +152,8 @@ msgstr ""
 msgid "a part of the certificate can't be read"
 msgstr ""
 
-#: src/pardus_connector/cli/app.py src/pardus_connector/gui/editor.py
-#: src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/app.py src/pardus_connector/frontends/filling.py
+#: src/pardus_connector/gui/window.py src/pardus_connector/tui/main.py
 msgid "Working; a login can take a minute or two…"
 msgstr ""
 
@@ -215,7 +215,7 @@ msgstr ""
 msgid "STATUS"
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/sidebar.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/pages.py
 #, python-brace-format
 msgid "{state} (broken file)"
 msgstr ""
@@ -330,7 +330,7 @@ msgstr ""
 msgid "The profile is stored. Correct it with `pardus-connector change`, or remove it with `pardus-connector delete`."
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Created profile {name} for {owner}."
 msgstr ""
@@ -361,7 +361,7 @@ msgstr ""
 msgid "a stored secret can only be replaced, not cleared: {name}"
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Changed profile {name}."
 msgstr ""
@@ -375,12 +375,12 @@ msgstr ""
 msgid "Apply a stored profile again."
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Applied profile {name}."
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Profile {name} is up to date."
 msgstr ""
@@ -389,12 +389,12 @@ msgstr ""
 msgid "Try to connect with a profile now."
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Connected with profile {name}."
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "The network of profile {name} isn't there: the cable is out, or the Wi-Fi network is out of range."
 msgstr ""
@@ -415,7 +415,7 @@ msgstr ""
 msgid "Nothing was deleted."
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Deleted profile {name}."
 msgstr ""
@@ -644,7 +644,7 @@ msgid "Not checked, because that needs an administrator: {names}"
 msgstr ""
 
 #: src/pardus_connector/cli/commands.py src/pardus_connector/daemon/service.py
-#: src/pardus_connector/gui/editor.py src/pardus_connector/profiles.py
+#: src/pardus_connector/frontends/filling.py src/pardus_connector/profiles.py
 #, python-brace-format
 msgid "no connector named {connector} is installed"
 msgstr ""
@@ -678,7 +678,8 @@ msgstr ""
 msgid "the domain controller must be a host name, such as dc1.example.org"
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/cli/commands.py
+#: src/pardus_connector/frontends/filling.py
 #, python-brace-format
 msgid "The missing settings of the CA couldn't be looked up: {reason}"
 msgstr ""
@@ -688,16 +689,19 @@ msgstr ""
 msgid "Active Directory has more than one that fits; choose with {option}: {options}. `pardus-connector certificate authorities` shows them."
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/cli/commands.py
+#: src/pardus_connector/frontends/filling.py
 msgid "Active Directory lists no CA that fits, or this PC may not see it. `pardus-connector certificate authorities --all` shows what there is."
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/cli/commands.py
+#: src/pardus_connector/frontends/filling.py
 #, python-brace-format
 msgid "Found in Active Directory, at {controller}:"
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/cli/commands.py
+#: src/pardus_connector/frontends/filling.py
 msgid "Whether this PC may use the template is only known for sure when it asks the CA."
 msgstr ""
 
@@ -713,7 +717,7 @@ msgstr ""
 msgid "Nothing was stored. You can give your own with the options."
 msgstr ""
 
-#: src/pardus_connector/cli/commands.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/cli/commands.py src/pardus_connector/frontends/desk.py
 #, python-brace-format
 msgid "Delete profile {name}, {network}, for {owner}?"
 msgstr ""
@@ -732,6 +736,7 @@ msgid "Status: {status}"
 msgstr ""
 
 #: src/pardus_connector/cli/__main__.py src/pardus_connector/gui/__main__.py
+#: src/pardus_connector/tui/__main__.py
 #, python-brace-format
 msgid "Warning: {file}: {problem}"
 msgstr ""
@@ -971,7 +976,7 @@ msgid "must be a name, not an IP address: pardus-connector logs in there with Ke
 msgstr ""
 
 #: src/pardus_connector/connectors/certificate.py
-#: src/pardus_connector/gui/details.py
+#: src/pardus_connector/gui/details.py src/pardus_connector/tui/details.py
 msgid "Certificate"
 msgstr ""
 
@@ -1520,6 +1525,121 @@ msgstr ""
 msgid "Doesn't fit: {template}: {reasons}"
 msgstr ""
 
+#: src/pardus_connector/frontends/desk.py
+msgid "Try again"
+msgstr ""
+
+#: src/pardus_connector/frontends/desk.py
+#: src/pardus_connector/frontends/filling.py
+#: src/pardus_connector/frontends/pages.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/tui/main.py
+msgid "Reading…"
+msgstr ""
+
+#: src/pardus_connector/frontends/desk.py
+msgid "There are no profiles yet. A profile tells this PC how to log in to a network."
+msgstr ""
+
+#: src/pardus_connector/frontends/desk.py
+#: src/pardus_connector/frontends/filling.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/tui/main.py
+msgid "New profile"
+msgstr ""
+
+#: src/pardus_connector/frontends/desk.py src/pardus_connector/gui/window.py
+#: src/pardus_connector/tui/main.py
+msgid "Delete"
+msgstr ""
+
+#: src/pardus_connector/frontends/desk.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/tui/dialogs.py src/pardus_connector/tui/editor.py
+#: src/pardus_connector/tui/main.py
+msgid "Cancel"
+msgstr ""
+
+#: src/pardus_connector/frontends/desk.py
+#, python-brace-format
+msgid "Profile {name} is stored, but it doesn't work yet: {reason}"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Looking for networks…"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+#, python-brace-format
+msgid "Change {name}"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+#: src/pardus_connector/frontends/pages.py
+msgid "Network"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+#: src/pardus_connector/frontends/pages.py
+msgid "For"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+#: src/pardus_connector/frontends/pages.py
+msgid "Connector"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "The way to log in to the network."
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Name"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "What pardus-connector calls the profile: letters without accents, digits, '.', '_' and '-'."
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+#, python-brace-format
+msgid "{network}: the cable is out"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Another Wi-Fi network…"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+#, python-brace-format
+msgid "{user} (you)"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Saving it needs an administrator's password."
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Active Directory may know the settings of the CA. Looking them up needs an administrator's password."
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Look them up"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Asking Active Directory…"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Choose one…"
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Active Directory has more than one that fits."
+msgstr ""
+
+#: src/pardus_connector/frontends/filling.py
+msgid "Nothing was saved. Correct what is marked."
+msgstr ""
+
 #: src/pardus_connector/frontends/form.py src/pardus_connector/profiles.py
 #, python-brace-format
 msgid "must be 1 to {max} letters, digits, '.', '_' or '-', starting with a letter or digit"
@@ -1527,6 +1647,19 @@ msgstr ""
 
 #: src/pardus_connector/frontends/form.py
 msgid "there is already a profile with this name"
+msgstr ""
+
+#: src/pardus_connector/frontends/inputs.py
+#, python-brace-format
+msgid "Default: {value}"
+msgstr ""
+
+#: src/pardus_connector/frontends/inputs.py
+msgid "Leave it empty to keep the stored one."
+msgstr ""
+
+#: src/pardus_connector/frontends/inputs.py
+msgid "Not chosen"
 msgstr ""
 
 #: src/pardus_connector/frontends/notices.py
@@ -1637,6 +1770,22 @@ msgstr ""
 #: src/pardus_connector/frontends/notices.py
 #, python-brace-format
 msgid "Warning: {name} differs from what an administrator locked: {settings}. It keeps working, and gets the locked values the next time it is changed."
+msgstr ""
+
+#: src/pardus_connector/frontends/pages.py
+msgid "Showing the settings needs your password."
+msgstr ""
+
+#: src/pardus_connector/frontends/pages.py
+msgid "Only administrators can see the settings of this profile."
+msgstr ""
+
+#: src/pardus_connector/frontends/pages.py
+msgid "This profile has no settings."
+msgstr ""
+
+#: src/pardus_connector/frontends/pages.py
+msgid "Unknown network"
 msgstr ""
 
 #: src/pardus_connector/frontends/policies.py
@@ -1809,6 +1958,14 @@ msgstr ""
 msgid "This needs a password that wasn't given, or you aren't allowed to do it."
 msgstr ""
 
+#: src/pardus_connector/frontends/texts.py
+msgid "from Active Directory"
+msgstr ""
+
+#: src/pardus_connector/frontends/texts.py
+msgid "stored by pardus-connector"
+msgstr ""
+
 #: src/pardus_connector/group_policy/networks.py
 msgid "it doesn't use 802.1X, so pardus-connector has nothing to do for it"
 msgstr ""
@@ -1931,51 +2088,24 @@ msgid "Active Directory has nothing that fits for: {names}. The settings file on
 msgstr ""
 
 #: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
-msgid "Network"
-msgstr ""
-
-#: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
-msgid "For"
-msgstr ""
-
-#: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
-msgid "Connector"
-msgstr ""
-
-#: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/tui/details.py
 msgid "Profile"
 msgstr ""
 
 #: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
+#: src/pardus_connector/tui/details.py src/pardus_connector/tui/editor.py
 msgid "Settings"
 msgstr ""
 
-#: src/pardus_connector/gui/details.py src/pardus_connector/gui/editor.py
-#: src/pardus_connector/gui/window.py
-msgid "Reading…"
-msgstr ""
-
-#: src/pardus_connector/gui/details.py
-msgid "This profile has no settings."
-msgstr ""
-
-#: src/pardus_connector/gui/details.py
-msgid "Showing the settings needs your password."
-msgstr ""
-
-#: src/pardus_connector/gui/details.py
-msgid "Only administrators can see the settings of this profile."
-msgstr ""
-
-#: src/pardus_connector/gui/details.py
+#: src/pardus_connector/gui/details.py src/pardus_connector/tui/details.py
 msgid "Show the settings"
 msgstr ""
 
-#: src/pardus_connector/gui/details.py
+#: src/pardus_connector/gui/details.py src/pardus_connector/tui/details.py
 msgid "The network refused the login. If your password changed, enter the new one here."
 msgstr ""
 
-#: src/pardus_connector/gui/details.py
+#: src/pardus_connector/gui/details.py src/pardus_connector/tui/details.py
 msgid "Save and connect"
 msgstr ""
 
@@ -1983,95 +2113,17 @@ msgstr ""
 msgid "New password"
 msgstr ""
 
-#: src/pardus_connector/gui/details.py
-msgid "from Active Directory"
-msgstr ""
-
-#: src/pardus_connector/gui/details.py
-msgid "stored by pardus-connector"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
+#: src/pardus_connector/gui/editor.py src/pardus_connector/tui/editor.py
 msgid "The Wi-Fi network's name"
 msgstr ""
 
-#: src/pardus_connector/gui/editor.py
-msgid "The way to log in to the network."
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-msgid "What pardus-connector calls the profile: letters without accents, digits, '.', '_' and '-'."
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-msgid "Name"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-msgid "Look them up"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py src/pardus_connector/gui/window.py
-msgid "New profile"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-#, python-brace-format
-msgid "Change {name}"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py src/pardus_connector/gui/window.py
-msgid "Cancel"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
+#: src/pardus_connector/gui/editor.py src/pardus_connector/tui/editor.py
+#: src/pardus_connector/tui/main.py
 msgid "Save"
 msgstr ""
 
-#: src/pardus_connector/gui/editor.py
-msgid "Looking for networks…"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-#, python-brace-format
-msgid "{network}: the cable is out"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-msgid "Another Wi-Fi network…"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-#, python-brace-format
-msgid "{user} (you)"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-msgid "Saving it needs an administrator's password."
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
+#: src/pardus_connector/gui/editor.py src/pardus_connector/tui/editor.py
 msgid "This connector has no settings."
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-msgid "Active Directory may know the settings of the CA. Looking them up needs an administrator's password."
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-msgid "Asking Active Directory…"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-msgid "Choose one…"
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-msgid "Active Directory has more than one that fits."
-msgstr ""
-
-#: src/pardus_connector/gui/editor.py
-msgid "Nothing was saved. Correct what is marked."
 msgstr ""
 
 #: src/pardus_connector/gui/inputs.py
@@ -2079,25 +2131,12 @@ msgstr ""
 msgid "Remove the file: {setting}"
 msgstr ""
 
-#: src/pardus_connector/gui/inputs.py
+#: src/pardus_connector/gui/inputs.py src/pardus_connector/tui/editor.py
 msgid "Choose a file…"
 msgstr ""
 
-#: src/pardus_connector/gui/inputs.py
-#, python-brace-format
-msgid "Default: {value}"
-msgstr ""
-
-#: src/pardus_connector/gui/inputs.py
+#: src/pardus_connector/gui/inputs.py src/pardus_connector/tui/editor.py
 msgid "Locked by an administrator"
-msgstr ""
-
-#: src/pardus_connector/gui/inputs.py
-msgid "Leave it empty to keep the stored one."
-msgstr ""
-
-#: src/pardus_connector/gui/inputs.py
-msgid "Not chosen"
 msgstr ""
 
 #: src/pardus_connector/gui/__main__.py
@@ -2113,41 +2152,20 @@ msgstr ""
 msgid "Networks and profiles"
 msgstr ""
 
-#: src/pardus_connector/gui/sidebar.py
-msgid "Unknown network"
-msgstr ""
-
-#: src/pardus_connector/gui/window.py
+#: src/pardus_connector/gui/window.py src/pardus_connector/tui/main.py
 msgid "Connect now"
 msgstr ""
 
-#: src/pardus_connector/gui/window.py
+#: src/pardus_connector/gui/window.py src/pardus_connector/tui/main.py
 msgid "Apply again"
 msgstr ""
 
-#: src/pardus_connector/gui/window.py
+#: src/pardus_connector/gui/window.py src/pardus_connector/tui/main.py
 msgid "Change"
 msgstr ""
 
 #: src/pardus_connector/gui/window.py
-msgid "Delete"
-msgstr ""
-
-#: src/pardus_connector/gui/window.py
 msgid "Close the message"
-msgstr ""
-
-#: src/pardus_connector/gui/window.py
-msgid "Try again"
-msgstr ""
-
-#: src/pardus_connector/gui/window.py
-msgid "There are no profiles yet. A profile tells this PC how to log in to a network."
-msgstr ""
-
-#: src/pardus_connector/gui/window.py
-#, python-brace-format
-msgid "Profile {name} is stored, but it doesn't work yet: {reason}"
 msgstr ""
 
 #: src/pardus_connector/presets.py
@@ -2224,4 +2242,50 @@ msgstr ""
 
 #: src/pardus_connector/settings.py
 msgid "language must be auto, en or tr"
+msgstr ""
+
+#: src/pardus_connector/tui/dialogs.py
+msgid "Folder above"
+msgstr ""
+
+#: src/pardus_connector/tui/dialogs.py
+msgid "OK"
+msgstr ""
+
+#: src/pardus_connector/tui/dialogs.py
+msgid "Whose password"
+msgstr ""
+
+#: src/pardus_connector/tui/dialogs.py
+#, python-brace-format
+msgid "Password of {user}"
+msgstr ""
+
+#: src/pardus_connector/tui/dialogs.py
+msgid "Checking…"
+msgstr ""
+
+#: src/pardus_connector/tui/dialogs.py
+msgid "That wasn't right. Try again."
+msgstr ""
+
+#: src/pardus_connector/tui/editor.py
+msgid "Remove the file"
+msgstr ""
+
+#: src/pardus_connector/tui/__main__.py
+msgid "There is no terminal here to show the view in. For scripts, use `pardus-connector`."
+msgstr ""
+
+#: src/pardus_connector/tui/__main__.py
+#, python-brace-format
+msgid "The view needs Textual and GLib for Python, from the packages python3-textual and python3-gi: {reason}"
+msgstr ""
+
+#: src/pardus_connector/tui/main.py
+msgid "Back to the list"
+msgstr ""
+
+#: src/pardus_connector/tui/main.py
+msgid "Quit"
 msgstr ""

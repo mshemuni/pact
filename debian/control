@@ -13,11 +13,13 @@ Build-Depends:
  dbus-daemon <!nocheck>,
  gir1.2-glib-2.0 <!nocheck>,
  gir1.2-gtk-4.0 (>= 4.12) <!nocheck>,
+ gir1.2-polkit-1.0 <!nocheck>,
  python3-click <!nocheck>,
  python3-cryptography <!nocheck>,
  python3-gi <!nocheck>,
  python3-impacket <!nocheck>,
  python3-pytest <!nocheck>,
+ python3-textual (>= 2.1) <!nocheck>,
  xvfb <!nocheck>,
 Standards-Version: 4.7.2
 Homepage: https://github.com/mshemuni/pardus-connector
@@ -49,6 +51,7 @@ Recommends:
 Suggests:
  adcli,
  pardus-connector-gui,
+ pardus-connector-tui,
  samba-common-bin,
  sssd-tools,
 Conflicts:
@@ -73,7 +76,8 @@ Description: 802.1X network authentication for Pardus
  .
  This package has the daemon, the command pardus-connector and the connectors
  that come with it. Until version 0.2.0 it was called pact. The package
- pardus-connector-gui adds a window.
+ pardus-connector-gui adds a window, and pardus-connector-tui the same for a
+ terminal.
 
 Package: pardus-connector-gui
 Architecture: all
@@ -93,6 +97,24 @@ Description: 802.1X network authentication for Pardus - window
  profiles and how they do, and where people create, change and delete them.
  For their own ones, they need no administrator's password. After a network
  refused somebody's password, it asks for the new one.
+
+Package: pardus-connector-tui
+Architecture: all
+Depends:
+ gir1.2-polkit-1.0,
+ pardus-connector (= ${binary:Version}),
+ python3-gi,
+ python3-textual (>= 2.1),
+ ${misc:Depends},
+ ${python3:Depends},
+Description: 802.1X network authentication for Pardus - terminal view
+ pardus-connector manages 802.1X authentication on cable and Wi-Fi, for the
+ machine and for its users, through NetworkManager.
+ .
+ This package has the command pardus-connector-tui, a view that fills the
+ terminal, for PCs without a desktop and for work over SSH. It shows the
+ profiles and how they do, and people create, change and delete them there.
+ It asks for passwords itself, where polkit wants one.
 
 Package: pact
 Architecture: all

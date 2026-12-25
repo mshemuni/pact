@@ -8,6 +8,7 @@ import sys
 from pardus_connector import settings
 from pardus_connector.client import Client
 from pardus_connector.frontends.texts import Texts
+from pardus_connector.frontends.utils import APP_NAME
 from pardus_connector.gui import utils
 from pardus_connector.i18n import N_
 
@@ -31,7 +32,7 @@ def main() -> None:
     from pardus_connector.gui.app import App
 
     GLib.set_prgname(utils.APP_ID)  # so that the desktop finds its icon and its name in the menu entry
-    GLib.set_application_name(utils.APP_NAME)
+    GLib.set_application_name(APP_NAME)
     warnings = [texts.text(N_("Warning: {file}: {problem}"), file=each.field, problem=each.message(language)) for each in problems]
     app = App(Client(), Client(interactive=False), texts, pwd.getpwuid(os.getuid()).pw_name, warnings)
     sys.exit(app.run())

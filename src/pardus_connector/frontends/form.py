@@ -240,17 +240,18 @@ class Result:
     error: PardusConnectorError | None = None  # why it isn't, or why it doesn't work although it is stored
 
 
-def save(client: Client, form: Form) -> Result:
+def save(client: Client, form: Form, quiet: Client) -> Result:
     """Save what was filled in and log in with it, or say everything that is wrong with it (Q37).
 
-    An administrator is asked for a password only for a form without a mistake
-    that shows without the daemon.
+    Somebody is asked for a password only for a form without a mistake that
+    shows without the daemon. ``quiet`` is a client that never has anybody
+    asked: over SSH, even one's own profile needs a password (#119).
     """
     marks, profile = form.wrong(), form.profile()
     if marks:
         if form.is_mine and not form.defaults.problems:
             try:
-                marks = form.marks(client.check(profile)) | marks
+                marks = form.marks(quiet.check(profile)) | marks
             except PardusConnectorError:  # what is known is enough to go on with
                 pass
         return Result(marks)

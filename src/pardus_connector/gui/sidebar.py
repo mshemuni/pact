@@ -4,8 +4,8 @@ from collections.abc import Callable, Sequence
 
 from gi.repository import Gtk, Pango
 
-from pardus_connector.backends import Target
 from pardus_connector.client import ProfileInfo
+from pardus_connector.frontends import pages
 from pardus_connector.frontends.texts import Texts
 from pardus_connector.frontends.utils import Fixer
 from pardus_connector.gui import utils, widgets
@@ -29,10 +29,7 @@ class Row(Gtk.ListBoxRow):
 
     def update(self, info: ProfileInfo) -> None:
         self.info = info
-        state = self._texts.state(info.status)
-        if info.broken:
-            state = self._texts.text(N_("{state} (broken file)"), state=state)
-        about = f"{self._texts.owner(info)}, {state}"
+        about = pages.summary(self._texts, info)
         self._icon.set_from_icon_name(utils.STATE_ICONS[info.status.state] if info.status is not None else utils.UNKNOWN_ICON)
         self._status.set_label(about)
         widgets.name_it(self, f"{info.name}, {Fixer.to_printable(self._texts.network(info.target))}, {about}")
@@ -65,7 +62,7 @@ class Sidebar(Gtk.ScrolledWindow):
 
     def fill(self, infos: Sequence[ProfileInfo], name: str | None) -> None:
         """Show these profiles, with the one called ``name`` chosen. Nobody is told about that choice."""
-        ordered = sorted(infos, key=lambda info: (*_order(info.target), info.name))
+        ordered = pages.in_order(infos)
         self._filling = True
         try:
             if [(info.name, info.target) for info in ordered] == [(row.info.name, row.info.target) for row in self.rows]:
@@ -95,16 +92,8 @@ class Sidebar(Gtk.ScrolledWindow):
             row.set_header(None)
             return
         target = row.info.target
-        text = Fixer.to_printable(self._texts.network(target)) if target is not None else self._texts.text(N_("Unknown network"))
-        name = widgets.label(text, "pc-heading", wrap=False)
+        name = widgets.label(pages.heading(self._texts, row.info), "pc-heading", wrap=False)
         name.set_ellipsize(Pango.EllipsizeMode.END)
         shown = widgets.box(widgets.icon(utils.NETWORK_ICONS[target.kind] if target is not None else utils.UNKNOWN_ICON), name)
         shown.add_css_class("pc-network")
         row.set_header(shown)
-
-
-def _order(target: Target | None) -> tuple[int, str]:
-    """The cable networks first, then the Wi-Fi networks, and at the end the profiles whose file can't be read."""
-    if target is None:
-        return 2, ""
-    return list(utils.NETWORK_ICONS).index(target.kind), target.name
