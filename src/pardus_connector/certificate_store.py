@@ -34,7 +34,8 @@ either the old certificate or the fully checked new one in use. If pardus-connec
 after the certificate arrived, ``pending()`` says so (``received``) and
 ``finish()`` goes on with the stored one.
 
-Certificates are never deleted. No key is ever logged or put in an error.
+No key is ever logged or put in an error. A certificate is only deleted with its
+whole store, and only a user's: ``delete_expired()`` (#130).
 """
 
 import contextlib
@@ -115,10 +116,11 @@ class CertificateStore:
 
     def pending(self) -> Enrollment | None:
         """The request whose result isn't known yet."""
-        if not self.directory.is_dir():
+        try:
+            with self._locked(create=False):
+                return self._pending()
+        except FileNotFoundError:  # there is no store
             return None
-        with self._locked():
-            return self._pending()
 
     def enrollment(self, name: str) -> Enrollment | None:
         """The certificate in the directory ``name``, such as one a profile used before, if it is still there."""
@@ -131,6 +133,44 @@ class CertificateStore:
         """The certificates that failed a check, oldest first."""
         directories = (self.directory / utils.STORE_REJECTED).glob(f"{utils.STORE_PREFIX}*")
         return [_read_enrollment(directory) for directory in sorted(directories)]
+
+    # --- the end of a store ---------------------------------------------------------------------------
+
+    def expired(self, now: datetime) -> datetime | None:
+        """When the last certificate expired, if none is of use any more. ``None`` if the store has to stay.
+
+        It stays while a certificate is valid, while the result of a request
+        isn't known, and without any certificate that can be read. Those that
+        failed a check don't count: they were never used.
+        """
+        try:
+            with self._locked(create=False):
+                return self._expired(now)
+        except FileNotFoundError:
+            return None
+
+    def delete_expired(self, now: datetime) -> datetime | None:
+        """Delete the store with every certificate and key in it, if ``expired()``. Return what that says.
+
+        Raises ``OSError`` if it can't be deleted. Then what is left is no
+        store any more, and ``empty_trash()`` deletes it.
+        """
+        try:
+            with self._locked(create=False):
+                end = self._expired(now)
+                if end is None:
+                    return None
+                # First out of the way, in one step. So whoever waits for the lock finds no store instead of half a
+                # one, and a power cut can't leave a key that nobody would look for.
+                trash = self.directory.parent / utils.STORE_TRASH
+                trash.mkdir(mode=0o700, exist_ok=True)
+                moved = tempfile.mkdtemp(prefix=f"{self.directory.name}-", dir=trash)
+                os.rename(self.directory, moved)
+                sync_directory(self.directory.parent)
+        except FileNotFoundError:
+            return None
+        shutil.rmtree(moved)
+        return end
 
     # --- a request, step by step ---------------------------------------------------------------
 
@@ -247,16 +287,43 @@ class CertificateStore:
     # --- helpers; all but _linked need the lock --------------------------------------------------
 
     @contextlib.contextmanager
-    def _locked(self) -> Iterator[None]:
-        """One change at a time. The kernel releases the lock when the process ends, however it ends."""
-        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.chmod(self.directory, 0o700)
-        fd = os.open(self.directory / utils.STORE_LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+    def _locked(self, create: bool = True) -> Iterator[None]:
+        """One change at a time. The kernel releases the lock when the process ends, however it ends.
+
+        Without ``create``, it raises ``FileNotFoundError`` if there is no store.
+        """
+        while True:
+            if create:
+                self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                os.chmod(self.directory, 0o700)
+                fd = os.open(self.directory / utils.STORE_LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+            except FileNotFoundError:
+                if create:
+                    continue  # it was deleted right now
+                raise
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                if self._is_lock(fd):
+                    yield
+                    return
+            finally:
+                os.close(fd)
+
+    def _is_lock(self, fd: int) -> bool:
+        """Whether an open file is still the store's lock, and not that of a store that was deleted meanwhile."""
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            yield
-        finally:
-            os.close(fd)
+            return os.path.samestat(os.fstat(fd), os.lstat(self.directory / utils.STORE_LOCK))
+        except FileNotFoundError:
+            return False
+
+    def _expired(self, now: datetime) -> datetime | None:
+        if self._pending() is not None:
+            return None
+        paths = self.directory.glob(f"{utils.STORE_PREFIX}*/{utils.STORE_CERTIFICATE}")
+        certificates = [load_certificate(_read(path)) for path in paths]
+        end = max((each.not_valid_after_utc for each in certificates if each is not None), default=None)
+        return end if end is not None and end < now else None
 
     def _linked(self, link: str) -> Enrollment | None:
         try:
@@ -319,6 +386,12 @@ class CertificateStore:
         for directory in self.directory.glob(f"{utils.STORE_PREFIX}*"):
             if not (directory / utils.STORE_CERTIFICATE).exists():
                 shutil.rmtree(directory)
+
+
+def empty_trash() -> None:
+    """Delete what is left of stores that couldn't be deleted completely, such as after a power cut. Raises ``OSError``."""
+    with contextlib.suppress(FileNotFoundError):
+        shutil.rmtree(Path(utils.CERTIFICATES_DIR) / utils.STORE_TRASH)
 
 
 def _is_name(name: str) -> bool:

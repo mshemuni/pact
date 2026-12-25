@@ -262,7 +262,7 @@ SCEP and EST are standard ways to request a certificate, mostly from CAs other t
 - *Domain login*, the certificate way (#116):
   - **Decided (Q92):** a small program in the user's session, running as that user, asks the CA with the user's ticket. So the daemon never gets the ticket.
   - **Decided (Q93):** a user's certificate and key stay on the PC after the logout, readable only by root. They are used only while that person is logged in.
-  - **Decided (Q103):** they are deleted once the certificate has expired and its person isn't logged in. The person gets a new one at their next login. Not built yet (#130).
+  - **Decided (Q103):** they are deleted once the certificate has expired and its person isn't logged in. The person gets a new one at their next login. Built with #130.
 - **As drafted in #116**, which the user said to start *(Claude's reading of the answer)*:
   - The setting is `credentials`: `auto` (the default), `password` or `certificate`. The settings of the CA are those of `enrolled-certificate`. Without a CA, `auto` is the password way, so profiles from before #116 don't change.
   - `auto` uses the certificate if there is one to use, and otherwise the password, also while the CA is still being asked. If the network refuses the certificate, the machine's connection comes back (Q56), and the password isn't tried.
@@ -289,7 +289,14 @@ SCEP and EST are standard ways to request a certificate, mostly from CAs other t
     - A person who never logs out keeps the old certificate in use until it expires. Then the network refuses it, and the new one is used after a short interruption.
     - Users who are logged in while the package is installed get a certificate from their next login on.
     - On a winbind PC, the separator between domain and user must be `\`, winbind's own default.
-    - The certificates and keys of people who don't use the PC any more stay there, until #130 is solved.
+    - A store without any certificate stays, such as that of somebody whose request the CA refused. It holds no key, only what happened.
+- **Proposed (#130's implementation)** *(Claude's choices)*:
+  - The daily run (`renew --due`) deletes, before it has anything renewed. `pardus-connector certificate renew` by hand doesn't.
+  - A person's whole store goes at once, when none of its certificates is valid any more. The current one alone doesn't count, because a network may have refused it, and the one before is in use.
+  - It stays while they are logged in anywhere on the PC (also behind another session, or over SSH), while a request is open, and after a certificate that failed a check, until an administrator uses `pardus-connector certificate renew`.
+  - The stores are found by their files, not by the profiles. So those that no profile uses any more go too.
+  - Whether the clock is set from the network is what systemd's `timedatectl` says, whichever program sets it. Where nothing does, such as behind a firewall without a time server, nothing is deleted, and the log says so.
+  - No connection is changed and no request is begun meanwhile, so a login at the same moment is safe. The store is first moved aside in one step. After a power cut it is there as a whole, or the next run deletes the rest.
 - **How the ticket of a domain login behaves** (lab, Pardus 25.2, SSSD 2.10.1 and winbind, 2026-12-25):
   - It is in `/tmp/krb5cc_<user ID>_<random>` with SSSD, and in `/tmp/krb5cc_<user ID>` with winbind. `KRB5CCNAME` names the file, also for the programs that the person's systemd starts, with GDM and with Xfce and LightDM. With LightDM, a script of the package `dbus-x11` hands it on, which Pardus's desktops depend on.
   - Unlocking the screen renews it, and it stays after the logout.
@@ -859,11 +866,11 @@ If the tests fail, stop and report instead of merging.
   - [x] #117 Front ends: what the GUI and the TUI both need (networks to choose from, a signal for changes, shared parts of the CLI) (2026-12-25)
   - [x] #128 Defaults for the forms, and settings that an administrator locks (2.6) (2026-12-25)
   - [x] #124 Find the CA, the template and the domain controller in Active Directory (the forms of #118 and #119 use it, and #128's defaults come before it) (2026-12-25)
+  - [x] #130 Delete users' certificates once they have expired (Q103). Moved before the GUI, as it finishes what is there (2026-12-25)
   - Then the front ends:
   - [ ] #118 GUI: a window for the profiles (needs #117 and #128). It also leaves room for profiles that can't be changed on the PC, as #129 makes them
   - [ ] #119 TUI: the profiles in a full-screen terminal (needs #117 and #128)
   - Then the rest:
-  - [ ] #130 Delete users' certificates once they have expired (Q103)
   - [ ] #122 Connector developer guide, with an example connector
   - [ ] #125 Read 802.1X and certificate settings from Group Policy (needs #124, and real policies made by Windows)
   - [ ] #129 Create and update the profiles from Group Policy, as Windows does (needs #125; Q102)
@@ -883,7 +890,7 @@ If the tests fail, stop and report instead of merging.
 - [ ] Settings from the domain instead of typing them: from Group Policy (#125). From AD (#124) is done
 - [ ] Create and update the profiles from Group Policy, as Windows does (#129, Q102)
 - [x] Defaults for the forms, and locked settings (#128, 2.6). Before the GUI and the TUI
-- [ ] Delete users' expired certificates (#130, Q103)
+- [x] Delete users' expired certificates (#130, Q103)
 - [x] Domain-login SSO, password way: the PAM hook and the connector `domain-login` (#113)
 - [x] Domain-login SSO: user certificate enrollment (certificate way) and the `auto` choice (#116)
 - [x] Choose the final package and import names: `pardus-connector` (Q74), for everything (Q75)
@@ -919,6 +926,7 @@ There are none now. The next number is Q108.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-25**: The user confirmed a changed order that Claude recommended: #130 first, then the GUI (#118). Wrote #130: the daily run deletes users' certificates and keys that have expired. The choices Claude made are marked Proposed in 1.6. Tried in a copy of the lab, with certificates that last a minute or two.
 - **2026-12-25**: Wrote #124: the CA, the template, the domain controller and the issuing CA's certificate come from Active Directory when an administrator creates or changes an `enrolled-certificate` profile. New are the method `GetAuthorities` and `pardus-connector certificate authorities`. The choices Claude made are marked Proposed in 1.6 and 2.4. Tried in a copy of the lab, on an SSSD and a winbind join.
 - **2026-12-25**: Answered Q107 with option (a): a connector can have its own section of defaults, such as `[defaults domain-login]`, which comes before the others. Built together with #124, as the user asked for both at once.
 - **2026-12-25**: Wrote #128: defaults for new profiles and locked settings in the settings file, the method `GetDefaults`, and both in the CLI. The daemon enforces the locks. An IP address for the CA's host or the domain controller is now refused when a profile is saved, after a trial with a Samba domain. The choices Claude made are marked Proposed in 2.4 and 2.6. Tried on a copy of the Pardus 25 VM. Opened Q107.

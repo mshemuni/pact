@@ -79,6 +79,9 @@ POLKIT = ("org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority",
 LOGIND = "org.freedesktop.login1"
 LOGIND_MANAGER = ("/org/freedesktop/login1", "org.freedesktop.login1.Manager")
 LOGIND_SESSION = "org.freedesktop.login1.Session"
+# systemd's time and date service, whose name on the bus is its interface's, and how long to wait for it, in seconds.
+TIMEDATE = ("/org/freedesktop/timedate1", "org.freedesktop.timedate1")
+TIMEDATE_TIMEOUT = 10
 
 # The PC's own screen and keyboard. Other seats have their own, but not their own network.
 SEAT = "seat0"

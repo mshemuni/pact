@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
 from pardus_connector import utils
-from pardus_connector.certificate_store import CertificateStore
+from pardus_connector.certificate_store import CertificateStore, empty_trash
 from pardus_connector.certificates import Part, check_enrolled_certificate, load_issuers
 from pardus_connector.errors import (
     CertificateRejected,
@@ -334,6 +334,93 @@ def test_another_process_waits_for_the_lock(pki, store):
     assert store.pending() is not None
 
 
+# --- deleting a store whose certificates have expired (#130) ----------------------------------------------
+
+
+@pytest.fixture
+def stores(tmp_path, monkeypatch):
+    """Where the stores are."""
+    directory = tmp_path / "stores"
+    directory.mkdir()
+    monkeypatch.setattr(utils, "CERTIFICATES_DIR", directory)
+    return directory
+
+
+@pytest.fixture
+def person(stores, enroll, store):
+    """A store with two certificates, valid for 30 days."""
+    enroll()
+    enroll()
+    store.directory.rename(stores / "alice")
+    store.directory = stores / "alice"  # what enroll() uses too
+    return store
+
+
+NOW = datetime.now(UTC)
+LATER = NOW + timedelta(days=31)
+
+
+def test_a_store_is_deleted_with_every_key_once_all_has_expired(person, stores):
+    assert person.expired(NOW) is None and person.delete_expired(NOW) is None and person.current()
+    end = person.expired(LATER)
+    assert timedelta(days=29) < end - NOW < timedelta(days=31)
+    assert person.delete_expired(LATER) == end
+    assert not person.directory.exists() and not list(stores.rglob("*.pem"))
+    empty_trash()
+    assert list(stores.iterdir()) == []
+
+
+def test_one_that_is_still_valid_keeps_all(person, enroll):
+    """Not only the current one counts: a network may have refused it, and the one before is in use."""
+    enroll(days_after=60)
+    enroll(days_after=2)
+    assert person.expired(LATER) is None and person.delete_expired(LATER) is None
+    assert person.expired(NOW + timedelta(days=61))
+
+
+def test_a_store_stays_while_a_request_is_open(pki, person):
+    person.begin(SOURCE, pki.key())
+    assert person.expired(LATER) is None and person.delete_expired(LATER) is None
+    person.wait("42")
+    assert person.delete_expired(LATER) is None and person.pending().request_id == "42"
+    person.cancel()
+    assert person.delete_expired(LATER)
+
+
+def test_a_store_without_a_certificate_stays(person):
+    for path in person.directory.glob("cert-*/certificate.pem"):
+        path.write_text("damaged")
+    assert person.delete_expired(LATER) is None and person.directory.exists()
+    nothing = CertificateStore(person.directory.parent / "nobody")
+    assert nothing.expired(LATER) is nothing.delete_expired(LATER) is None and not nothing.directory.exists()
+
+
+def test_a_request_that_waited_for_the_lock_gets_a_new_store(pki, person):
+    """The lock it waited for is gone with the store, so it must not work in what was deleted."""
+    results = []
+    with person._locked():
+        thread = threading.Thread(target=lambda: results.append(CertificateStore(person.directory).begin(SOURCE, pki.key())))
+        thread.start()
+        thread.join(0.2)
+        assert thread.is_alive()
+        os.rename(person.directory, person.directory.parent / "gone")
+    thread.join(10)
+    (request,) = results
+    assert request.directory.parent == person.directory and person.pending() == request
+
+
+def test_looking_while_a_store_is_deleted_makes_no_new_one(person):
+    results = []
+    with person._locked():
+        thread = threading.Thread(target=lambda: results.append(CertificateStore(person.directory).pending()))
+        thread.start()
+        thread.join(0.2)
+        assert thread.is_alive()
+        os.rename(person.directory, person.directory.parent / "gone")
+    thread.join(10)
+    assert results == [None] and not person.directory.exists()
+
+
 # --- a crash at each step ---------------------------------------------------------------------
 
 # Other tests may leave threads behind. The forked children use none of them.
@@ -520,3 +607,19 @@ def test_a_users_certificate_isnt_a_machines(pki, ca, store):
     store.begin(SOURCE, key)
     with pytest.raises(CertificateRejected):
         store.finish(ca.issue(key, user=UPN).public_bytes(PEM), ca.file, FQDN)
+
+
+@may_fork
+def test_a_crash_while_deleting(person, stores):
+    """The store is there as a whole or not at all, and no key stays behind for good."""
+    copy, seen = copies(stores, person), set()
+    for step, _ended in crashes(lambda step: copy(step).delete_expired(LATER)):
+        directory = stores / f"step-{step}"
+        seen.add(directory.exists())
+        if directory.exists():
+            left = CertificateStore(directory)
+            assert left.current().private_key.exists() and left.previous().private_key.exists()
+            assert left.delete_expired(LATER)
+        empty_trash()
+        assert [path for path in stores.rglob("*.pem") if person.directory not in path.parents] == []
+    assert seen == {True, False}

@@ -33,10 +33,14 @@ class Person:
     session: str
 
 
+def _is_logged_in(session: Session) -> bool:
+    """Whether it is someone who hasn't logged out, wherever they are."""
+    return session.kind in utils.PERSON_CLASSES and session.state != "closing"
+
+
 def _is_person(session: Session) -> bool:
     """Whether it is someone logged in at the PC itself, who hasn't logged out."""
-    s = session
-    return s.seat == utils.SEAT and s.kind in utils.PERSON_CLASSES and not s.remote and s.state != "closing"
+    return _is_logged_in(session) and session.seat == utils.SEAT and not session.remote
 
 
 def person_at(sessions: Iterable[Session], before: Person | None, first: bool = False) -> tuple[Person | None, bool]:
@@ -87,9 +91,10 @@ class Screen:
             return person
 
 
-    def is_logged_in(self, belongs: Callable[[int], bool]) -> bool:
+    def is_logged_in(self, belongs: Callable[[int], bool], anywhere: bool = False) -> bool:
         """Whether someone whose user ID ``belongs`` accepts is logged in at the PC, in the foreground or not.
 
+        With ``anywhere``, a login over the network counts too, such as with SSH.
         ``True`` if logind doesn't answer: nothing is taken from anybody then.
         """
         try:
@@ -97,7 +102,7 @@ class Screen:
         except OSError as error:
             log.error("can't ask who is logged in: %s", error)
             return True
-        return any(belongs(s.uid) for s in sessions if _is_person(s))
+        return any(belongs(s.uid) for s in sessions if (_is_logged_in(s) if anywhere else _is_person(s)))
 
 
 class Logind:

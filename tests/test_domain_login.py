@@ -155,6 +155,7 @@ class Daemon:
 
     def __init__(self):
         self.backend, self.logind, self.woken, self.announced = FakeBackend(), Logind(), 0, []
+        self.clock_is_set = True  # from the network
         self.restart()
 
     def restart(self):
@@ -162,7 +163,7 @@ class Daemon:
         self.profiles = Profiles(self.backend, connectors)
         switcher = Switcher(self.profiles, self.backend, Screen(self.logind), lambda *args: self.announced.append(args))
         self.profiles.connects = switcher.connects
-        self.service = Service(self.profiles, Access(lambda caller, right: True), switcher, self.wake)
+        self.service = Service(self.profiles, Access(lambda caller, right: True), switcher, self.wake, clock_is_set=lambda: self.clock_is_set)  # fmt: skip
 
     def wake(self):
         self.woken += 1

@@ -6,7 +6,7 @@ gives it the certificate request, and ``end()`` takes the CA's answer. The key
 is made here and never leaves the store (Q59).
 
 The certificate stays on the PC when the user logs out, for their next login
-(Q93). The rules for asking the CA are those for the machine's
+(Q93), until it has expired (Q103, ``is_over()``). The rules for asking the CA are those for the machine's
 (``pardus_connector.enrollment.machine``): while the result of a request isn't known, or
 after a certificate that failed pardus-connector's checks, no other is requested until an
 administrator has had a look.
@@ -17,11 +17,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pardus_connector import utils as root_utils
-from pardus_connector.certificate_store import Enrollment
+from pardus_connector.certificate_store import CertificateStore, Enrollment
 from pardus_connector.certificates import load_issuers
 from pardus_connector.enrollment import utils
 from pardus_connector.enrollment.base import Answer, EnrollmentSource
-from pardus_connector.enrollment.requested import Clock, Renewal, RequestedCertificate
+from pardus_connector.enrollment.requested import Clock, Renewal, RequestedCertificate, read_renewal
 from pardus_connector.enrollment.utils import Outcome
 from pardus_connector.errors import (
     CertificateOutcomeUnknown,
@@ -187,12 +187,28 @@ class UserCertificate(RequestedCertificate):
             log.error("can't note whose the certificate from %s is: %s", self.source.name, error)
 
 
-def people() -> list[str]:
-    """Everybody who has a certificate here or was to get one, as the system named their account."""
-    found = set()
+def stores() -> list[tuple[str, CertificateStore]]:
+    """Everybody's stores, each with its person as the system named their account. Also those that no profile uses any more."""
+    found = []
     for path in Path(root_utils.CERTIFICATES_DIR).glob(f"*/{utils.PERSON_FILE}"):
         try:
-            found.add(path.read_text(encoding="utf-8").strip())
+            person = path.read_text(encoding="utf-8").strip()
         except (OSError, UnicodeDecodeError) as error:
             log.error("can't read whose a certificate is: %s", error)
-    return sorted(found - {""})
+            continue
+        if person:
+            found.append((person, CertificateStore(path.parent)))
+    return sorted(found, key=lambda each: (each[0], each[1].directory))
+
+
+def people() -> list[str]:
+    """Everybody who has a certificate here or was to get one, as the system named their account."""
+    return sorted({person for person, _ in stores()})
+
+
+def is_over(store: CertificateStore, now: datetime) -> bool:
+    """Whether a person's certificates have all expired, and nobody has to look at the store any more (Q103)."""
+    attempt = read_renewal(store).attempt
+    if attempt is not None and attempt.code == CertificateRejected.code:
+        return False  # without this note, the CA would be asked again at once
+    return store.expired(now) is not None

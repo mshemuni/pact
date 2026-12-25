@@ -17,6 +17,7 @@ from pardus_connector.backends.networkmanager import NetworkManager
 from pardus_connector.daemon import utils
 from pardus_connector.daemon.access import Access
 from pardus_connector.daemon.bus import Polkit, Server
+from pardus_connector.daemon.clock import is_set_from_network
 from pardus_connector.daemon.journal import JournalFormatter
 from pardus_connector.daemon.screen import Logind, Screen
 from pardus_connector.daemon.service import Service
@@ -57,7 +58,10 @@ def main() -> int:
     profiles.connects = switcher.connects
     # The worker first runs once NetworkManager is there: the watcher sees that, and every change after it.
     worker = Worker(lambda: service.settle())
-    service = Service(profiles, Access(Polkit(connection)), switcher, worker.wake, announce=server.announce_change)
+    service = Service(
+        profiles, Access(Polkit(connection)), switcher, worker.wake, announce=server.announce_change,
+        clock_is_set=lambda: is_set_from_network(connection),
+    )  # fmt: skip
     LoginWatcher(logins, changed=worker.wake, status_changed=server.announce_change).start(connection)
     logind.start(worker.wake)
     watch = watch_file(root_utils.SAMBA_SECRETS, worker.wake)  # noqa: F841 - it ends when nothing refers to it

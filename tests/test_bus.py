@@ -744,6 +744,29 @@ def test_logind(connect):
     wait_for(lambda: changes)
 
 
+TIMEDATE_XML = """
+<node><interface name="org.freedesktop.DBus.Properties">
+  <method name="Get"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="v" direction="out"/></method>
+</interface></node>
+"""
+
+
+def test_whether_the_clock_is_set_from_the_network(connect, caplog):
+    from pardus_connector.daemon.clock import is_set_from_network
+
+    server, mine, answers = connect(), connect(), [True, False]
+    assert is_set_from_network(mine) is False and "can't ask whether the clock" in caplog.text  # nobody answers
+
+    def get(_connection, _sender, _path, _interface, _method, parameters, invocation):
+        assert parameters.unpack() == ("org.freedesktop.timedate1", "NTPSynchronized")
+        invocation.return_value(GLib.Variant("(v)", (GLib.Variant("b", answers.pop(0)),)))
+
+    interface = Gio.DBusNodeInfo.new_for_xml(TIMEDATE_XML).interfaces[0]
+    server.register_object("/org/freedesktop/timedate1", interface, get, None, None)
+    own(server, "org.freedesktop.timedate1")
+    assert [is_set_from_network(mine), is_set_from_network(mine)] == [True, False]
+
+
 def test_a_file_field_is_what_the_client_opens(client):
     assert client._file_fields("dummy") == [f.name for f in Dummy.fields if f.kind is FieldKind.FILE]
     assert client._file_fields("gone") == []
