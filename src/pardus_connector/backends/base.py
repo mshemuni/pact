@@ -96,15 +96,15 @@ class Backend(ABC):
         another owner's profile is in use. A mistake in them then shows only
         when they are used, and the previous settings aren't put back.
 
-        Settings with a ``person`` hold the password of their login to the PC:
-        only they may use the profile, and it is never backed up.
+        Settings with a ``person`` hold the password of their login to the PC,
+        or their certificate: only they may use the profile, and it is never backed up.
         """
 
     @abstractmethod
     def remove(self, target: Target, owner: Owner, back_up: bool = True) -> bool:
         """Delete the profile of ``owner`` for ``target``, leaving the connection to the system. Return whether one existed.
 
-        ``back_up=False`` is for one with the password of a login to the PC.
+        ``back_up=False`` is for one that is from a login to the PC.
         """
 
     @abstractmethod
@@ -138,7 +138,7 @@ class Backend(ABC):
 
     @abstractmethod
     def stored_login(self, target: Target, owner: Owner) -> Login | None:
-        """The login to the PC whose password that profile holds, or ``None`` if there is no such profile.
+        """The login to the PC that profile was made from, with its password or certificate, or ``None`` if there is no such profile.
 
         Only asked about a profile that was made from a login: another one doesn't say whose password it has.
         """

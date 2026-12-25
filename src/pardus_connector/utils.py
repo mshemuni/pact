@@ -4,8 +4,10 @@ See CONTRIBUTING.md for the convention.
 """
 
 import enum
+import grp
 import math
 import os
+import pwd
 import re
 import unicodedata
 from datetime import timedelta
@@ -24,6 +26,9 @@ FILES_DIR = Path("/var/lib/pardus-connector/files")
 # Files a user passed to the daemon, until they are checked and copied. In memory, so a
 # refused private key never reaches the disk.
 RUNTIME_DIR = Path("/run/pardus-connector")
+# A file for each user who is to get a certificate, named after their user ID (#116). When the daemon changes it, the
+# user's own systemd starts the program that asks the CA (system/pardus-connector-user.path and .service).
+USER_TASKS_DIR = Path("/run/pardus-connector-users")
 PROFILE_NAME_MAX = 64
 # A named user reads the public certificates of their own profile's copies, such as its CA certificate,
 # because NetworkManager versions with the fix for CVE-2025-9615 read them as that user (#90). Each
@@ -49,6 +54,9 @@ LOGIN_HOOK_ANSWER = 3
 LOGIN_HOOK_TIMEOUT = 5
 # The accounts of this PC itself. Their passwords are never used for the network.
 LOCAL_ACCOUNTS = Path("/etc/passwd")
+
+# The groups whose members Debian's polkit rules count as administrators, besides root.
+ADMIN_GROUPS = ("sudo",)
 
 # pardus-connector's system-wide settings (pardus_connector/settings.py). Cable connections are named
 # <prefix>-<interface> (Q50, Q52); this is the prefix when none is set.
@@ -99,7 +107,7 @@ LANGUAGE_KEY = "language"
 KNOWN_SETTINGS = {GENERAL_SECTION: {LANGUAGE_KEY}, CONNECTIONS_SECTION: {CABLE_PREFIX_KEY}}
 
 # The names in a certificate store (pardus_connector/certificate_store.py): a request's directory starts with
-# STORE_PREFIX and holds STORE_KEY, STORE_CERTIFICATE and STORE_RECORD.
+# STORE_PREFIX and holds STORE_KEY, STORE_CERTIFICATE and STORE_RECORD, which has some of STORE_RECORD_FIELDS.
 STORE_PREFIX = "cert-"
 STORE_CURRENT = "current"
 STORE_PREVIOUS = "previous"
@@ -109,6 +117,7 @@ STORE_LOCK = "lock"
 STORE_KEY = "key.pem"
 STORE_CERTIFICATE = "certificate.pem"
 STORE_RECORD = "record.json"
+STORE_RECORD_FIELDS = ("source", "requested", "serial", "reason", "request_id", "dns_name", "user_name")
 
 # The machine's password (pardus_connector/machine_password.py). Samba's database, with the entries for a domain's
 # password and for when it was last changed, each followed by / and the domain's short name in capitals.
@@ -169,6 +178,12 @@ AES_KINDS = {"aes256-cts-hmac-sha1-96": 18, "aes128-cts-hmac-sha1-96": 17}
 # (OID 1.2.840.113549.1.7.1). Used only to tell "wrong password" from "not PKCS#12".
 PKCS7_DATA_OID = bytes.fromhex("06092a864886f70d010701")
 
+# A user's principal name (UPN), such as alice@example.org, as Active Directory puts it into a certificate: the type of
+# an "other name", which holds an ASN.1 UTF8String, whose tag this is. And the longest one that is taken.
+PRINCIPAL_NAME_OID = "1.3.6.1.4.1.311.20.2.3"
+UTF8_STRING_TAG = 0x0C
+PRINCIPAL_NAME_MAX = 320
+
 # Errors cryptography raises for data it can't read.
 UNREADABLE_ERRORS = (ValueError, UnsupportedAlgorithm)
 
@@ -220,6 +235,13 @@ class Fixer:
                 if math.isfinite(number):
                     return number
         raise ValueError(f"not a number: {value!r}")
+
+    @staticmethod
+    def to_account_name(value: object) -> str:
+        """An account's name without its domain: ``alice`` for ``alice@example.org`` and for ``EXAMPLE\\alice``."""
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"not an account's name: {value!r}")
+        return value.rpartition("\\")[2].partition("@")[0] or value
 
     @staticmethod
     def to_suffix(path: str | os.PathLike) -> str:
@@ -281,6 +303,19 @@ class Checker:
         return not any(c in ":/," or c.isspace() or not c.isprintable() for c in value)
 
     @staticmethod
+    def is_principal_name(value: object) -> bool:
+        """``True`` for a user's principal name (UPN) in Active Directory, such as ``alice@example.org``.
+
+        It has exactly one ``@``, with something on both sides. A machine's DNS name never has one.
+        """
+        if not isinstance(value, str) or len(value) > PRINCIPAL_NAME_MAX:
+            return False
+        if any(c.isspace() or not c.isprintable() for c in value):
+            return False
+        parts = value.split("@")
+        return len(parts) == 2 and all(parts)
+
+    @staticmethod
     def is_secret(value: object) -> bool:
         """``True`` for a secret that can be stored: text without control characters or spaces at either end.
 
@@ -299,3 +334,23 @@ class Checker:
             return Path(value).is_file()
         except (OSError, ValueError):
             return False
+
+    @staticmethod
+    def is_administrator(user: object) -> bool:
+        """``True`` for ``root`` and the members of ``ADMIN_GROUPS``. ``False`` for an account the system doesn't know."""
+        if not isinstance(user, str):
+            return False
+        try:
+            account = pwd.getpwnam(user)
+            groups = set(os.getgrouplist(user, account.pw_gid))
+        except (KeyError, ValueError, OSError):
+            return False
+        if account.pw_uid == 0:
+            return True
+        for name in ADMIN_GROUPS:
+            try:
+                if grp.getgrnam(name).gr_gid in groups:
+                    return True
+            except KeyError:
+                continue
+        return False

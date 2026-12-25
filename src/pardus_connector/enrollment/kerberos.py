@@ -1,9 +1,10 @@
-"""The machine's computer account in Active Directory: its name, its ticket and its DNS name there.
+"""Accounts in Active Directory: the machine's computer account with its ticket and its DNS name there, and the user's.
 
 Everything goes through the packaged tools: ``klist``, ``kinit`` and ``kvno``
 (``krb5-user``), and ``ldapsearch`` and ``ldapmodify`` (``ldap-utils`` with
-``libsasl2-modules-gssapi-mit``). The account's keys are in the machine's keytab,
-so no password is needed.
+``libsasl2-modules-gssapi-mit``). The computer account's keys are in the
+machine's keytab, and a user got a ticket when they logged in to the PC, so no
+password is needed.
 """
 
 import base64
@@ -26,9 +27,9 @@ Runner = Callable[[list[str], Mapping[str, str]], str]
 
 @dataclass(frozen=True)
 class Account:
-    """The machine's computer account."""
+    """The machine's computer account, or a user's."""
 
-    name: str  # with the $ at the end, such as PC1$
+    name: str  # such as alice, or for a computer PC1$, with the $ at the end
     realm: str  # the domain in capitals, such as EXAMPLE.ORG
 
     @property
@@ -105,6 +106,34 @@ def ticket(account: Account, run: Runner = run_tool) -> Iterator[str]:
         yield cache
 
 
+def user_account(run: Runner = run_tool) -> Account | None:
+    """The account whose valid ticket this session has, or ``None`` without one, such as after a login without the domain."""
+    try:
+        run(["klist", "-s"], {})
+    except CommandFailed as error:
+        if error.values["status"] == utils.KLIST_NO_TICKET:
+            return None
+        raise
+    owner = next(filter(None, map(utils.CACHE_OWNER.fullmatch, run(["klist"], {}).splitlines())), None)
+    return Account(owner[1], owner[2]) if owner is not None else None
+
+
+@contextlib.contextmanager
+def service_tickets(services: Iterable[str], run: Runner = run_tool) -> Iterator[str]:
+    """Get the user's tickets for these services, such as ``host/ca.example.org``.
+
+    Gives the path of a cache with nothing but them, which is deleted with the
+    ``with`` block. The session's own cache may be of any kind, but impacket
+    0.12 only reads files. It stays as it is.
+    """
+    # systemd deletes its directory for the program even if it is killed (system/pardus-connector-user.service).
+    parent = os.environ.get("RUNTIME_DIRECTORY")
+    with tempfile.TemporaryDirectory(prefix="pardus-connector-ticket-", dir=parent) as directory:  # only for the user
+        cache = f"{directory}/cache"
+        run(["kvno", "--out-cache", cache, *services], {})
+        yield cache
+
+
 def add_service_ticket(host: str, cache: str, run: Runner = run_tool) -> None:
     """Get the ticket for logging in to ``host``, and keep it in the cache.
 
@@ -135,17 +164,32 @@ def read_dns_host_name(account: Account, controller: str, cache: str, run: Runne
 
 def read_computer(account: Account, controller: str, cache: str, run: Runner = run_tool) -> Computer | None:
     """What Active Directory has about the account; ``None`` if there is no such account."""
-    base = ",".join(f"DC={part}" for part in account.domain.split("."))
-    output = run(
-        ["ldapsearch", *_ldap_options(controller), "-LLL", "-o", "ldif-wrap=no", "-b", base,
-         f"(&(objectClass=computer)(sAMAccountName={account.name.translate(utils.LDAP_FILTER_ESCAPES)}))",
-         "dNSHostName", "servicePrincipalName"],
-        {"KRB5CCNAME": cache},
-    )  # fmt: skip
+    output = _read_account(account, "computer", ["dNSHostName", "servicePrincipalName"], controller, cache, run)
     entries, names = _ldif_values(output, "dn"), _ldif_values(output, "dNSHostName")
     if not entries and not names:
         return None
     return Computer("".join(entries[:1]), "".join(names[:1]), tuple(_ldif_values(output, "servicePrincipalName")))
+
+
+def read_principal_name(account: Account, controller: str, cache: str, run: Runner = run_tool) -> str:
+    """The user's principal name (UPN) in Active Directory. Empty if it has none, or no such account.
+
+    It may differ from ``str(account)``: administrators can set any, such as the mail address.
+    """
+    output = _read_account(account, "user", ["userPrincipalName"], controller, cache, run)
+    return "".join(_ldif_values(output, "userPrincipalName")[:1])
+
+
+def _read_account(
+    account: Account, kind: str, attributes: Iterable[str], controller: str, cache: str, run: Runner
+) -> str:
+    """What ldapsearch prints about these attributes of the account in its own domain."""
+    base = ",".join(f"DC={part}" for part in account.domain.split("."))
+    return run(
+        ["ldapsearch", *_ldap_options(controller), "-LLL", "-o", "ldif-wrap=no", "-b", base,
+         f"(&(objectClass={kind})(sAMAccountName={account.name.translate(utils.LDAP_FILTER_ESCAPES)}))", *attributes],
+        {"KRB5CCNAME": cache},
+    )  # fmt: skip
 
 
 def change_computer(

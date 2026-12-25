@@ -19,7 +19,7 @@ from gi.repository import Gio, GLib
 from pardus_connector.daemon import utils, wire
 from pardus_connector.daemon.access import Caller
 from pardus_connector.daemon.service import OpenFile, Service
-from pardus_connector.daemon.utils import Right
+from pardus_connector.daemon.utils import Checker, Right
 from pardus_connector.errors import InternalError, PardusConnectorError, TooManyRequests
 
 log = logging.getLogger(__name__)
@@ -88,6 +88,9 @@ class Server:
             "GetSambaPassword": self._get_samba_password,
             "FixSambaPassword": self._fix_samba_password,
             "LogIn": self._log_in,
+            "ListCertificateTasks": self._list_certificate_tasks,
+            "BeginCertificateRequest": self._begin_certificate_request,
+            "EndCertificateRequest": self._end_certificate_request,
         }
 
     def start(self, service: Service) -> None:
@@ -220,8 +223,28 @@ class Server:
     def _renew_certificates(self, caller: Caller, only_due: bool) -> GLib.Variant:
         return GLib.Variant("(b)", (self._service.renew(caller, only_due),))
 
-    def _clear_certificate_request(self, caller: Caller, profile: str) -> GLib.Variant:
-        self._service.clear_request(caller, profile)
+    def _clear_certificate_request(self, caller: Caller, profile: str, user: str) -> GLib.Variant:
+        self._service.clear_request(caller, profile, user)
+        return GLib.Variant("()", ())
+
+    def _list_certificate_tasks(self, caller: Caller) -> GLib.Variant:
+        return _dictionaries(wire.pack_task(task) for task in self._service.certificate_tasks(caller))
+
+    def _begin_certificate_request(self, caller: Caller, task: str, user_name: str) -> GLib.Variant:
+        if not Checker.is_principal_name(user_name):
+            raise wire.BadRequest("the user name must be a principal name, such as alice@example.org")
+        return GLib.Variant("(ay)", (self._service.begin_certificate_request(caller, task, user_name),))
+
+    def _end_certificate_request(
+        self, caller: Caller, task: str, outcome: str, certificate: list[int], request_id: str, reason: str
+    ) -> GLib.Variant:
+        if len(certificate) > utils.CERTIFICATE_MAX or len(reason) > utils.REASON_MAX:
+            raise wire.BadRequest("the CA's answer is too long")
+        if request_id and not Checker.is_request_id(request_id):
+            raise wire.BadRequest("the CA's number for a request has only digits")
+        self._service.end_certificate_request(
+            caller, task, wire.unpack_outcome(outcome), bytes(certificate), request_id, reason
+        )
         return GLib.Variant("()", ())
 
     def _get_dns_name(self, caller: Caller) -> GLib.Variant:

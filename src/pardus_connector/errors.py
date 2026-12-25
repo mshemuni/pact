@@ -76,6 +76,13 @@ class NoLogin(PardusConnectorError):
     template = N_("no password from a domain login yet; log in at the screen, or lock and unlock it")
 
 
+class NoUserCertificate(PardusConnectorError):
+    """A profile that uses a certificate from the login to the PC has none yet, so it can't be connected with (#116)."""
+
+    code = "no-user-certificate"
+    template = N_("no certificate for a domain user at the screen yet; `pardus-connector certificate` shows why")
+
+
 class LoginDomainUnknown(PardusConnectorError):
     """Somebody logged in without a domain in their name, and there is none to add (Q87). Values: ``user``."""
 
@@ -260,6 +267,39 @@ class EnrollmentFailed(PardusConnectorError):
 
     code = "enrollment-failed"
     template = N_("{source} couldn't be asked for the certificate: {reason}")
+
+
+class NoTicket(PardusConnectorError):
+    """Somebody who is logged in has no valid Kerberos ticket to ask the CA with (#116). Values: ``user``.
+
+    Such as after a login while the domain couldn't be reached.
+    """
+
+    code = "no-ticket"
+    template = N_(
+        "{user} has no valid Kerberos ticket, so no certificate was requested. Unlocking the screen while the domain "
+        "can be reached gets one"
+    )
+
+
+class TicketOfAnother(PardusConnectorError):
+    """The Kerberos ticket in somebody's session is another account's (#116). Values: ``user``, ``other``."""
+
+    code = "ticket-of-another"
+    template = N_("the Kerberos ticket in the session of {user} is for {other}, so no certificate was requested with it")
+
+
+class NoPrincipalName(PardusConnectorError):
+    """Active Directory has no principal name for a user, which their certificate is checked for (#116).
+
+    Values: ``user``, ``controller``.
+    """
+
+    code = "no-principal-name"
+    template = N_(
+        "no certificate was requested: {controller} has no user principal name (UPN) for {user}, and the certificate "
+        "needs one. A domain administrator can set it"
+    )
 
 
 class CertificateRequestRefused(PardusConnectorError):

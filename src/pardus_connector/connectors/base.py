@@ -22,6 +22,7 @@ from pardus_connector.connectors.utils import (
     InnerMethod,
     Scope,
 )
+from pardus_connector.errors import NoLogin, PardusConnectorError
 from pardus_connector.i18n import N_, translate
 
 log = logging.getLogger(__name__)
@@ -88,8 +89,8 @@ class EapSettings:
     check off must be an explicit, visible choice (todo.md 1.5).
 
     With ``person``, the password is the one that account logged in to the PC
-    with (#113). Then only that person may use the connection, and no copy of
-    it is ever kept.
+    with (#113), or the certificate is that person's (#116). Then only they may
+    use the connection, and no copy of it is ever kept.
 
     Secrets are left out of ``repr``, so they can't leak into logs.
     """
@@ -139,11 +140,16 @@ class EapSettings:
 
 @dataclass(frozen=True)
 class Login:
-    """Somebody's login to the PC, for a connector that logs in to the network with it (#113)."""
+    """Somebody's login to the PC, for a connector that logs in to the network with it (#113).
+
+    It has their password, or the certificate that pardus-connector requested for them (#116).
+    """
 
     person: str  # the account, as the system names it
-    name: str  # the name they logged in with
-    password: str = field(repr=False)
+    name: str  # the name they logged in with; with a certificate, their principal name
+    password: str = field(default="", repr=False)
+    client_cert: Path | None = None
+    private_key: Path | None = None
 
 
 class Connector(ABC):
@@ -248,6 +254,22 @@ class Connector(ABC):
         """
         return True
 
+    def private_settings(self, settings: Mapping[str, object]) -> list[str]:
+        """The settings that make a connection use a private key, which only root can read (Q59).
+
+        NetworkManager versions that check a user's access refuse that in a
+        connection for one person (#83).
+        """
+        return [f.name for f in self.fields if f.private and not self.is_missing(settings.get(f.name))]
+
+    def uses_password(self, settings: Mapping[str, object]) -> bool:
+        """Whether a connector with ``from_login`` takes the password of a login to the PC. Otherwise it never gets one."""
+        return True
+
+    def waiting_for_login(self, settings: Mapping[str, object]) -> type[PardusConnectorError]:
+        """Why a profile with ``from_login`` has no connection yet, as the error that says so."""
+        return NoLogin
+
     def prepare(self, settings: Mapping[str, object]) -> None:
         """Get what ``build`` needs and the settings don't hold, such as a certificate from a CA.
 
@@ -263,8 +285,11 @@ class Connector(ABC):
         Called only with settings that ``validate`` accepted and a scope in ``scopes``.
         """
 
-    def build_from_login(self, settings: Mapping[str, object], login: Login) -> EapSettings:
-        """Return the EAP settings for somebody who logged in to the PC. Only for a connector with ``from_login``."""
+    def build_from_login(self, settings: Mapping[str, object], login: Login) -> EapSettings | None:
+        """Return the EAP settings for somebody who logged in to the PC. Only for a connector with ``from_login``.
+
+        ``None`` if these settings don't use such a login, for example after they were changed.
+        """
         raise NotImplementedError(f"{type(self).__name__} doesn't use the login to the PC")
 
 

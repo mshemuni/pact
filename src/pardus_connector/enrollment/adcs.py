@@ -1,8 +1,10 @@
-"""Machine certificates from Active Directory Certificate Services (todo.md 1.4, Q23).
+"""Certificates from Active Directory Certificate Services (todo.md 1.4, Q23).
 
-The machine logs in with its keytab and asks the CA over RPC (MS-ICPR). The
-conversation with the CA is in ``pardus_connector.enrollment.icpr``, a separate process with
-a time limit. This module starts it and makes sense of the CA's answer.
+The machine logs in with its keytab and asks the CA over RPC (MS-ICPR). For a
+user's certificate, a program in their session does that with their own ticket
+(``pardus_connector.user_enrollment``). The conversation with the CA is in
+``pardus_connector.enrollment.icpr``, a separate process with a time limit. This module
+starts it and makes sense of the CA's answer.
 """
 
 import base64
@@ -40,11 +42,12 @@ class AdcsSettings:
     ca_host: str  # the CA's host name
     ca_name: str  # the CA's own name, as in ca_host\ca_name
     template: str  # the certificate template's name, not its display name
-    issuer: Path  # the file with the issuing CA's certificate, PEM or DER
+    issuer: Path | None = None  # the file with the issuing CA's certificate, PEM or DER. Not needed for just asking
     key_size: int = utils.KEY_SIZE
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "issuer", Path(self.issuer))
+        if self.issuer is not None:
+            object.__setattr__(self, "issuer", Path(self.issuer))
         for name in ("controller", "ca_host"):
             if not Checker.is_host_name(getattr(self, name)):
                 raise ValueError(f"{name} must be a host name")
@@ -120,7 +123,7 @@ class AdcsSource(EnrollmentSource):
 
     def __init__(self, settings: AdcsSettings, run: Runner = run_tool, talk: Talker = talk_to_ca) -> None:
         self.settings = settings
-        self.issuer = settings.issuer
+        self.issuer = settings.issuer or Path()  # in no store without one: finish() then says that it can't be read
         self.key_size = settings.key_size
         self._run = run
         self._talk = talk
@@ -142,7 +145,7 @@ class AdcsSource(EnrollmentSource):
 
 
 class AdcsConnection(Connection):
-    """The machine is logged in to the domain; ``cache`` holds its ticket."""
+    """``account``, the machine's or a user's, is logged in to the domain; ``cache`` holds the ticket for the CA."""
 
     def __init__(self, source: AdcsSource, account: Account, cache: str, run: Runner, talk: Talker) -> None:
         self._source = source

@@ -26,7 +26,8 @@ from pardus_connector.daemon.access import Access, Caller, Right
 from pardus_connector.daemon.screen import Logind, Screen, Session
 from pardus_connector.daemon.service import Service
 from pardus_connector.daemon.switching import Switcher
-from pardus_connector.daemon.wire import CertificateInfo
+from pardus_connector.daemon.wire import CertificateInfo, CertificateTask
+from pardus_connector.enrollment.utils import Outcome, Trouble
 from pardus_connector.errors import (
     AccessDenied,
     AuthenticationFailed,
@@ -34,6 +35,7 @@ from pardus_connector.errors import (
     InvalidProfile,
     NoCertificateRequest,
     NoDomainController,
+    NoTicket,
     ProfileNotFound,
     ServiceUnavailable,
     TooManyRequests,
@@ -118,6 +120,8 @@ def directories(tmp_path, monkeypatch):
     monkeypatch.setattr(utils, "PROFILE_DIR", tmp_path / "etc" / "profiles")
     monkeypatch.setattr(utils, "FILES_DIR", tmp_path / "lib" / "files")
     monkeypatch.setattr(utils, "RUNTIME_DIR", tmp_path / "run")
+    monkeypatch.setattr(utils, "USER_TASKS_DIR", tmp_path / "run-users")
+    monkeypatch.setattr(utils, "CERTIFICATES_DIR", tmp_path / "lib" / "certificates")
     monkeypatch.setattr(utils, "BACKUP_DIR", tmp_path / "backups")
 
 
@@ -655,6 +659,7 @@ def test_certificates_arrive_as_they_are(client, daemon, monkeypatch):
             problem=Problem("wifi", "failed: {reason}", {"reason": "no"}), request_id="42", refused=("wifi",),
             untested=("cable",),
         ),
+        CertificateInfo(source="CA", profiles=("wired-users",), user="alice", wanted=True),
     ]  # fmt: skip
     monkeypatch.setattr(daemon.service, "certificates", lambda caller: infos)
     assert client.certificates() == infos
@@ -662,13 +667,76 @@ def test_certificates_arrive_as_they_are(client, daemon, monkeypatch):
 
 def test_renewing_and_clearing_need_an_administrator(client, allowed):
     assert client.certificates() == []
-    for call in (client.renew, lambda: client.clear_request("office")):
+    for call in (client.renew, lambda: client.clear_request("office"), lambda: client.clear_request("office", ME)):
         with pytest.raises(AccessDenied):
             call()
     allowed.add(Right.ALL)
     assert client.renew(only_due=True) is False
     with pytest.raises(NoCertificateRequest):
         client.clear_request("office")
+
+
+# --- the certificates of users (#116) -----------------------------------------------------------------------------
+
+
+def test_a_users_program_works_with_the_daemon(client, daemon, monkeypatch, callers):
+    """Without polkit: everybody may do it for themselves."""
+    task, heard = CertificateTask("0123", ME, "dc1", "ca1", "Example CA", "User8021X"), []
+    request, certificate = bytes(range(256)) * 8, bytes(reversed(range(256))) * 8
+
+    def begin(caller, task, user_name):
+        heard.append((caller.uid, task, user_name))
+        return request
+
+    def end(caller, *answer):
+        heard.append((caller.uid, *answer))
+        if answer[1] is Trouble.NO_TICKET:
+            raise NoTicket(user=ME)
+
+    monkeypatch.setattr(daemon.service, "certificate_tasks", lambda caller: [task])
+    monkeypatch.setattr(daemon.service, "begin_certificate_request", begin)
+    monkeypatch.setattr(daemon.service, "end_certificate_request", end)
+    assert client.certificate_tasks() == [task]
+    assert client.begin_certificate_request("0123", "alice@example.org") == request
+    client.end_certificate_request("0123", Outcome.ISSUED, certificate, "42")
+    client.end_certificate_request("0123", Outcome.UNCLEAR, reason="x" * 5000)
+    with pytest.raises(NoTicket):
+        client.end_certificate_request("0123", Trouble.NO_TICKET)
+    me = os.getuid()
+    assert heard == [
+        (me, "0123", "alice@example.org"),
+        (me, "0123", Outcome.ISSUED, certificate, "42", ""),
+        (me, "0123", Outcome.UNCLEAR, b"", "", "x" * daemon_utils.REASON_MAX),
+        (me, "0123", Trouble.NO_TICKET, b"", "", ""),
+    ]
+    assert callers == []
+
+
+def test_nobody_has_anything_to_request_here(client):
+    assert client.certificate_tasks() == []
+    for call in (
+        lambda: client.begin_certificate_request("0123", "alice@example.org"),
+        lambda: client.end_certificate_request("0123", Outcome.REFUSED),
+    ):
+        with pytest.raises(NoCertificateRequest):
+            call()
+
+
+@pytest.mark.parametrize(
+    ("method", "signature", "arguments"),
+    [
+        ("BeginCertificateRequest", "(ss)", ("0123", "alice")),
+        ("BeginCertificateRequest", "(ss)", ("0123", "alice@example.org\n")),
+        ("EndCertificateRequest", "(ssayss)", ("0123", "excellent", b"", "", "")),
+        ("EndCertificateRequest", "(ssayss)", ("0123", "issued", b"x" * (daemon_utils.CERTIFICATE_MAX + 1), "", "")),
+        ("EndCertificateRequest", "(ssayss)", ("0123", "waiting", b"", "4 2", "")),
+        ("EndCertificateRequest", "(ssayss)", ("0123", "waiting", b"", "1" * (daemon_utils.REQUEST_ID_MAX + 1), "")),
+        ("EndCertificateRequest", "(ssayss)", ("0123", "unclear", b"", "", "x" * (daemon_utils.REASON_MAX + 1))),
+    ],
+)
+def test_another_program_says_something_strange(daemon, connect, method, signature, arguments):
+    name, _ = raw(connect(), method, GLib.Variant(signature, arguments))
+    assert name == daemon_utils.INVALID_ARGS
 
 
 # --- the machine's DNS name in Active Directory (#72) -----------------------------------------------

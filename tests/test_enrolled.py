@@ -22,7 +22,8 @@ from pardus_connector.daemon.service import OpenFile, Service
 from pardus_connector.daemon.switching import Switcher
 from pardus_connector.enrollment import AdcsSource, Answer, Connection, EnrollmentSource, Outcome
 from pardus_connector.enrollment.dns_name import DnsName
-from pardus_connector.enrollment.machine import MachineCertificate, Validity
+from pardus_connector.enrollment.machine import MachineCertificate
+from pardus_connector.enrollment.requested import Validity
 from pardus_connector.enrollment.utils import Checker
 from pardus_connector.errors import (
     AccessDenied,

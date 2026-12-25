@@ -22,6 +22,7 @@ from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.daemon import utils
 from pardus_connector.daemon.utils import ERROR_PREFIX, Checker
 from pardus_connector.enrollment.dns_name import DnsName
+from pardus_connector.enrollment.utils import Outcome, Trouble
 from pardus_connector.errors import InvalidProfile, PardusConnectorError
 from pardus_connector.i18n import N_, translate
 from pardus_connector.profiles import Profile
@@ -202,17 +203,20 @@ def unpack_profile(plain: Plain) -> Profile:
 
 @dataclass(frozen=True)
 class CertificateInfo:
-    """A certificate that pardus-connector requests itself. Everyone may see it: it holds no key and no secret.
+    """A certificate that pardus-connector requests itself. It holds no key and no secret.
 
+    Everyone may see the machine's. Those of users are for themselves and for administrators.
     Times are in UTC (ISO 8601), and empty when there is none.
     """
 
     source: str  # the CA
     profiles: tuple[str, ...]  # that use it
+    user: str = ""  # whose it is: an account, or empty for the machine
     expires: str = ""  # empty if pardus-connector has no certificate yet
     renewal: str = ""  # when renewing it is due
     expired: bool = False
     overdue: bool = False  # it should have been renewed by now
+    wanted: bool = False  # for a user's: one is requested as soon as they are at the screen and the domain can be reached
     attempted: str = ""  # when pardus-connector last tried to get, renew or use it
     problem: Problem | None = None  # why that failed. Its field is the profile's name, if it is about one
     requested: str = ""  # when the request whose result isn't known yet was made
@@ -237,6 +241,35 @@ def unpack_certificate(plain: Plain) -> CertificateInfo:
         untested=tuple(plain.get("untested", ())),
         problem=unpack_problem(problem) if problem is not None else None,
     )
+
+
+@dataclass(frozen=True)
+class CertificateTask:
+    """A certificate that the program in a user's session is to ask the CA for (#116). Nothing here is secret."""
+
+    id: str
+    account: str  # the user's name in Active Directory, without the domain
+    controller: str
+    ca_host: str
+    ca_name: str
+    template: str
+    request_id: str = ""  # the CA's number of a request that waits for approval, which it is only asked about
+
+
+def pack_task(task: CertificateTask) -> Plain:
+    return {name: getattr(task, name) for name in utils.TASK_TEXTS}
+
+
+def unpack_task(plain: Plain) -> CertificateTask:
+    return CertificateTask(**{name: plain[name] for name in utils.TASK_TEXTS})
+
+
+def unpack_outcome(text: str) -> Outcome | Trouble:
+    """What a user's program says came of its task. Raises ``BadRequest``."""
+    for kind in (Outcome, Trouble):
+        if text in set(kind):
+            return kind(text)
+    raise BadRequest(f"unknown outcome: {text!r}")
 
 
 def pack_dns_name(name: DnsName) -> Plain:

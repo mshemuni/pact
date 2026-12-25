@@ -12,6 +12,23 @@ from pardus_connector.connectors.server import SERVER_FIELDS, server_problems
 from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.i18n import N_
 
+
+def tls_settings(values: Mapping[str, object], person: str | None = None) -> EapSettings:
+    """EAP-TLS with these values, which include every field of ``Certificate``. ``person`` is whose login it is for."""
+    return EapSettings(
+        method="tls",
+        identity=values["identity"],
+        client_cert=values["client_cert"],
+        # NetworkManager takes a file that holds both, e.g. PKCS#12, as the key too.
+        private_key=values["private_key"] or values["client_cert"],
+        private_key_password=values["private_key_password"],
+        ca_cert=values["ca_cert"],
+        server_name=values["server_name"],
+        check_server=values["check_server"],
+        person=person,
+    )
+
+
 class Certificate(Connector):
     """A client certificate and its private key, for machine and user auth.
 
@@ -79,19 +96,4 @@ class Certificate(Connector):
         return problems
 
     def build(self, settings: Mapping[str, object], scope: Scope) -> EapSettings:
-        return self._eap(self.with_defaults(settings))
-
-    @staticmethod
-    def _eap(values: Mapping[str, object]) -> EapSettings:
-        """EAP-TLS with these values, which include every field of this class."""
-        return EapSettings(
-            method="tls",
-            identity=values["identity"],
-            client_cert=values["client_cert"],
-            # NetworkManager takes a file that holds both, e.g. PKCS#12, as the key too.
-            private_key=values["private_key"] or values["client_cert"],
-            private_key_password=values["private_key_password"],
-            ca_cert=values["ca_cert"],
-            server_name=values["server_name"],
-            check_server=values["check_server"],
-        )
+        return tls_settings(self.with_defaults(settings))

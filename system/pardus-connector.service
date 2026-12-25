@@ -21,7 +21,9 @@ KillMode=mixed
 ConfigurationDirectory=pardus-connector
 StateDirectory=pardus-connector
 StateDirectoryMode=0711
-RuntimeDirectory=pardus-connector
+# The second runtime directory tells users' programs that there is a certificate to request (#116). The daemon lets
+# everyone see it; its files hold nothing.
+RuntimeDirectory=pardus-connector pardus-connector-users
 RuntimeDirectoryMode=0700
 # Until the PC restarts: which logins failed, so that a restarted daemon doesn't repeat them (#41).
 RuntimeDirectoryPreserve=yes

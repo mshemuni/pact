@@ -3,6 +3,7 @@
 import enum
 import re
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 from pardus_connector.utils import Checker as _Checker
@@ -37,8 +38,13 @@ CA_TIMEOUT = 100
 COMMON_NAME_MAX = 64
 COMPUTER_NAME_MAX = 15
 
-# Next to a machine certificate's store: how its renewal went (pardus_connector/enrollment/machine.py).
+# Next to a certificate's store: how its renewal went (pardus_connector/enrollment/requested.py) and, for a user's,
+# whose it is (pardus_connector/enrollment/user.py).
 RENEWAL_FILE = "renewal.json"
+PERSON_FILE = "person"
+# A request for a user's certificate that is younger may still get its answer: the exchange with the CA is limited to
+# CA_TIMEOUT.
+REQUEST_TIME = timedelta(seconds=150)
 
 # What the CA made of a request (MS-WCCE 3.2.1.4.2.1). A refusal is this code or a Windows error code.
 CA_DENIED = 2
@@ -64,6 +70,13 @@ ENDPOINT_MAPPER_PORT = 135
 
 # "   3 PC1$@EXAMPLE.ORG", in what klist prints about a keytab.
 KEYTAB_ENTRY = re.compile(r"\s*\d+\s+([^\s/@]+\$)@(\S+)\s*")
+# Whose tickets a cache holds, in what klist prints about it, and the exit status of `klist -s` without a valid one.
+CACHE_OWNER = re.compile(r"Default principal: (.+)@([^\s@]+)\s*")
+KLIST_NO_TICKET = 1
+
+# Seconds after which the program in a user's session tells the daemon the CA's answer again, if the daemon can't be
+# reached just then, such as while it is updated.
+TELL_AGAIN = (1, 4, 10)
 
 # The exit statuses a shell gives for a command that took too long or couldn't be started.
 SHELL_TIMED_OUT = 124
@@ -82,6 +95,15 @@ class Outcome(enum.StrEnum):
     REFUSED = "refused"
     WAITING = "waiting"  # for a person's approval
     UNCLEAR = "unclear"  # it may have issued a certificate
+
+
+class Trouble(enum.StrEnum):
+    """Why the program in a user's session couldn't ask the CA for their certificate (pardus_connector/user_enrollment.py)."""
+
+    NO_TICKET = "no-ticket"
+    ANOTHERS_TICKET = "anothers-ticket"  # the reason is whose
+    NO_PRINCIPAL_NAME = "no-principal-name"  # Active Directory has none for the user
+    UNREACHABLE = "unreachable"  # the reason is what went wrong
 
 
 class Fixer(_Fixer):

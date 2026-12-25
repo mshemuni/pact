@@ -240,7 +240,7 @@ SCEP and EST are standard ways to request a certificate, mostly from CAs other t
 - *Domain login*, further proposals:
   - Each profile has a setting `password` / `certificate` / `auto`, defaulting to `auto`. `auto` uses the certificate way when the profile has an AD CS enrollment source and enrollment succeeds, and falls back to the password way otherwise.
   - The PAM hook (e.g. `pam_exec` with `expose_authtok`) hands the password only to the daemon, over its local API. The daemon accepts it only from root and never logs it. The only place it is written is that root-only profile (Q38).
-  - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common and needs checking. pardus-connector's own RPC client (Q23) can use the user's ticket just as it uses the machine's. The other option, `certmonger-session`, doesn't fit (1.8). The issue is #116.
+  - Tools for enrolling *machine* certificates from AD CS are well established. Enrolling a *user* certificate with the user's own Kerberos ticket is less common, but it works: pardus-connector's own RPC client (Q23) uses the user's ticket just as it uses the machine's (#116, tried in the lab on 2026-12-25). The other option, `certmonger-session`, doesn't fit (1.8).
 - *Domain login*, the password way (#113), as the user approved with the draft:
   - **Decided (Q86):** the password is deleted from the NetworkManager profile at logout, and also when the daemon starts and that user isn't logged in, such as after a power cut.
   - **Decided (Q87):** a full name is sent to the network as PAM gives it. If PAM gives only `alice`, it is `alice@<domain>`, with the PC's domain unless the profile names another.
@@ -262,6 +262,38 @@ SCEP and EST are standard ways to request a certificate, mostly from CAs other t
 - *Domain login*, the certificate way (#116):
   - **Decided (Q92):** a small program in the user's session, running as that user, asks the CA with the user's ticket. So the daemon never gets the ticket.
   - **Decided (Q93):** a user's certificate and key stay on the PC after the logout, readable only by root. They are used only while that person is logged in.
+- **As drafted in #116**, which the user said to start *(Claude's reading of the answer)*:
+  - The setting is `credentials`: `auto` (the default), `password` or `certificate`. The settings of the CA are those of `enrolled-certificate`. Without a CA, `auto` is the password way, so profiles from before #116 don't change.
+  - `auto` uses the certificate if there is one to use, and otherwise the password, also while the CA is still being asked. If the network refuses the certificate, the machine's connection comes back (Q56), and the password isn't tried.
+  - With `certificate`, no password is kept. Until there is a certificate, the machine's connection stays in use.
+  - The daemon makes the key and never hands it out (Q59). Only the certificate request goes to the program that asks the CA, and only the CA's answer comes back.
+  - The certificate must have the user principal name (UPN) that AD has for the account, such as `alice@example.org`. That is also the name for the network. For an account without one, nothing is requested.
+  - A certificate is renewed once `renew_at` is reached: at a login, and once a day while its person is logged in. If the network refuses the new one, the one before is put back (#73).
+  - Where NetworkManager checks file access (#83), `certificate` is refused with #83's message, and `auto` uses the password.
+  - `pardus-connector certificate` and `pardus-connector check` show users their own certificate, and administrators everybody's.
+- **Proposed (#116's implementation)** *(Claude's choices)*:
+  - **Starting the program:** the daemon (`pardus_connector.daemon.user_certificates`) knows when there is something to ask. It then changes the file `/run/pardus-connector-users/<user ID>`, which holds nothing. The person's own systemd watches that file (`pardus-connector-user.path`, turned on for every user) and starts the program (`pardus-connector-user.service`, `pardus_connector.user_enrollment`), which ends when it is done. So nothing of pardus-connector keeps running in a session, and the daemon runs nothing as a user. The desktop's autostart isn't enough, because it runs only at the login.
+  - **What the two say to each other:** the D-Bus methods `ListCertificateTasks`, `BeginCertificateRequest` and `EndCertificateRequest`. The daemon knows from the bus who calls, has something to ask only for somebody who is logged in at the PC, and checks the certificate itself. The tickets for the CA and the domain controller are in a file of the program's own, which systemd deletes when it ends. The ticket must be that person's own, not one of a `kinit` for somebody else.
+  - **When the CA is asked:** once the connections are right, and never while one is being changed, because that could cut off the CA's answer. If the CA couldn't be asked, the program is started again after 3, 10, 30, 120 and 600 seconds, and then every half hour. Once the CA has answered, whatever it said, it isn't asked again before the next login, the next unlock or the daily run.
+  - **An unclear end**, such as a cable pulled out between the request and the answer, is handled as the machine's (#62): no other certificate is requested until an administrator has looked at the CA and used `pardus-connector certificate clear --user <user>`. After a certificate that failed pardus-connector's checks, it takes a `pardus-connector certificate renew`.
+  - **At the logout** the program ends at once, except between the request and the answer. Then it has 20 seconds after logind's own 10, because the person's next login waits for it.
+  - **Stores:** each combination of CA, template and person has its own, next to the machine's (#63), with the person's name in the file `person`. What #73 notes about refusals is the same for both (`pardus_connector.enrollment.requested`).
+  - **A connection that works isn't interrupted** for a new certificate. The next connection uses it.
+  - **Administrators** are `root` and the members of the group `sudo` here. Somebody whom only a polkit rule makes an administrator sees their own certificates alone.
+  - `pardus-connector certificate renew` also has users' certificates renewed, but not before the person is at the screen, because it takes their ticket.
+  - Removing the package deletes the connection of whoever is logged in, as with a password. Purging it deletes the certificates and keys. They never get to `/var/backups/pardus-connector`.
+  - **Known limits:**
+    - The users must be in the domain of the controller that the profile names.
+    - After an account got another UPN in AD, an administrator has to use `pardus-connector certificate renew`.
+    - A person who never logs out keeps the old certificate in use until it expires. Then the network refuses it, and the new one is used after a short interruption.
+    - Users who are logged in while the package is installed get a certificate from their next login on.
+    - On a winbind PC, the separator between domain and user must be `\`, winbind's own default.
+    - The certificates and keys of people who don't use the PC any more stay there (Q103).
+- **How the ticket of a domain login behaves** (lab, Pardus 25.2, SSSD 2.10.1 and winbind, 2026-12-25):
+  - It is in `/tmp/krb5cc_<user ID>_<random>` with SSSD, and in `/tmp/krb5cc_<user ID>` with winbind. `KRB5CCNAME` names the file, also for the programs that the person's systemd starts, with GDM and with Xfce and LightDM. With LightDM, a script of the package `dbus-x11` hands it on, which Pardus's desktops depend on.
+  - Unlocking the screen renews it, and it stays after the logout.
+  - It has the name of the account, also where the UPN is another one, such as `mehmet` with `mehmet.demir@lab.test`. So the UPN has to be read from AD, which the ticket allows.
+  - After a login without the domain there is no usable ticket. With SSSD one comes 1 to 2 seconds after the domain is back, with winbind only at the next unlock.
 - *Enrolled certificate*: works for machine and user, then EAP-TLS, as in Certificate mode. Certificates must be renewed before they expire. AD CS can be reached two ways: over RPC (MS-ICPR), which every AD CS offers and which the existing code uses (1.4), or through the optional CEP/CES web services, which is all `cepces` speaks.
 - **As approved in #61, #62 and #63**, by accepting the drafted defaults *(Claude's reading of the answer)*:
   - ~~renewal starts 30 days before expiry, adjustable, or when a third of a short lifetime is left~~: replaced by #75, below;
@@ -484,6 +516,9 @@ pardus_connector/
   daemon/         root service + API: access.py (who may do what), service.py, bus.py, wire.py,
                   screen.py (who is at the screen), switching.py
   client.py       how the CLI, TUI and GUI talk to the daemon
+  enrollment/     asks a CA for certificates: the machine's (machine.py) and users' (user.py)
+  user_enrollment.py   asks the CA for a user's certificate, in their own session (#116)
+  login_hook.py   gives the daemon the password of a domain login; PAM runs it (#113)
   upgrade.py      takes over what `pact` 0.1.0 left; only the package's `postinst` runs it
   cli/            the command `pardus-connector`: commands.py, settings.py (options from the connectors' fields),
                   app.py (client, language, printing), agent.py (password prompt in a terminal)
@@ -763,7 +798,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #113 `DomainLoginSSO` connector: use the password from the domain login (password way) (2026-12-24)
 - [x] Check "Later" against the code, and create an issue for everything that is missing (2026-12-25)
 - [ ] Solve the next issues, in the order that Claude recommends:
-  - [ ] #116 `DomainLoginSSO` connector: use a certificate from the domain login (certificate way), and the `auto` choice
+  - [x] #116 `DomainLoginSSO` connector: use a certificate from the domain login (certificate way), and the `auto` choice (2026-12-25)
   - [ ] #117 Front ends: what the GUI and the TUI both need (networks to choose from, a signal for changes, shared parts of the CLI)
   - [ ] #124 Find the CA, the template and the domain controller in Active Directory (the forms of #118 and #119 can use it)
   - [ ] #118 GUI: a window for the profiles (needs #117)
@@ -785,14 +820,14 @@ If the tests fail, stop and report instead of merging.
 - [ ] Certificate enrollment sources: EST (#120) and SCEP (#121). AD CS (#62) and renewal (#63) are done
 - [ ] Settings from the domain instead of typing them: from AD (#124) and from Group Policy (#125)
 - [x] Domain-login SSO, password way: the PAM hook and the connector `domain-login` (#113)
-- [ ] Domain-login SSO: user certificate enrollment (certificate way) and the `auto` choice (#116)
+- [x] Domain-login SSO: user certificate enrollment (certificate way) and the `auto` choice (#116)
 - [x] Choose the final package and import names: `pardus-connector` (Q74), for everything (Q75)
 - [x] Rename pact to `pardus-connector`, and upgrade from `pact` 0.1.0 (#100)
 - [x] Debian packaging (`debian/`, `dh-python`) of `pardus-connector` (#70); `pardus-connector-gui` and `pardus-connector-tui` come with #118 and #119
 - [x] System files in the `.deb`: systemd service, D-Bus policy and activation, polkit policy (all in `system/`) (#70), PAM hook through `pam-auth-update` (#113)
 - [x] CI: tests in a Debian 13 container, build the `.deb` files, attach them to GitHub releases (#71)
 - [x] Check which runtime dependencies are packaged in Debian 13 (results in 1.8)
-- [ ] Test user certificate enrollment with the user's Kerberos ticket, with pardus-connector's RPC client (the first step of #116)
+- [x] Test user certificate enrollment with the user's Kerberos ticket, with pardus-connector's RPC client (the first step of #116): it works (1.6)
 - [x] Certificate store from the existing code: generation directories, atomic `current` switch, `pending` marker, validation before activation (#61)
 - [x] Own AD CS RPC enrollment client on `python3-impacket` 0.12 (following certipy's MIT-licensed MS-ICPR code) (#62)
 - [x] `pardus-connector fix <problem>` subcommands for known problems: Samba's machine password copy on SSSD joins (Q25) (#109), short `dNSHostName` (Q26) (#72)
@@ -815,8 +850,9 @@ Numbers are never reused. An answered question leaves this table and gets a Hist
 |---|----------|---------|
 | Q101 | For the certificate, an administrator types the CA's host and name, the template and the domain controller today. AD has all of them. When should pardus-connector look them up? (#124) | (a) once, when an administrator creates or changes a profile: they see what was found, and it is stored. If the organization moves its CA, somebody has to change the profile *(Claude's recommendation)*; (b) each time a certificate is requested, for every setting left empty: a moved CA is found by itself, but a change in AD changes what the PCs use without anyone looking |
 | Q102 | Windows PCs get their 802.1X settings from Group Policy, which an administrator sets once for the whole domain. What should pardus-connector do with what it reads there? (#125) | (a) fill in the settings when an administrator creates a profile, and say in `check` when a policy has changed since *(Claude's recommendation)*; (b) create and update the profiles by itself, as Windows does: nobody has to do anything on the PC, but a mistake in a policy, or in reading it, reaches every PC |
+| Q103 | Every domain user who logs in to a PC can get a certificate and a private key there, and both stay after the logout (Q93). On a PC that many people use, they add up, also those of people who left long ago. What should happen to them? (#116) | (a) delete them once the certificate has expired and its person isn't logged in: an expired one is of no use, and the person gets a new one at their next login *(Claude's recommendation)*; (b) keep them until the package is purged, as now |
 
-The next number is Q103.
+The next number is Q104.
 
 ---
 
@@ -824,6 +860,7 @@ The next number is Q103.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-25**: Wrote #116: `domain-login` can log users in to the network with a certificate, which a small program in their own session requests with the ticket of their domain login. The choices Claude made are marked Proposed in 1.6, and Q103 is new. 1621 tests pass on Python 3.12 (two skipped there), and all 1637 in the package build on Debian 13 (Python 3.13), whose package passes lintian. Tried first in the lab how a user's ticket behaves (1.6), and then the package on a copy of the lab, at the real login screen. Joined with SSSD: two domain users in turn got a certificate about 2 seconds after their first login and connected with it through one any-user profile, the switch opened the port, and after each logout the machine's connection was back; their next login used the certificate at once; with `auto` and the CA switched off, the password was used, and the certificate at the next login after the CA was back; a certificate that was due was renewed at a login; a new one that the network refused was replaced by the one before; with both refused, each was tried once and the password never; a CA that says no, one that waits for an approval and one that never answers; an account without a UPN, and one whose UPN differs from its name; and a login without the domain. Joined with winbind: `auto`, a second user, and the renewal at a login. Also Xfce with LightDM (SSSD); removing and purging the package while somebody was logged in with a certificate; and NetworkManager 1.58.1 in Debian forky, which checks file access: `certificate` is refused there, and a profile with `auto` can be created (nobody logged in there). Found in the lab and fixed: with a CA that never answers, the person's next login waited 33 seconds for the program of the last one, so its time after a logout is shorter now; and with LightDM the program's first start could be missed, so the second now follows after 3 seconds instead of 10. Not tried: a real AD CS with a template for users, a real machine, and LightDM's unlock.
 - **2026-12-25**: Created #124 (find the CA, the template and the domain controller in AD) and #125 (read 802.1X and certificate settings from Group Policy). The user asked whether getting certificates through GPOs was covered, as in the pilot. Checked the pilot again: it asks the CA over RPC, as pardus-connector does, and reads no GPO; an administrator copies the trusted roots out of the policies by hand. Nothing here covered reading either from the domain. The user decided to create both issues; their details are Claude's proposals. Opened Q101 and Q102. Where AD and the policies keep these settings comes from Microsoft's documentation and Samba's source; nothing was tried. Recorded in 1.4, 1.6 and 1.8. No code is written.
 - **2026-12-25**: Answered Q98 with option (b): the password for an EST or SCEP server stays on the PC, readable only by root, so that the PC can get a new certificate by itself even after the old one has expired. This is an exception to Q44. Recorded in 1.6, 1.10 and 2.6, and added to #120 and #121 with two limits: the PC must reach the server without the expired certificate, and the server must take the same password again. AD CS's SCEP service doesn't by default (Microsoft's documentation of NDES, not tried). No open questions remain. No code changed.
 - **2026-12-25**: Answered Q92 to Q97, Q99 and Q100; Q92, Q93, Q94, Q96, Q97 and Q99 with option (a). Q92: a small program in the user's session asks the CA, so the daemon never gets the user's ticket. Q93: a user's certificate and key stay on the PC after the logout. Q94: in the GUI an administrator can do everything about profiles, while renewing certificates and `fix` stay in the CLI. Q95: neither option, but "Pardus Connector". Q96: pardus-connector gets an EST client of its own. Q97: EST and SCEP are connectors of their own. Q99: nothing is promised to connectors from other packages before version 1.0. Q100: the developer guide is in English and Turkish. Recorded in 1.1, 1.3, 1.6, 1.8 and 3.5, and added to #116 and #118 to #122. Q98 stays open: the user asked what EST is, and took the password for the one that a domain user logs in with. So 1.6 now explains EST and SCEP, and Q98 is in plainer words. Claude now recommends doing both last, because the pilot uses AD CS and needs neither. No code changed.

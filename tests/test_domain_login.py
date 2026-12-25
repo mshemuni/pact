@@ -43,7 +43,7 @@ def test_what_it_declares():
     assert issubclass(DomainLoginSSO, DirectoryService)
     assert DomainLoginSSO.scopes == {Scope.USER}
     fields = {f.name: f for f in DomainLoginSSO.fields}
-    assert not {"identity", "password", "credentials"} & set(fields)
+    assert not {"identity", "password"} & set(fields)
     assert not any(f.secret for f in fields.values())
     assert not any(cls.from_login for name, cls in discover().items() if name != utils.DOMAIN_LOGIN)
 
@@ -52,6 +52,35 @@ def test_it_is_complete_before_anyone_has_logged_in():
     assert connector.validate({"check_server": False}) == []
     assert connector.build({"check_server": False}, Scope.USER) is None
     assert set(messages(connector.validate({}))) == {"ca_cert", "server_name"}  # the server is checked, as always
+
+
+CA = {"ca_host": "ca1.example.org", "ca_name": "Example CA", "template": "User8021X", "controller": "dc1.example.org"}
+
+
+@pytest.mark.parametrize(
+    ("credentials", "given", "missing", "password", "certificate"),
+    [
+        (None, (), (), True, False),  # auto without a CA, as every profile from before #116
+        ("auto", tuple(CA), (), True, True),
+        ("auto", ("ca_host",), ("ca_name", "template", "controller", "issuer"), None, None),
+        ("password", ("ca_host",), (), True, False),
+        ("certificate", (), ("ca_host", "ca_name", "template", "controller", "issuer"), None, None),
+        ("certificate", tuple(CA), (), False, True),
+    ],
+)
+def test_the_ca_is_needed_for_certificates(ca, credentials, given, missing, password, certificate):
+    settings = SETTINGS | {name: CA[name] for name in given} | ({"credentials": credentials} if credentials else {})
+    if len(given) == len(CA):
+        settings["issuer"] = ca.file
+    assert set(messages(connector.validate(settings))) == set(missing)
+    if not missing:
+        assert (connector.uses_password(settings), connector.uses_certificate(settings)) == (password, certificate)
+        assert connector.private_settings(settings) == ([] if password else ["credentials"])
+
+
+def test_wrong_settings_of_the_ca(ca):
+    wrong = {"ca_host": "a b", "template": " x", "key_size": 5, "renew_at": 100, "credentials": "both"}
+    assert set(messages(connector.validate(SETTINGS | CA | {"issuer": ca.file} | wrong))) == set(wrong)
 
 
 @pytest.mark.parametrize("domain", ["exa mple.org", "a@b", "EXAMPLE\\", "-x", ".org"])
@@ -175,7 +204,7 @@ def accounts(system, tmp_path, monkeypatch):  # noqa: F811
     by_name = pwd.getpwnam
     monkeypatch.setattr(pwd, "getpwnam", lambda name: by_name(name.removesuffix("@example.org").removeprefix("EXAMPLE\\")))
     names = {uid: name for name, uid in UIDS.items()}
-    monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_name=names[uid], pw_uid=uid))
+    monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_name=names[uid], pw_uid=uid, pw_gid=uid))
     passwd = tmp_path / "passwd"
     passwd.write_text("root:x:0:0::/root:/bin/bash\ndave:x:1003:1003::/home/dave:/bin/bash\n")
     monkeypatch.setattr(utils, "LOCAL_ACCOUNTS", passwd)

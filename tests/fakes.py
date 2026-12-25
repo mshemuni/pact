@@ -181,5 +181,5 @@ class FakeBackend(Backend):
         return {name: getattr(settings, name) for name in names if settings and getattr(settings, name)}
 
     def stored_login(self, target, owner):
-        settings = self.profiles.get((target, owner))
-        return Login(settings.person, settings.identity, settings.password) if settings else None
+        eap = self.profiles.get((target, owner))
+        return Login(eap.person, eap.identity, eap.password or "", eap.client_cert, eap.private_key) if eap else None

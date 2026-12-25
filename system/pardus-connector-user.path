@@ -1,0 +1,12 @@
+# Watches for something that the daemon wants to have asked with the user's Kerberos ticket (#116). It goes to
+# /usr/lib/systemd/user/pardus-connector-user.path, and every user's systemd starts it.
+[Unit]
+Description=pardus-connector: wait for certificates to request
+Documentation=https://github.com/mshemuni/pardus-connector
+
+[Path]
+# The daemon makes this file for the user at the screen, and changes it when it is time to ask. %U is their user ID.
+PathModified=/run/pardus-connector-users/%U
+
+[Install]
+WantedBy=default.target
