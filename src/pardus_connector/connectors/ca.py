@@ -13,6 +13,13 @@ from pardus_connector.enrollment import AdcsSettings, AdcsSource, EnrollmentSour
 from pardus_connector.enrollment.utils import KEY_SIZE, KEY_SIZE_MAX, KEY_SIZE_MIN, RENEW_AT, Checker
 from pardus_connector.i18n import N_
 
+ISSUER_FIELD = Field(
+    "issuer",
+    FieldKind.FILE,
+    N_("Issuing CA's certificate"),
+    help=N_("The CA's own certificate, in PEM or DER."),
+)
+
 # The CA, and what it is asked for. All of them are needed.
 CA_FIELDS = (
     Field(
@@ -39,12 +46,7 @@ CA_FIELDS = (
         N_("Domain controller"),
         help=N_("The host name of a domain controller, such as dc1.example.org."),
     ),
-    Field(
-        "issuer",
-        FieldKind.FILE,
-        N_("Issuing CA's certificate"),
-        help=N_("The CA's own certificate, in PEM or DER."),
-    ),
+    ISSUER_FIELD,
 )
 
 # How the certificate is requested and renewed. Each has a default.

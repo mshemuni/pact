@@ -4,11 +4,12 @@ These connectors ask for the CA's settings instead of certificate files. The
 certificate is requested when a profile is applied and there is none yet. From
 then on, the daemon's daily run renews it (``pardus_connector.daemon.service``).
 ``RequestedCertificate`` has what is the same for every CA. Here is the one for
-AD CS; ``pardus_connector.connectors.est`` has the one for EST.
+AD CS; ``pardus_connector.connectors.est`` has the one for EST, and
+``pardus_connector.connectors.scep`` the one for SCEP.
 """
 
 from abc import abstractmethod
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
 from pardus_connector.certificate_store import Enrollment
 from pardus_connector.connectors.base import Connector, EapSettings, Field, Problem
@@ -18,6 +19,7 @@ from pardus_connector.connectors.server import SERVER_FIELDS, server_problems, s
 from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.enrollment import EnrollmentSource
 from pardus_connector.enrollment.machine import MachineCertificate
+from pardus_connector.enrollment.utils import Checker
 from pardus_connector.errors import NoCertificate
 from pardus_connector.i18n import N_
 
@@ -28,6 +30,22 @@ IDENTITY_FIELD = Field(
     help=N_("The name to log in with. Leave it empty for host/ and the machine's full name."),
     required=False,
 )
+
+# For a CA without a directory to take the machine's name from (#120, #121).
+DNS_NAME_FIELD = Field(
+    "dns_name",
+    FieldKind.TEXT,
+    N_("DNS name"),
+    help=N_("The machine's name in the certificate. Leave it empty for the machine's full name."),
+    required=False,
+)
+
+
+def dns_name_problems(values: Mapping[str, object], taken: Collection[str]) -> list[Problem]:
+    """What is wrong with the value of ``DNS_NAME_FIELD``, unless it is in ``taken``, which has a problem already."""
+    if "dns_name" in taken or values["dns_name"] is None or Checker.is_host_name(values["dns_name"]):
+        return []
+    return [Problem("dns_name", N_("must be a host name, such as {example}"), {"example": "pc1.example.org"})]
 
 
 class RequestedCertificate(Certificate):

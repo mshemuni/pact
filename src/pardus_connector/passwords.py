@@ -37,6 +37,9 @@ class StoredPassword:
         self.user = user
         self.id = hashlib.sha256(f"{server}\n{user}".encode()).hexdigest()[:16]
 
+    def __str__(self) -> str:
+        return f"password of {self.user!r} for {self.server}" if self.user else f"password for {self.server}"
+
     @property
     def path(self) -> Path:
         return Path(utils.PASSWORDS_DIR) / f"{self.id}{utils.PASSWORD_SUFFIX}"
@@ -55,7 +58,7 @@ class StoredPassword:
             if self._read() == (password, False):
                 return False
             self._write(password, refused=False)
-            log.info("stored the password of %r for %s", self.user, self.server)
+            log.info("stored the %s", self)
             return True
 
     def refuse(self, password: str) -> None:
@@ -78,7 +81,7 @@ class StoredPassword:
             return None, False
         except (OSError, ValueError, KeyError, TypeError) as error:
             # Without the error's text: it could hold a part of the file.
-            log.error("can't read the password of %r for %s: %s", self.user, self.server, type(error).__name__)
+            log.error("can't read the %s: %s", self, type(error).__name__)
             return None, False
         if not isinstance(password, str) or not password:
             return None, False

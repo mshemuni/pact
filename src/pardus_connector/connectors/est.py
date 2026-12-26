@@ -10,8 +10,8 @@ from collections.abc import Mapping
 
 from pardus_connector.certificates import holds_certificate
 from pardus_connector.connectors.base import Field, Problem
-from pardus_connector.connectors.ca import CA_FIELDS, REQUEST_FIELDS, ca_problems
-from pardus_connector.connectors.enrolled import IDENTITY_FIELD, RequestedCertificate
+from pardus_connector.connectors.ca import ISSUER_FIELD, REQUEST_FIELDS, ca_problems
+from pardus_connector.connectors.enrolled import DNS_NAME_FIELD, IDENTITY_FIELD, RequestedCertificate, dns_name_problems
 from pardus_connector.connectors.server import SERVER_FIELDS, server_save_problems
 from pardus_connector.connectors.utils import FieldKind
 from pardus_connector.enrollment import EstSettings, EstSource
@@ -19,8 +19,6 @@ from pardus_connector.enrollment.machine import MachineCertificate
 from pardus_connector.enrollment.utils import Checker
 from pardus_connector.i18n import N_
 from pardus_connector.passwords import StoredPassword
-
-ISSUER_FIELD = next(field for field in CA_FIELDS if field.name == "issuer")
 
 
 class EstCertificate(RequestedCertificate):
@@ -67,13 +65,7 @@ class EstCertificate(RequestedCertificate):
             required=False,  # a stored profile works without it, so only save_problems() asks for it
             secret=True,
         ),
-        Field(
-            "dns_name",
-            FieldKind.TEXT,
-            N_("DNS name"),
-            help=N_("The machine's name in the certificate. Leave it empty for the machine's full name."),
-            required=False,
-        ),
+        DNS_NAME_FIELD,
         IDENTITY_FIELD,
         *REQUEST_FIELDS,
         *SERVER_FIELDS,
@@ -92,9 +84,7 @@ class EstCertificate(RequestedCertificate):
             problems.append(Problem("est_ca", N_("not a certificate: use PEM or DER")))
         if "est_user" in given and not Checker.is_user_of_server(values["est_user"]):
             problems.append(self.problem("est_user", N_("must be one line, without a colon or spaces at its start or end")))
-        if "dns_name" in given and not Checker.is_host_name(values["dns_name"]):
-            problems.append(Problem("dns_name", N_("must be a host name, such as {example}"), {"example": "pc1.example.org"}))
-        return problems + ca_problems(values, taken)
+        return problems + dns_name_problems(values, taken) + ca_problems(values, taken)
 
     def save_problems(self, settings: Mapping[str, object]) -> list[Problem]:
         missing = self.is_missing(settings.get("password"))

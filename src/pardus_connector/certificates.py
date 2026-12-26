@@ -239,7 +239,7 @@ def holds_certificate(path: object) -> bool:
         return False
 
 
-def _issued_by(certificate: x509.Certificate, issuer: x509.Certificate, now: datetime) -> bool:
+def is_issued_by(certificate: x509.Certificate, issuer: x509.Certificate, now: datetime) -> bool:
     """Whether ``issuer`` is a CA, valid today, that signed the certificate."""
     if not issuer.not_valid_before_utc <= now <= issuer.not_valid_after_utc:
         return False
@@ -306,7 +306,7 @@ def check_enrolled_certificate(
         loaded = load_certificate(_read(certificate) or b"")
         if loaded is None:
             return [*findings, Finding(Part.CERTIFICATE, N_("can't be read"))]
-        if not any(_issued_by(loaded, issuer, now) for issuer in issuers):
+        if not any(is_issued_by(loaded, issuer, now) for issuer in issuers):
             return [*findings, Finding(Part.CERTIFICATE, N_("not issued by the expected CA"))]
         names = _names_like(name, loaded)
         if name.lower() not in [each.lower() for each in names]:

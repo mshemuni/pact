@@ -117,6 +117,21 @@ sudo pardus-connector create office --machine --wired eno1 --connector est-certi
 - The certificate is for the PC's full host name, or for the name given with `--dns-name`.
 - If a person has to approve the request first, pardus-connector asks for the certificate again every day, and so does `sudo pardus-connector certificate renew`.
 
+SCEP (Simple Certificate Enrolment Protocol) does the same job, and is older. Many network devices use it, and Microsoft's CA speaks it with its Network Device Enrollment Service (NDES). For SCEP, pardus-connector uses strongSwan's tool `pki`:
+
+```bash
+sudo apt install strongswan-pki libstrongswan-extra-plugins
+```
+
+```bash
+sudo pardus-connector create office --machine --wired eno1 --connector scep-certificate --scep-url http://ca.example.org/certsrv/mscep/mscep.dll --ask-password --issuer issuing-ca.pem --ca-cert radius-ca.pem --server-name radius.example.org
+```
+
+- Most SCEP servers want a password, often called challenge password. Leave out `--ask-password` if yours doesn't.
+- The password is kept and used as with EST. NDES by default takes each password only once. Then the PC still renews its certificate by itself, but once it has expired, somebody has to enter a new password with `sudo pardus-connector change office --ask-password`.
+- An address with `http` is fine: the request is encrypted for the server's certificate. pardus-connector sends nothing unless that is the issuing CA's own, or one that this CA made for handling requests. If your server's certificate is another one, give it with `--scep-cert`.
+- For an address with `https`, the PC itself has to trust the server's certificate, as it does for web pages.
+
 If your organization sets up 802.1X for its Windows PCs with Group Policy, this shows what those policies say for this PC, and which profiles they would give. It changes nothing:
 
 ```bash

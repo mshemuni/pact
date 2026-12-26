@@ -17,6 +17,7 @@ requires-python = ">=3.12"
 # Pardus 25 ships python3-cryptography 43.0.0. The daemon and its clients also need
 # PyGObject (python3-gi). It is left out here because pip has to compile it.
 # Pardus 25 ships python3-click 8.1.8.
+# Requesting certificates from a SCEP server also needs strongSwan's tool pki (strongswan-pki, libstrongswan-extra-plugins).
 # Requesting certificates from AD CS also needs python3-impacket 0.12.0. It is left out
 # because pip's package asks for a cryptography older than 43.
 dependencies = ["cryptography>=43", "click>=8.1"]
@@ -38,6 +39,7 @@ certificate = "pardus_connector.connectors.certificate:Certificate"
 domain-login = "pardus_connector.connectors.domain_login:DomainLoginSSO"
 enrolled-certificate = "pardus_connector.connectors.enrolled:EnrolledCertificateSSO"
 est-certificate = "pardus_connector.connectors.est:EstCertificate"
+scep-certificate = "pardus_connector.connectors.scep:ScepCertificate"
 
 [project.optional-dependencies]
 # Pardus 25 ships python3-textual 2.1.2, and the terminal view is written for it (Q24).

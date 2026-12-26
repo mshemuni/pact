@@ -22,22 +22,21 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from http.client import ACCEPTED, OK, SERVICE_UNAVAILABLE, UNAUTHORIZED
+from http.client import ACCEPTED, OK, UNAUTHORIZED
 from pathlib import Path
-from typing import ClassVar
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import pkcs7
 
 from pardus_connector import utils as root_utils
 from pardus_connector.certificate_store import Enrollment
-from pardus_connector.certificates import load_certificate, load_issuers
+from pardus_connector.certificates import load_issuers
 from pardus_connector.enrollment import utils
-from pardus_connector.enrollment.base import Answer, Connection, EnrollmentSource, common_name, sign_request
+from pardus_connector.enrollment.base import Answer, Connection
 from pardus_connector.enrollment.exchange import Exchange, run_process
 from pardus_connector.enrollment.kerberos import machine_name
+from pardus_connector.enrollment.named import NamedSource
 from pardus_connector.enrollment.utils import Checker, Fixer, Outcome
 from pardus_connector.errors import EnrollmentFailed, EnrollmentPasswordMissing, EnrollmentPasswordRefused
 from pardus_connector.passwords import StoredPassword
@@ -93,10 +92,8 @@ class EstSettings:
         return server.lower().removesuffix(f":{utils.EST_PORT}") + (f"/{label}" if label else "")
 
 
-class EstSource(EnrollmentSource):
+class EstSource(NamedSource):
     """A CA behind an EST server."""
-
-    gives_numbers: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -105,49 +102,14 @@ class EstSource(EnrollmentSource):
         own_name: Callable[[], str] = machine_name,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
+        super().__init__(settings.issuer, settings.key_size, settings.dns_name, own_name, now)
         self.settings = settings
-        self.issuer = settings.issuer
-        self.key_size = settings.key_size
         self.password = StoredPassword(settings.name, settings.user)
         self._talk = talk
-        self._own_name = own_name
-        self._now = now
 
     @property
     def name(self) -> str:
         return self.settings.name
-
-    def dns_name(self) -> str:
-        return self.settings.dns_name.lower() or self._own_name()
-
-    def build_request(self, key: rsa.RSAPrivateKey, name: str, current: Enrollment | None) -> bytes:
-        """A request with the machine's name as a DNS name too: this CA has no directory to take it from.
-
-        In a renewal, the names have to be the same as in the current certificate (RFC 7030, 4.2.2).
-        """
-        old = self.renewable(current)
-        if old is None:
-            return sign_request(key, common_name(name), x509.SubjectAlternativeName([x509.DNSName(name)]))
-        names = old.extensions.get_extension_for_class(x509.SubjectAlternativeName)
-        # Without a subject, only the other names say whose it is, so they are critical (RFC 5280).
-        return sign_request(key, old.subject, names.value, names.critical)
-
-    def renewable(self, current: Enrollment | None) -> x509.Certificate | None:
-        """The current certificate, if a new one can be requested with it as the login.
-
-        It must not have expired, and has to be for the name that the machine has now.
-        """
-        if current is None or not current.private_key.is_file():
-            return None
-        try:
-            certificate = load_certificate(current.certificate.read_bytes())
-            if certificate is None or self._now() > certificate.not_valid_after_utc:
-                return None
-            names = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-        except (OSError, x509.ExtensionNotFound, x509.DuplicateExtension, *root_utils.UNREADABLE_ERRORS):
-            return None
-        own = [name.lower() for name in names.get_values_for_type(x509.DNSName)]
-        return certificate if self.dns_name().lower() in own else None
 
     @contextlib.contextmanager
     def connect(self, current: Enrollment | None = None) -> Iterator["EstConnection"]:
@@ -171,7 +133,7 @@ class EstConnection(Connection):
             raise EnrollmentFailed(source=self.source.name, reason=exchange.reason)
         # Whatever it answers, it let us in. A wrong label shows with the request itself.
 
-    def request(self, csr: bytes) -> Answer:
+    def request(self, csr: bytes, key: Path | None) -> Answer:
         password = None if self.source.password.is_refused() else self.source.password.read()
         login = {"user": self.source.settings.user, "password": password} if password is not None else {}
         operation = utils.EST_ENROLL if self.current is None else utils.EST_RENEW
@@ -186,7 +148,7 @@ class EstConnection(Connection):
 
     def ask_again(self, pending: Enrollment) -> Answer:
         """Send the same request again, which is how EST asks what became of it."""
-        return self.request(pending.request)
+        return self.request(pending.request, pending.private_key)
 
     def _not_let_in(self, password: str | None, logged_in: bool) -> None:
         """The server wants a login that we don't have, or refused ours. Either way, it took no request."""
@@ -221,7 +183,7 @@ def _understand(answer: Mapping[str, object], csr: bytes) -> Answer:
     if status == ACCEPTED:
         log.info("the EST server says that the request waits, and to ask again after: %s", answer.get("retry_after") or "-")
         return Answer(Outcome.WAITING)
-    if isinstance(status, int) and (300 <= status < 500 or status in (SERVICE_UNAVAILABLE, 501)):
+    if Checker.is_refusal(status):
         return Answer(Outcome.REFUSED, reason=_reason(answer))  # it says itself that it didn't take the request
     return Answer(Outcome.UNCLEAR, reason=_reason(answer))  # such as a gateway that didn't get the CA's answer
 

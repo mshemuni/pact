@@ -81,6 +81,37 @@ TLS_LOGIN_ALERTS = ("CERTIFICATE", "UNKNOWN_CA", "ACCESS_DENIED", "HANDSHAKE_FAI
 # How much of what a server says is kept, in characters.
 REASON_MAX = 500
 
+# What talks to a SCEP server (#121): strongSwan's tool, and its packages in Debian. The second one has what it needs for
+# HTTP, and nothing installs it along with the first.
+PKI_COMMAND = ["pki"]
+PKI_PACKAGE = "strongswan-pki"
+PKI_HTTP_PACKAGE = "libstrongswan-extra-plugins"
+# Seconds after which it asks once more about a request that waits, and then ends. 0 would mean never.
+PKI_POLL = 1
+# What it prints (6.0.1), at the start of a line. These say nothing about the request:
+PKI_NOISE = ("plugin '", "TPM 2.0 - ", "building CRED_")
+PKI_NO_HTTP = re.compile(r"unable to fetch from .*, no capable fetcher found", re.MULTILINE)
+PKI_NO_AES = re.compile(r"^AES_CBC encryption algorithm not supported by CA", re.MULTILINE)
+PKI_NO_RENEWAL = re.compile(r"^Renewal operation not supported by SCEP server", re.MULTILINE)
+# It is about to send the request, unless one of the second kind follows: it couldn't read a file or reach the server.
+PKI_SENDING = re.compile(r"^transaction ID: ", re.MULTILINE)
+PKI_NOT_SENT = re.compile(
+    r"^(could not load |loading .* failed|Renewal operation not supported|libcurl request failed \[(5|6|7|35|60)\])", re.MULTILINE
+)
+PKI_WAITS = re.compile(r"^\s*(SCEP request pending|maximum poll time reached)", re.MULTILINE)
+PKI_REFUSED = re.compile(r"^reply status is not 'SUCCESS'", re.MULTILINE)
+PKI_HTTP_STATUS = re.compile(r"^did not receive a valid SCEP response: HTTP (\d+)", re.MULTILINE | re.IGNORECASE)
+# The lines that say best what went wrong, the best first.
+PKI_REASONS = (
+    re.compile(r"^failInfo:\s*(.+)", re.MULTILINE),
+    re.compile(r"^(libcurl request failed .+)", re.MULTILINE),
+    re.compile(r"^did not receive a valid SCEP response: (HTTP [1-9]\d*)", re.MULTILINE | re.IGNORECASE),
+    re.compile(r"^(.+ not supported by .+)", re.MULTILINE),
+)
+# What a certificate is for that may handle requests in the CA's name: "Certificate Request Agent", as AD CS's SCEP
+# service has it, and the standard's own one (RFC 6402, 2.10).
+REQUEST_AGENT = ("1.3.6.1.4.1.311.20.2.1", "1.3.6.1.5.5.7.3.28")
+
 # The interface ICertPassage (MS-ICPR), and the port where a server tells on which port an interface is.
 ICPR_INTERFACE = ("91ae6020-9e3c-11cf-8d7c-00aa00c091be", "0.0")
 ENDPOINT_MAPPER_PORT = 135
@@ -116,6 +147,8 @@ CLIENT_AUTHENTICATION = ("1.3.6.1.5.5.7.3.2", "2.5.29.37.0")
 # RFC 4515: the characters with a meaning in an LDAP filter, and how they are escaped.
 LDAP_FILTER_ESCAPES = str.maketrans({c: f"\\{ord(c):02x}" for c in "\\*()\0"})
 
+# The path of a web address, with what may be in it as it is (RFC 3986, 3.3).
+_WEB_PATH = re.compile(r"(?:/[A-Za-z0-9._~!$&'()*+,;=:@%-]*)*")
 # The extra part of an EST server's address: one part of a path, without characters that need escaping (RFC 3986).
 _EST_LABEL = re.compile(r"[A-Za-z0-9._~-]{1,128}")
 _LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
@@ -193,6 +226,27 @@ class Checker(_Checker):
     def is_user_of_server(value: object) -> bool:
         """``True`` for a name to log in to an EST server with: one line without a colon, which ends the name there."""
         return Checker.is_ca_text(value) and ":" not in str(value)
+
+    @staticmethod
+    def is_web_address(value: object) -> bool:
+        """``True`` for the address of a SCEP server, such as ``http://ca.example.org/scep``: without a name, a query or an anchor."""
+        if not isinstance(value, str) or len(value) > 1000:
+            return False
+        scheme, colon, rest = value.partition("://")
+        host, slash, path = rest.partition("/")
+        if scheme.lower() not in ("http", "https") or not colon:
+            return False
+        return Checker.is_server(host) and _WEB_PATH.fullmatch(slash + path) is not None
+
+    @staticmethod
+    def is_pki_text(value: object) -> bool:
+        """``True`` for a password that strongSwan's ``pki`` can take from a file: it knows no way to write both kinds of quotes."""
+        return isinstance(value, str) and value.isprintable() and not ("'" in value and '"' in value)
+
+    @staticmethod
+    def is_refusal(status: object) -> bool:
+        """``True`` for an HTTP status with which a server says itself that it didn't take a request."""
+        return isinstance(status, int) and (300 <= status < 500 or status in (501, 503))
 
     @staticmethod
     def is_ip_address(value: object) -> bool:
