@@ -102,7 +102,7 @@ WIRE_PROFILE_KEYS = {"name", "wired", "wifi", "scope", "user", "connector", "set
 # (pardus_connector/daemon/wire.py).
 CERTIFICATE_TEXTS = (
     "source", "user", "expires", "renewal", "expired", "overdue", "wanted", "attempted", "requested", "request_id",
-    "previous_expires",
+    "waiting", "previous_expires",
 )  # fmt: skip
 TASK_TEXTS = ("id", "account", "controller", "ca_host", "ca_name", "template", "request_id")
 

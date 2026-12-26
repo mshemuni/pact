@@ -87,8 +87,8 @@ class FakeConnection(Connection):
         self.world.csr = x509.load_der_x509_csr(csr)
         return self.world.answer()
 
-    def fetch(self, request_id):
-        assert request_id == "42"
+    def ask_again(self, pending):
+        assert pending.request_id == "42"
         self.world.fetches += 1
         return self.world.answer()
 
@@ -109,7 +109,7 @@ class FakeSource(EnrollmentSource):
         return FQDN
 
     @contextlib.contextmanager
-    def connect(self):
+    def connect(self, current=None):
         if not self.world.reachable:
             raise EnrollmentFailed(source=self.name, reason="no answer")
         yield FakeConnection(self.world)

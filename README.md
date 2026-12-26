@@ -104,6 +104,19 @@ This lists the CAs and their templates, and with `--all` also the templates that
 sudo pardus-connector certificate authorities --all
 ```
 
+pardus-connector can also get the machine's certificate from an EST server. EST (Enrollment over Secure Transport) is a standard way to request certificates, mostly from CAs other than Microsoft's. The PC needs no domain:
+
+```bash
+sudo pardus-connector create office --machine --wired eno1 --connector est-certificate --est-server est.example.org --est-ca est-server-ca.pem --est-user pc1 --issuer issuing-ca.pem --ca-cert radius-ca.pem --server-name radius.example.org
+```
+
+- `--est-ca` is the CA that signed the EST server's own certificate, `--issuer` the CA that issues the PC's certificate, and `--ca-cert` the CA of the RADIUS server's certificate. They can be the same file.
+- The command asks for the password that belongs to `--est-user`. The PC renews its certificate with the certificate itself. The password is only sent for the first certificate, after the last one has expired, and if the server asks for it all the same.
+- So the password stays on the PC, in a file that only root can read, until no profile uses it any more. Whoever is root on that PC can request certificates with it. Give each PC a user name and password of its own at the EST server, which are good only for that PC's name.
+- A password that the server refused isn't sent again, so that the account isn't locked. Enter the right one with `sudo pardus-connector change office --ask-password`.
+- The certificate is for the PC's full host name, or for the name given with `--dns-name`.
+- If a person has to approve the request first, pardus-connector asks for the certificate again every day, and so does `sudo pardus-connector certificate renew`.
+
 If your organization sets up 802.1X for its Windows PCs with Group Policy, this shows what those policies say for this PC, and which profiles they would give. It changes nothing:
 
 ```bash

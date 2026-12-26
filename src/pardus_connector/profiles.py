@@ -26,7 +26,9 @@ A Wi-Fi profile has ``wifi = <SSID>`` instead of ``wired``. A user profile has
   backend's profile. A later ``apply`` without them, such as the daily run,
   gets them back from there with ``Backend.stored_secrets``. A connector's
   secret field gets back the stored secret of the same ``EapSettings`` field
-  (``password``, ``private_key_password``).
+  (``password``, ``private_key_password``). A password that no connection
+  uses, such as for an EST server, is kept by pardus-connector itself instead
+  (Q98, ``Connector.own_password``, ``pardus_connector.passwords``).
 - **Files (Q42)** a profile refers to are copied into a root-only directory,
   ``utils.FILES_DIR/<profile>/``, and the backend uses the copies, so nobody can
   swap or delete them behind pardus-connector's back. A copy is named after its content's
@@ -61,6 +63,7 @@ from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.errors import CommandFailed, InvalidProfile, NoLogin, PardusConnectorError, ProfileNotFound
 from pardus_connector.files import share, write_file
 from pardus_connector.i18n import N_
+from pardus_connector.passwords import delete_unused
 from pardus_connector.utils import Checker, Fixer
 
 log = logging.getLogger(__name__)
@@ -273,6 +276,7 @@ class Profiles:
         backup(path)
         path.unlink()
         self._prune(name, set())
+        self.forget_passwords()
         log.info("deleted profile %s", name)
         return True
 
@@ -343,6 +347,10 @@ class Profiles:
                 wrote = True
                 log.info("saved profile %s", profile.name)
         changed = wrote or bool(created)
+        own, password = connector.own_password(settings), profile.settings.get("password")
+        if write and own is not None and not Connector.is_missing(password):
+            # Before it is needed. It stays even if the rest fails: whoever entered it means it to be used from now on.
+            changed |= own.write(str(password))
 
         try:
             if login is not None and connector.from_login:
@@ -370,11 +378,16 @@ class Profiles:
                         write_file(path, old_text.encode())
                     log.info("put the previous file of profile %s back", profile.name)
                 _delete(created)
+                self.forget_passwords()
                 self._share_stored(profile.name)  # and so is who may read the copies
             else:
                 self._prune(profile.name, used)
+                if write:
+                    self.forget_passwords()
             raise
         self._prune(profile.name, used)
+        if write:
+            self.forget_passwords()
         if moved_from is not None:
             log.info("profile %s was for %s and %s before", profile.name, moved_from.target, moved_from.owner)
             changed |= self._backend.remove(moved_from.target, moved_from.owner, back_up=not self.uses_login(moved_from))
@@ -441,10 +454,35 @@ class Profiles:
             return None, settings, problems
         connector = cls()
         missing = [f.name for f in connector.fields if f.secret and Connector.is_missing(settings.get(f.name))]
-        if missing and owner is not None and self._has_given_secrets(profile, owner):
+        own = connector.own_password(settings)
+        if own is not None:
+            password = own.read() if "password" in missing else None
+            settings |= {"password": password} if password is not None else {}
+        elif missing and owner is not None and self._has_given_secrets(profile, owner):
             stored = self._backend.stored_secrets(profile.target, owner)
             settings |= {name: stored[name] for name in missing if stored.get(name)}
         return connector, settings, problems
+
+    def forget_passwords(self) -> None:
+        """Delete the passwords kept by pardus-connector itself that no stored profile uses any more (Q98).
+
+        None is deleted while it can't be told what a profile uses: its file
+        is damaged, or its connector's package isn't installed at the moment.
+        """
+        used = set()
+        for name in self.names():
+            try:
+                profile, _ = self._parse(name)
+            except ProfileNotFound:
+                continue
+            cls = self.connectors.get(profile.connector) if profile is not None else None
+            if profile is None or cls is None:
+                log.debug("it can't be told whether profile %s uses a stored password, so none is deleted", name)
+                return
+            own = cls().own_password(profile.settings)
+            if own is not None:
+                used.add(own.id)
+        delete_unused(used)
 
     def _has_given_secrets(self, profile: Profile, owner: Owner) -> bool:
         """Whether the secrets the backend has stored were given by a person, and not found by the connector itself."""

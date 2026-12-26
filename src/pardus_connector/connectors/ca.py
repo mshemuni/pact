@@ -6,12 +6,11 @@ the machine's certificate with them, and ``DomainLoginSSO`` one for each user.
 
 from collections.abc import Collection, Mapping
 
-from pardus_connector.certificates import load_issuers
+from pardus_connector.certificates import holds_certificate
 from pardus_connector.connectors.base import Field, Problem
 from pardus_connector.connectors.utils import FieldKind
 from pardus_connector.enrollment import AdcsSettings, AdcsSource, EnrollmentSource
 from pardus_connector.enrollment.utils import KEY_SIZE, KEY_SIZE_MAX, KEY_SIZE_MIN, RENEW_AT, Checker
-from pardus_connector.errors import IssuerUnreadable
 from pardus_connector.i18n import N_
 
 # The CA, and what it is asked for. All of them are needed.
@@ -75,12 +74,12 @@ REQUEST_FIELDS = (
 def ca_problems(values: Mapping[str, object], taken: Collection[str]) -> list[Problem]:
     """What is wrong with the values of these fields, leaving out the fields in ``taken``, which have a problem already.
 
-    ``values`` has every field, with its default where nothing was given. One
-    without a value is left out too: whether it is needed is up to the
-    connector. The texts are pardus-connector's own, whichever connector uses them.
+    ``values`` has every field that the connector has, with its default where
+    nothing was given. One without a value is left out too: whether it is
+    needed is up to the connector. The texts are pardus-connector's own, whichever connector uses them.
     """
     problems = []
-    given = {f.name for f in (*CA_FIELDS, *REQUEST_FIELDS) if f.name not in taken and values[f.name] is not None}
+    given = {f.name for f in (*CA_FIELDS, *REQUEST_FIELDS) if f.name not in taken and values.get(f.name) is not None}
     for name in ("ca_host", "controller"):
         if name in given and not Checker.is_host_name(values[name]):
             problems.append(Problem(name, N_("must be a host name, such as {example}"), {"example": "ca1.example.org"}))
@@ -92,11 +91,8 @@ def ca_problems(values: Mapping[str, object], taken: Collection[str]) -> list[Pr
         problems.append(Problem("key_size", N_("must be {min} to {max}, and a multiple of 8"), limits))
     if "renew_at" in given and not Checker.is_renew_at(values["renew_at"]):
         problems.append(Problem("renew_at", N_("must be more than 0 and less than 100")))
-    if "issuer" in given:
-        try:
-            load_issuers(values["issuer"])  # type: ignore[arg-type]
-        except IssuerUnreadable:
-            problems.append(Problem("issuer", N_("not a certificate: use PEM or DER")))
+    if "issuer" in given and not holds_certificate(values["issuer"]):
+        problems.append(Problem("issuer", N_("not a certificate: use PEM or DER")))
     return problems
 
 
@@ -112,6 +108,6 @@ def address_problems(values: Mapping[str, object]) -> list[Problem]:
 
 
 def ca_source(values: Mapping[str, object]) -> EnrollmentSource:
-    """The CA that these settings name. SCEP and EST would be other sources."""
+    """The CA that these settings name."""
     names = ("controller", "ca_host", "ca_name", "template", "issuer", "key_size")
     return AdcsSource(AdcsSettings(**{name: values[name] for name in names}))  # type: ignore[arg-type]

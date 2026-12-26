@@ -20,7 +20,7 @@ _ENROLLING = threading.Lock()
 
 
 class MachineCertificate(RequestedCertificate):
-    """The certificate of the machine itself, asked for with its computer account."""
+    """The certificate of the machine itself, whatever it is asked for with."""
 
     def is_requesting(self) -> bool:
         return _ENROLLING.locked()  # for any of the machine's certificates

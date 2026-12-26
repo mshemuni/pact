@@ -6,10 +6,9 @@ capture a password. Turning it off is allowed, never the default.
 
 from collections.abc import Mapping
 
-from pardus_connector.certificates import load_issuers
+from pardus_connector.certificates import holds_certificate
 from pardus_connector.connectors.base import Connector, Field, Problem
 from pardus_connector.connectors.utils import Checker, FieldKind
-from pardus_connector.errors import IssuerUnreadable
 from pardus_connector.i18n import N_
 
 SERVER_FIELDS = (
@@ -66,8 +65,4 @@ def server_save_problems(settings: Mapping[str, object]) -> list[Problem]:
     path = settings.get("ca_cert")
     if settings.get("check_server") is False or Connector.is_missing(path) or not Checker.is_file(path):
         return []
-    try:
-        load_issuers(path)  # type: ignore[arg-type]
-    except IssuerUnreadable:
-        return [Problem("ca_cert", N_("not a certificate: use PEM or DER"))]
-    return []
+    return [] if holds_certificate(path) else [Problem("ca_cert", N_("not a certificate: use PEM or DER"))]

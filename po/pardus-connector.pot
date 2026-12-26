@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-26 09:59+0300\n"
+"POT-Creation-Date: 2026-12-26 10:36+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -784,8 +784,8 @@ msgstr ""
 
 #: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
 #: src/pardus_connector/connectors/directory.py
-#: src/pardus_connector/daemon/wire.py src/pardus_connector/frontends/form.py
-#: src/pardus_connector/profiles.py
+#: src/pardus_connector/connectors/est.py src/pardus_connector/daemon/wire.py
+#: src/pardus_connector/frontends/form.py src/pardus_connector/profiles.py
 msgid "required"
 msgstr ""
 
@@ -949,7 +949,7 @@ msgstr ""
 msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
 msgstr ""
 
-#: src/pardus_connector/connectors/ca.py
+#: src/pardus_connector/connectors/ca.py src/pardus_connector/connectors/est.py
 #, python-brace-format
 msgid "must be a host name, such as {example}"
 msgstr ""
@@ -967,7 +967,7 @@ msgstr ""
 msgid "must be more than 0 and less than 100"
 msgstr ""
 
-#: src/pardus_connector/connectors/ca.py
+#: src/pardus_connector/connectors/ca.py src/pardus_connector/connectors/est.py
 #: src/pardus_connector/connectors/server.py
 msgid "not a certificate: use PEM or DER"
 msgstr ""
@@ -1072,16 +1072,76 @@ msgid "must be a domain's name, such as example.org"
 msgstr ""
 
 #: src/pardus_connector/connectors/enrolled.py
-msgid "Certificate requested by pardus-connector"
+msgid "The name to log in with. Leave it empty for host/ and the machine's full name."
 msgstr ""
 
 #: src/pardus_connector/connectors/enrolled.py
-msgid "The name to log in with. Leave it empty for host/ and the machine's full name."
+msgid "Certificate requested by pardus-connector"
 msgstr ""
 
 #: src/pardus_connector/connectors/enrolled.py
 #, python-brace-format
 msgid "is no longer a setting: use {name} instead"
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "Certificate from an EST server"
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "EST server"
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "The server's host name, such as est.example.org, or est.example.org:8443 if its port isn't 443."
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "EST label"
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "An extra part of the server's address, if it has one: machines in /.well-known/est/machines."
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "EST server's CA certificate"
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "The certificate of the authority that signed the EST server's own certificate, in PEM or DER."
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "Username at the EST server"
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "The name to request the first certificate with."
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "Password at the EST server"
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "It stays on this PC, readable only by root, to request a new certificate once the old one has expired."
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "DNS name"
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "The machine's name in the certificate. Leave it empty for the machine's full name."
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "must be one part of a web address, such as machines"
+msgstr ""
+
+#: src/pardus_connector/connectors/est.py
+msgid "must be one line, without a colon or spaces at its start or end"
 msgstr ""
 
 #: src/pardus_connector/connectors/none.py
@@ -1338,6 +1398,16 @@ msgstr ""
 
 #: src/pardus_connector/errors.py
 #, python-brace-format
+msgid "{source} refused the password of {user}. It isn't sent again until an administrator enters one, with `pardus-connector change PROFILE --ask-password`"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{source} asks for the password of {user}, and pardus-connector has none. An administrator can enter it, with `pardus-connector change PROFILE --ask-password`"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
 msgid "{user} has no valid Kerberos ticket, so no certificate was requested. Unlocking the screen while the domain can be reached gets one"
 msgstr ""
 
@@ -1359,6 +1429,11 @@ msgstr ""
 #: src/pardus_connector/errors.py
 #, python-brace-format
 msgid "the certificate request is waiting for approval at {source}, as number {request}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the certificate request is waiting for approval at {source}"
 msgstr ""
 
 #: src/pardus_connector/errors.py
@@ -1683,7 +1758,7 @@ msgid "Expired: {time}"
 msgstr ""
 
 #: src/pardus_connector/frontends/notices.py
-msgid "If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the domain."
+msgid "If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the CA."
 msgstr ""
 
 #: src/pardus_connector/frontends/notices.py
@@ -1713,6 +1788,10 @@ msgstr ""
 #: src/pardus_connector/frontends/notices.py
 #, python-brace-format
 msgid "Request: waiting for approval at the CA, as number {request}"
+msgstr ""
+
+#: src/pardus_connector/frontends/notices.py
+msgid "Request: waiting for approval at the CA. pardus-connector asks for it again every day."
 msgstr ""
 
 #: src/pardus_connector/frontends/notices.py

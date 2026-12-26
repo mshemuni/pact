@@ -9,16 +9,15 @@ starts it and makes sense of the CA's answer.
 
 import base64
 import contextlib
-import json
 import logging
-import os
-import subprocess
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
+from pardus_connector.certificate_store import Enrollment
 from pardus_connector.enrollment import utils
 from pardus_connector.enrollment.base import Answer, Connection, EnrollmentSource
+from pardus_connector.enrollment.exchange import Exchange, run_process
 from pardus_connector.enrollment.kerberos import (
     Account,
     Runner,
@@ -58,64 +57,13 @@ class AdcsSettings:
             raise ValueError(f"key_size must be {utils.KEY_SIZE_MIN} to {utils.KEY_SIZE_MAX} bits")
 
 
-@dataclass(frozen=True)
-class Exchange:
-    """What came of a conversation with the CA."""
-
-    sent: bool  # whether the request may have reached the CA
-    answer: Mapping[str, object] | None = field(default=None, repr=False)
-    reason: str = ""  # what went wrong, if there is no answer
-
-
 # Gives a task and the ticket cache to the process that talks to the CA.
 Talker = Callable[[Mapping[str, str], str], Exchange]
 
 
 def talk_to_ca(task: Mapping[str, str], cache: str) -> Exchange:
-    """Run ``pardus_connector.enrollment.icpr``, for at most ``utils.CA_TIMEOUT`` seconds."""
-    try:
-        process = subprocess.Popen(
-            utils.ICPR_COMMAND,
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            encoding="utf-8", errors="replace", env=dict(os.environ) | {"LC_ALL": "C.UTF-8", "KRB5CCNAME": cache},
-        )  # fmt: skip
-    except OSError as error:
-        return Exchange(sent=False, reason=error.strerror or str(error))
-    with process:
-        late = False
-        try:
-            output, errors = process.communicate(json.dumps(task), timeout=utils.CA_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            late = True
-            process.kill()
-            # Reads the rest too, so a "sending" from the last moment isn't missed.
-            output, errors = process.communicate()
-        except BaseException:
-            process.kill()
-            raise
-    return _read_exchange(output, errors, late)
-
-
-def _read_exchange(output: str, errors: str, late: bool) -> Exchange:
-    """What the process told, line by line."""
-    sent, answer, reason = False, None, ""
-    for line in output.splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue  # cut off when the process was stopped
-        if not isinstance(event, dict):
-            continue
-        sent = sent or "sending" in event
-        answer = event.get("answer", answer)
-        reason = event.get("failed", reason)
-    if answer is None and not reason:
-        if late:
-            reason = f"no answer within {utils.CA_TIMEOUT} seconds"
-        else:
-            # The last line of a traceback says what was wrong, such as a missing python3-impacket.
-            reason = (errors.strip().splitlines() or ["it ended without an answer"])[-1]
-    return Exchange(sent, answer, Fixer.to_line(reason))
+    """Run ``pardus_connector.enrollment.icpr`` with the ticket in ``cache``."""
+    return run_process(utils.ICPR_COMMAND, task, {"KRB5CCNAME": cache})
 
 
 class AdcsSource(EnrollmentSource):
@@ -137,7 +85,7 @@ class AdcsSource(EnrollmentSource):
         return full_name(machine_account(self._run))
 
     @contextlib.contextmanager
-    def connect(self) -> Iterator["AdcsConnection"]:
+    def connect(self, current: Enrollment | None = None) -> Iterator["AdcsConnection"]:
         account = machine_account(self._run)
         with ticket(account, self._run) as cache:
             add_service_ticket(self.settings.ca_host, cache, self._run)
@@ -174,7 +122,11 @@ class AdcsConnection(Connection):
             return Answer(Outcome.REFUSED, reason=answer.reason)
         return answer
 
+    def ask_again(self, pending: Enrollment) -> Answer:
+        return self.fetch(pending.request_id)
+
     def fetch(self, request_id: str) -> Answer:
+        """What became of the request with this number. It never makes a new request."""
         exchange = self._exchange(request_id=request_id)
         if exchange.answer is None:
             raise EnrollmentFailed(source=self._source.name, reason=exchange.reason)

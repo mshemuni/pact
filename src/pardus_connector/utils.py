@@ -42,6 +42,9 @@ ACL_DIRECTORY = "u::rwx,g::---,o::---,u:{uid}:--x,m::--x"
 ACL_XATTR = "system.posix_acl_access"
 # Certificates that pardus-connector requested itself, and their keys (pardus_connector/certificate_store.py).
 CERTIFICATES_DIR = Path("/var/lib/pardus-connector/certificates")
+# Passwords for servers that issue certificates, each in a file that only root can read (pardus_connector/passwords.py).
+PASSWORDS_DIR = Path("/var/lib/pardus-connector/passwords")
+PASSWORD_SUFFIX = ".json"
 
 # Logging in to the network with the login to the PC (#113): the connector that does it, and how the file of a profile
 # says that its connector does, for those from other packages (#122).
@@ -129,7 +132,8 @@ STORE_TRASH = ".deleted"  # next to the stores: those that are being deleted
 STORE_KEY = "key.pem"
 STORE_CERTIFICATE = "certificate.pem"
 STORE_RECORD = "record.json"
-STORE_RECORD_FIELDS = ("source", "requested", "serial", "reason", "request_id", "dns_name", "user_name")
+STORE_REQUEST = "request.der"  # what was sent to the CA, only while it has to be sent again
+STORE_RECORD_FIELDS = ("source", "requested", "serial", "reason", "request_id", "dns_name", "user_name", "waiting_since")
 
 # The machine's password (pardus_connector/machine_password.py). Samba's database, with the entries for a domain's
 # password and for when it was last changed, each followed by / and the domain's short name in capitals.
@@ -190,6 +194,10 @@ AES_KINDS = {"aes256-cts-hmac-sha1-96": 18, "aes128-cts-hmac-sha1-96": 17}
 # A PKCS#12 file is a DER SEQUENCE whose content starts with the PKCS#7 "data" type
 # (OID 1.2.840.113549.1.7.1). Used only to tell "wrong password" from "not PKCS#12".
 PKCS7_DATA_OID = bytes.fromhex("06092a864886f70d010701")
+
+# How much a PC's clock may be behind the CA's. Some CAs issue certificates that are valid from that very second on, so
+# without this a good one would be refused, and the network's server checks the dates anyway (#120).
+CLOCK_BEHIND_MAX = timedelta(days=1)
 
 # A user's principal name (UPN), such as alice@example.org, as Active Directory puts it into a certificate: the type of
 # an "other name", which holds an ASN.1 UTF8String, whose tag this is. And the longest one that is taken.

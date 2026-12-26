@@ -172,6 +172,8 @@ def test_not_yet_valid(pki):
     cert, key = pki.pair(days_before=-3, days_after=30)
     expected = (datetime.now(UTC) + timedelta(days=3)).date().isoformat()
     assert found(check_client_certificate(cert, key)) == {Part.CERTIFICATE: f"not valid until {expected}"}
+    cert, key = pki.pair(days_before=-0.01, days_after=30)  # from a person, who can look at the clock
+    assert Part.CERTIFICATE in found(check_client_certificate(cert, key))
 
 
 def test_validity_is_checked_at_the_given_time(pki):

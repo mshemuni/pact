@@ -384,6 +384,15 @@ SCEP and EST are standard ways to request a certificate, mostly from CAs other t
   - `EnrolledCertificateSSO` extends `Certificate`, with pluggable enrollment sources: AD CS, SCEP, EST
   - **Decided (Q97):** EST (#120) and SCEP (#121) are connectors of their own, next to `enrolled-certificate`, so that a form has only the settings that count.
   - **Decided (Q98):** the password for such a server stays on the PC, readable only by root, so that the PC can get a new certificate by itself even after the old one has expired. Where it is kept is in 2.6. That has two limits (found 2026-12-25): with an expired certificate the PC must reach the server without 802.1X, such as over another network, and the server must take the same password again. The SCEP service of AD CS (NDES) by default takes one for a single request, within 60 minutes; its setting `UseSinglePassword` changes that.
+  - **Proposed (#120's implementation, Claude's choices), EST:**
+    - *The connector* is `est-certificate`, for the machine only. What it has in common with `enrolled-certificate` is in the base class `RequestedCertificate`. A person gives the server, its CA, the issuing CA, a user name and a password; and, only if needed, the label (an extra part of the server's address), the machine's name, the identity, the key size and the time of renewal.
+    - *The machine's name* is the full host name. If the PC has only a short one, the domain comes from its computer account's key, and without a domain the short name is used. `dns_name` takes the place of all that. The request has it as the subject's common name and as a DNS name.
+    - *Renewing* is logged in with the certificate in use, and needs no password unless the server asks for one as well, as Debian's `estserver` does by default. After the certificate has expired, or when the machine has another name, a first certificate is requested with the password. The key is new each time.
+    - *The password* goes only to a server whose certificate leads to `est_ca` and has the server's name, only after the server asked for it, and once. A refused one is marked and never sent again until somebody enters one, so that the daily run doesn't lock an account. Digest (SHA-256, then MD5) comes before Basic. No proxy is used and no redirection followed.
+    - *A request that waits for approval* has no number with EST. The stored request is sent again each day, which is what EST wants (RFC 7030, 4.2.3), and the CA issues one certificate. Any other request whose result isn't known is never sent again: `estserver` issues a second certificate for it (tried 2026-12-26).
+    - *The PC's clock* may be up to a day behind when a new certificate is checked, for every CA. `estserver` issues certificates that are valid from that very second. In the lab a PC whose clock was a second or so behind refused a good one, and then asked for no other until an administrator renewed it. The network's server checks the dates anyway.
+    - *After the PC gets another name*, its certificate has the old one until the next renewal, or until `pardus-connector certificate renew`. With AD CS it is the same.
+    - *Not supported:* the server's list of attributes that a request should have (`/csrattrs`), and the link between the request and the TLS connection (`tls-unique`), which TLS 1.3 doesn't have. A server that insists on one of them should refuse the request, and its text is shown then (not tried).
 - **Settings from the domain:** before #124, an administrator typed the CA, the template and the domain controller, and brought the certificates as files. Three issues change that:
   - **From AD (#124):** AD CS lists its CAs in AD, with their host, name, certificate and templates. The machine's ticket and `ldapsearch` are enough to read them (tried with Samba's AD in the lab). Built for `enrolled-certificate`; a user's certificate (`domain-login`) still needs its settings typed in or among the defaults.
     - **Decided (Q101):** pardus-connector looks them up once, when an administrator creates or changes a profile. They see what was found, and it is stored in the profile. If the organization moves its CA, somebody has to change the profile.
@@ -612,10 +621,12 @@ pardus_connector/
   profiles.py     machine/user profiles, scope
   presets.py      an administrator's defaults for new profiles, and locked settings (#128)
   certificates.py, certificate_store.py   checks on certificates; the ones pardus-connector requested itself
+  passwords.py    the passwords for servers that issue certificates (Q98)
   daemon/         root service + API: access.py (who may do what), service.py, bus.py, wire.py,
                   screen.py (who is at the screen), switching.py
   client.py       how the CLI, TUI and GUI talk to the daemon
-  enrollment/     asks a CA for certificates: the machine's (machine.py) and users' (user.py); finds the domain
+  enrollment/     asks a CA for certificates: the machine's (machine.py) and users' (user.py), from AD CS (adcs.py) or
+                  an EST server (est.py; est_client.py is the process that talks to it, #120); finds the domain
                   controllers in DNS (controllers.py) and the CAs in Active Directory (authorities.py, #124)
   ca_settings.py  fills in a profile's CA from what Active Directory lists
   group_policy/   what Group Policy says about 802.1X (#125): scope.py (which policies are meant for this PC),
@@ -650,6 +661,7 @@ The answers below were given by approving the drafted issues with the defaults p
 - **Secrets — Decided (Q44):** a profile's secrets live only in its NetworkManager profile (Q38). pardus-connector's own files never hold them. A later `apply`, such as the daily run, reuses the stored ones. If someone deletes the NetworkManager profile, the secret must be entered again.
   - **Exception — Decided (Q98):** the password for an EST (#120) or SCEP (#121) server, which stays on the PC. NetworkManager keeps only secrets that a connection itself uses, so this one goes into a file of pardus-connector's own, readable only by root *(Claude's reading of the answer)*.
   - Proposed for that file: it is under `/var/lib/pardus-connector`, as the private keys are, and never the profile's file (Q49). It is never backed up, because backups stay for ever (Q60). It goes when the last profile that uses it is deleted or gets another connector, and when the package is purged.
+  - Proposed (#120's implementation, Claude's choices): `passwords.py` keeps one file for each server and user name, in `/var/lib/pardus-connector/passwords`, so a password never goes to another server than it was entered for. With another server or user name, the form asks for it again. Changing it alone is a change, and a wrong one stays stored (marked as refused) if the profile does. The daily run deletes what profiles deleted by hand have left. While a profile's file is damaged or its connector isn't installed, nothing is deleted. A connector says with `own_password()` that its password is kept there; the guide for connectors doesn't offer that yet.
 - **Files — Decided (Q42):** files a profile refers to (CA certificate, client certificate, private key) are copied into a root-only directory under `/var/lib/pardus-connector/` when the profile is applied, and NetworkManager uses the copies, so nobody can swap or delete them behind pardus-connector's back.
 - **NetworkManager profiles — Decided (Q45):** every pardus-connector profile gets its own NetworkManager profile, with its own settings and secrets: a target's machine profile and each of its user profiles. Switching between machine and user only changes which one is active, so no secret is ever overwritten. This changes #18's backend, which kept one NetworkManager profile per target: its profile ID and name now include the scope and, for a user profile, the user.
 - **Who a user profile is for — Decided (Q46):** one named account, or any user, which covers everyone without a profile of their own (e.g. domain-login SSO later). A target has at most one machine profile, one profile per named user and one any-user profile. The account can be a local or a domain one, since most users are probably domain users (Q48) *(Claude's reading of the answers)*.
@@ -945,7 +957,7 @@ If the tests fail, stop and report instead of merging.
   - Then the rest:
   - [x] #122 Connector developer guide, with an example connector (2026-12-26)
   - [x] #138 Refuse a CA certificate file that is no certificate. The user said to do it before #120 (2026-12-26)
-  - [ ] #120 EST: request a machine certificate from an EST server (the pilot doesn't need it, as it uses AD CS)
+  - [x] #120 EST: request a machine certificate from an EST server (the pilot doesn't need it, as it uses AD CS) (2026-12-26)
   - [ ] #121 SCEP: request a machine certificate from a SCEP server (the same; needs a part of #120)
 
 ### Later (after the open questions are answered)
@@ -957,7 +969,7 @@ If the tests fail, stop and report instead of merging.
 - [x] Connectors: `NoAuth` (#25), `UserPassword` (#26), `Certificate` (#27)
 - [x] Connector `DirectoryService` (#108)
 - [x] Connector `SingleSignOn`: it became two, `enrolled-certificate` (#63) and `domain-login` (#113)
-- [ ] Certificate enrollment sources: EST (#120) and SCEP (#121). AD CS (#62) and renewal (#63) are done
+- [ ] Certificate enrollment sources: SCEP (#121). AD CS (#62), renewal (#63) and EST (#120) are done
 - [ ] Settings from the domain instead of typing them: from Group Policy (#125). From AD (#124) is done
 - [ ] Create and update the profiles from Group Policy, as Windows does (#129, Q102)
 - [x] Defaults for the forms, and locked settings (#128, 2.6). Before the GUI and the TUI
@@ -997,6 +1009,7 @@ There are none now. The next number is Q108.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-26**: Wrote #120: the connector `est-certificate`, an EST client of its own, and the stored password. The choices Claude made are marked Proposed in 1.6 and 2.6. Tried in a copy of the lab with Debian's `estserver` as the CA, on Pardus 25.2, with and without a domain. A PC got its first certificate, connected, and renewed it through the 802.1X port alone. A request that had to wait was fetched by the daily run, and the CA issued one certificate. After the certificate had expired (the clocks were moved ahead), the network refused the PC, and the daily run got another certificate over a network without 802.1X. An `enrolled-certificate` profile from before still connected and renewed. Found on the way, and corrected: a new certificate was refused if the PC's clock was behind the CA's. Not tried: any EST server other than `estserver`.
 - **2026-12-26**: The user said to do #138 now, and then #120. Wrote #138. NetworkManager's own library (1.42 and 1.52) and `load_issuers()` agree on 35 of 36 kinds of file, and on every CA certificate that Debian has, so `load_issuers()` is the check. The one difference is a PEM file with the old label `X509 CERTIFICATE`, which NetworkManager refuses and pardus-connector still takes. The issue said that NetworkManager gets the file even while the server isn't checked. It doesn't, so such a profile works with any file, and the file isn't looked at then.
 - **2026-12-26**: CI on #122's pull request found a crash of the TUI that was there since #119. As the user decided, it became an issue of its own (#140) and was fixed before #122 was merged. The TUI ended when somebody gave up on the form before the daemon's answers for it came, or when a part of the form was replaced or closed while it was still being drawn. Late answers are now dropped in `frontends/`, for the GUI too.
 - **2026-12-26**: The user said to start #122. Wrote it: the guide in both languages, the example package, and what connectors from other packages were missing: the login to the PC, and a restart of the daemon. The choices Claude made are marked Proposed in 1.3. Followed the guide in a clean Debian 13 container. Tried the example on a copy of the Pardus 25 VM, and in a copy of the lab with a domain user's login. There, the PAM hook was started by hand in place of the login screen. Also as the user asked, created #138: refuse a CA certificate file that is no certificate.

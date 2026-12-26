@@ -8,6 +8,7 @@ directory in ``utils.CERTIFICATES_DIR``::
         key.pem                       the private key, made for this request only
         certificate.pem               what the CA issued
         record.json                   where it came from, when, and its numbers at the CA
+        request.der                   what was sent, for a CA that gives requests no number
     current -> cert-…                 the certificate in use
     previous -> cert-…                the one used before it
     pending                           the request whose result isn't known yet
@@ -24,8 +25,8 @@ A request goes through these steps:
    to ``rejected`` with its serial number, for the CA's administrators to
    revoke, and is never used.
 3. ``wait()`` instead keeps the CA's number for a request that someone has to
-   approve first, so that the certificate can be fetched later. The request
-   stays pending until then.
+   approve first, so that the certificate can be fetched later. A CA that gives
+   none gets the same request again. The request stays pending until then.
 4. ``cancel()`` ends a request that the CA refused, or that an
    administrator has looked into.
 
@@ -78,6 +79,7 @@ class Enrollment:
     request_id: str = ""  # the CA's number for a request that had to wait for approval
     dns_name: str = ""  # the machine's full name, which the certificate was checked for
     user_name: str = ""  # for a user's certificate instead: their principal name, which it must have
+    waiting_since: str = ""  # when the CA said that the request waits, if it gave no number
 
     @property
     def certificate(self) -> Path:
@@ -95,7 +97,12 @@ class Enrollment:
     @property
     def waiting(self) -> bool:
         """Whether the request waits for approval, so that the CA can be asked about it again."""
-        return bool(self.request_id) and not self.received
+        return bool(self.request_id or (self.waiting_since and self.request)) and not self.received
+
+    @property
+    def request(self) -> bytes:
+        """What was sent to the CA, in DER, if it has to be sent again. Empty if it isn't stored."""
+        return _read(self.directory / utils.STORE_REQUEST)
 
 
 class CertificateStore:
@@ -174,12 +181,13 @@ class CertificateStore:
 
     # --- a request, step by step ---------------------------------------------------------------
 
-    def begin(self, source: str, key: PrivateKeyTypes, user_name: str = "") -> Enrollment:
+    def begin(self, source: str, key: PrivateKeyTypes, user_name: str = "", request: bytes = b"") -> Enrollment:
         """Store the key of a new request and mark it as pending. Call it right before sending the request.
 
         ``key`` was made for this request only. ``source`` names the CA, for
         people to read. ``user_name`` is the principal name of the user whom the
-        certificate is for, if it isn't the machine's. Raises
+        certificate is for, if it isn't the machine's. ``request`` is what will be
+        sent, for a CA that may want the same again. Raises
         ``CertificateRequestPending`` if the result of an earlier request isn't known.
         """
         with self._locked():
@@ -195,6 +203,8 @@ class CertificateStore:
                     serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
                 ),
             )
+            if request:
+                write_file(directory / utils.STORE_REQUEST, request)
             record = {"source": source, "requested": now.isoformat(timespec="seconds")}
             _write_record(directory, record | ({"user_name": user_name} if user_name else {}))
             sync_directory(directory)
@@ -252,8 +262,8 @@ class CertificateStore:
             log.info("now using the certificate with serial number %s from %s", serial, request.source)
             return _read_enrollment(request.directory)
 
-    def wait(self, request_id: str) -> Enrollment:
-        """Note that the pending request waits for someone's approval, as ``request_id`` at the CA.
+    def wait(self, request_id: str = "") -> Enrollment:
+        """Note that the pending request waits for someone's approval, as ``request_id`` at the CA if that gave a number.
 
         It stays pending. Raises ``NoCertificateRequest`` if no request is pending.
         """
@@ -261,10 +271,13 @@ class CertificateStore:
             request = self._pending()
             if request is None:
                 raise NoCertificateRequest
-            if request.request_id != request_id:
-                _write_record(request.directory, _record(request) | {"request_id": request_id})
+            noted = {"request_id": request_id}
+            if not request_id:
+                noted = {"waiting_since": request.waiting_since or datetime.now(UTC).isoformat(timespec="seconds")}
+            if any(getattr(request, name) != value for name, value in noted.items()):
+                _write_record(request.directory, _record(request) | noted)
                 sync_directory(request.directory)
-            log.info("the certificate request to %s waits for approval, as number %s", request.source, request_id)
+            log.info("the certificate request to %s waits for approval, as number %s", request.source, request_id or "-")
             return _read_enrollment(request.directory)
 
     def cancel(self) -> None:
@@ -439,4 +452,5 @@ def _read_enrollment(directory: Path) -> Enrollment:
         _request_id(record.get("request_id")),
         str(record.get("dns_name", "")),
         str(record.get("user_name", "")),
+        str(record.get("waiting_since", "")),
     )
