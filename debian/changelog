@@ -36,6 +36,9 @@ pardus-connector (0.3.0) unstable; urgency=medium
     PC, and which profiles it would give (#125). It changes nothing.
   * The CA's host and the domain controller must be names, not IP addresses,
     in a profile that is created or changed (#128).
+  * Refuse a CA certificate file that holds no certificate when a profile is
+    created or changed (#138). Until now only NetworkManager refused it, after
+    the profile was stored.
   * Removing the package takes it out of PAM first, and deletes the password of
     whoever is logged in from NetworkManager.
 

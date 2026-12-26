@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-25 23:16+0300\n"
+"POT-Creation-Date: 2026-12-26 09:59+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -968,6 +968,7 @@ msgid "must be more than 0 and less than 100"
 msgstr "0'dan büyük ve 100'den küçük olmalı"
 
 #: src/pardus_connector/connectors/ca.py
+#: src/pardus_connector/connectors/server.py
 msgid "not a certificate: use PEM or DER"
 msgstr "sertifika değil: PEM ya da DER kullanın"
 

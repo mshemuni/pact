@@ -11,7 +11,7 @@ from pardus_connector.certificate_store import Enrollment
 from pardus_connector.connectors.base import Connector, EapSettings, Field, Problem
 from pardus_connector.connectors.ca import CA_FIELDS, REQUEST_FIELDS, address_problems, ca_problems, ca_source
 from pardus_connector.connectors.certificate import Certificate, tls_settings
-from pardus_connector.connectors.server import SERVER_FIELDS, server_problems
+from pardus_connector.connectors.server import SERVER_FIELDS, server_problems, server_save_problems
 from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.enrollment import EnrollmentSource
 from pardus_connector.enrollment.machine import MachineCertificate
@@ -52,7 +52,7 @@ class EnrolledCertificateSSO(Certificate):
         return problems + ca_problems(self.with_defaults(settings), {p.field for p in problems})
 
     def save_problems(self, settings: Mapping[str, object]) -> list[Problem]:
-        return address_problems(self.with_defaults(settings))
+        return address_problems(self.with_defaults(settings)) + server_save_problems(settings)
 
     def source(self, settings: Mapping[str, object]) -> EnrollmentSource:
         """The CA that the settings name."""

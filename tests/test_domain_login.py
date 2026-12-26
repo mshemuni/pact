@@ -564,10 +564,9 @@ def test_deleting_or_moving_it_keeps_no_copy_of_the_password(daemon):
 
 
 @needs_setfacl
-def test_the_ca_certificate_is_readable_for_the_person_while_they_are_logged_in(daemon, tmp_path):
+def test_the_ca_certificate_is_readable_for_the_person_while_they_are_logged_in(daemon, pki):
     """NetworkManager versions with the fix for CVE-2025-9615 read it as the person the connection is limited to (#90)."""
-    ca = tmp_path / "ca.pem"
-    ca.write_text("certificate")
+    ca = pki.cert_file(pki.certificate(pki.key()), "ca.pem")
     profile = profile_for(ANYONE, check_server=True, server_name="radius.example.org")
     with ca.open("rb") as file:
         daemon.service.save(ROOT, profile, {"ca_cert": OpenFile(ca.name, file.fileno())})

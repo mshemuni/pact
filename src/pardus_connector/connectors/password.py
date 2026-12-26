@@ -8,7 +8,7 @@ from collections.abc import Mapping
 
 from pardus_connector.connectors import utils
 from pardus_connector.connectors.base import Connector, EapSettings, Field, Problem
-from pardus_connector.connectors.server import SERVER_FIELDS, server_problems
+from pardus_connector.connectors.server import SERVER_FIELDS, server_problems, server_save_problems
 from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.i18n import N_
 
@@ -63,6 +63,9 @@ class UserPassword(Connector):
 
     def validate(self, settings: Mapping[str, object]) -> list[Problem]:
         return super().validate(settings) + server_problems(settings)
+
+    def save_problems(self, settings: Mapping[str, object]) -> list[Problem]:
+        return server_save_problems(settings)
 
     def build(self, settings: Mapping[str, object], scope: Scope) -> EapSettings:
         values = self.with_defaults(settings)
