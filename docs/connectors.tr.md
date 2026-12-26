@@ -105,7 +105,14 @@ ca_cert = /etc/pardus-connector/campus-ca.pem
 
 `validate()` yanlış ayarlar için istisna fırlatmaz ve yalnızca bakar: hiçbir şeyi değiştirmez, ağı kullanmaz.
 
-Kayıtlı profiller için de, her uygulandıklarında çağrılır. Bu yüzden bağlayıcınızın yeni bir sürümü daha katı olursa bilgisayarların ağ bağlantısı kesilebilir. Böyle bir denetimi `save_problems()` içine koyun: o yalnızca profilin kaydedilmesini engeller. Profilin kimin için olduğuna bağlı denetimler için `scope_problems()` vardır.
+Kayıtlı profiller için de, her uygulandıklarında çağrılır. Bu yüzden bağlayıcınızın yeni bir sürümü daha katı olursa bilgisayarların ağ bağlantısı kesilebilir. Böyle bir denetimi `save_problems()` içine koyun: o yalnızca profilin kaydedilmesini engeller.
+
+```python src/campus_connector/account.py
+    def save_problems(self, settings: Mapping[str, object]) -> list[Problem]:
+        return server_save_problems(settings)
+```
+
+`server_save_problems()`, sertifika olmayan bir `ca_cert` dosyasını reddeder. Profilin kimin için olduğuna bağlı denetimler için `scope_problems()` vardır.
 
 ## EAP ayarlarını oluşturmak
 
@@ -325,7 +332,7 @@ Yalnızca bunları kullanın. pardus-connector'daki diğer her şey kendisine ai
 | Modül | Adlar |
 |---|---|
 | `pardus_connector.connectors` | `Connector`, `Field`, `FieldKind`, `Problem`, `Scope`, `EapSettings`, `EapMethod`, `InnerMethod`, `Login`, `discover` |
-| `pardus_connector.connectors.server` | `SERVER_FIELDS`, `server_problems` |
+| `pardus_connector.connectors.server` | `SERVER_FIELDS`, `server_problems`, `server_save_problems` |
 | `pardus_connector.errors` | `PardusConnectorError` |
 | `pardus_connector.i18n` | `N_` |
 

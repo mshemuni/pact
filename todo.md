@@ -190,6 +190,7 @@ What it does:
 - Identities: a user is `user@realm` or `DOMAIN\user`; a machine is `host/<hostname>.<domain>` (its Active Directory computer account).
 - Like Login, it is password-based, so the `DirectoryService` connector can extend `UserPassword` and add the directory specifics: identity format, domain, machine account.
 - The RADIUS server's certificate must be validated (CA certificate + server name). Without that, a fake access point can capture the password hashes. Turning validation off must be an explicit, visible choice.
+  - A `ca_cert` that holds no certificate is refused when a profile is saved, by `server_save_problems()` in `connectors/server.py`; a stored profile is still applied (#138). Proposed: while the server isn't checked, the file isn't looked at, because NetworkManager doesn't get it then.
 
 **Machine credentials — Decided (Q12):** both sources are supported, chosen per profile *(Claude's reading of the answer)*:
 - (a) the Active Directory computer account of a domain-joined device;
@@ -943,6 +944,7 @@ If the tests fail, stop and report instead of merging.
   - [x] #140 The terminal view could crash while the form was open (2026-12-26)
   - Then the rest:
   - [x] #122 Connector developer guide, with an example connector (2026-12-26)
+  - [x] #138 Refuse a CA certificate file that is no certificate. The user said to do it before #120 (2026-12-26)
   - [ ] #120 EST: request a machine certificate from an EST server (the pilot doesn't need it, as it uses AD CS)
   - [ ] #121 SCEP: request a machine certificate from a SCEP server (the same; needs a part of #120)
 
@@ -995,6 +997,7 @@ There are none now. The next number is Q108.
 
 Newest first. Entries from before the rename (#100) say `pact`, as pardus-connector was called then.
 
+- **2026-12-26**: The user said to do #138 now, and then #120. Wrote #138. NetworkManager's own library (1.42 and 1.52) and `load_issuers()` agree on 35 of 36 kinds of file, and on every CA certificate that Debian has, so `load_issuers()` is the check. The one difference is a PEM file with the old label `X509 CERTIFICATE`, which NetworkManager refuses and pardus-connector still takes. The issue said that NetworkManager gets the file even while the server isn't checked. It doesn't, so such a profile works with any file, and the file isn't looked at then.
 - **2026-12-26**: CI on #122's pull request found a crash of the TUI that was there since #119. As the user decided, it became an issue of its own (#140) and was fixed before #122 was merged. The TUI ended when somebody gave up on the form before the daemon's answers for it came, or when a part of the form was replaced or closed while it was still being drawn. Late answers are now dropped in `frontends/`, for the GUI too.
 - **2026-12-26**: The user said to start #122. Wrote it: the guide in both languages, the example package, and what connectors from other packages were missing: the login to the PC, and a restart of the daemon. The choices Claude made are marked Proposed in 1.3. Followed the guide in a clean Debian 13 container. Tried the example on a copy of the Pardus 25 VM, and in a copy of the lab with a domain user's login. There, the PAM hook was started by hand in place of the login screen. Also as the user asked, created #138: refuse a CA certificate file that is no certificate.
 - **2026-12-25**: The user said to start the TUI (#119). Wrote it: the package `pardus-connector-tui`. What the GUI's window decided is now in `frontends/`, and both use it. The choices Claude made are marked Proposed in 1.1 and 2.4. One differs from Q34: the calls to the daemon don't run in Textual's worker threads. Found on the way, and corrected in the GUI too: a network, a name, an owner or a connector stayed marked as wrong after it was corrected, the window could end by itself, rarely, when Python tidied up in the wrong thread (1.1), and after a new profile was refused, the keyboard was in a text instead of the field for the new password. Tried on a copy of the Pardus 25 VM.

@@ -105,7 +105,14 @@ ca_cert = /etc/pardus-connector/campus-ca.pem
 
 `validate()` doesn't raise an exception for wrong settings, and it only looks: it changes nothing and doesn't use the network.
 
-It is also called for stored profiles, each time they are applied. So if a new version of your connector is stricter, it could take PCs off the network. Put such a check into `save_problems()`: that only stops a profile from being saved. For a check that depends on whom the profile is for, there is `scope_problems()`.
+It is also called for stored profiles, each time they are applied. So if a new version of your connector is stricter, it could take PCs off the network. Put such a check into `save_problems()`: that only stops a profile from being saved.
+
+```python src/campus_connector/account.py
+    def save_problems(self, settings: Mapping[str, object]) -> list[Problem]:
+        return server_save_problems(settings)
+```
+
+`server_save_problems()` refuses a `ca_cert` that is no certificate. For a check that depends on whom the profile is for, there is `scope_problems()`.
 
 ## Building the EAP settings
 
@@ -325,7 +332,7 @@ Only use these. Everything else in pardus-connector is its own, and changes more
 | Module | Names |
 |---|---|
 | `pardus_connector.connectors` | `Connector`, `Field`, `FieldKind`, `Problem`, `Scope`, `EapSettings`, `EapMethod`, `InnerMethod`, `Login`, `discover` |
-| `pardus_connector.connectors.server` | `SERVER_FIELDS`, `server_problems` |
+| `pardus_connector.connectors.server` | `SERVER_FIELDS`, `server_problems`, `server_save_problems` |
 | `pardus_connector.errors` | `PardusConnectorError` |
 | `pardus_connector.i18n` | `N_` |
 

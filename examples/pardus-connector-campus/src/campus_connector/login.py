@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 
 from pardus_connector.connectors import Connector, EapSettings, Login, Problem, Scope
-from pardus_connector.connectors.server import SERVER_FIELDS, server_problems
+from pardus_connector.connectors.server import SERVER_FIELDS, server_problems, server_save_problems
 from pardus_connector.i18n import N_
 
 from campus_connector import utils
@@ -20,6 +20,9 @@ class CampusLogin(Connector):
 
     def validate(self, settings: Mapping[str, object]) -> list[Problem]:
         return super().validate(settings) + server_problems(settings)
+
+    def save_problems(self, settings: Mapping[str, object]) -> list[Problem]:
+        return server_save_problems(settings)
 
     def build(self, settings: Mapping[str, object], scope: Scope) -> None:
         return None  # nobody has logged in yet

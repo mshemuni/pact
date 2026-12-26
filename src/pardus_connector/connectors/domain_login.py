@@ -18,7 +18,7 @@ from pardus_connector.connectors.ca import CA_FIELDS, REQUEST_FIELDS, address_pr
 from pardus_connector.connectors.certificate import tls_settings
 from pardus_connector.connectors.directory import DirectoryService
 from pardus_connector.connectors.password import UserPassword
-from pardus_connector.connectors.server import SERVER_FIELDS, server_problems
+from pardus_connector.connectors.server import SERVER_FIELDS, server_problems, server_save_problems
 from pardus_connector.connectors.utils import Checker, FieldKind, Scope
 from pardus_connector.enrollment import EnrollmentSource
 from pardus_connector.enrollment.user import UserCertificate
@@ -104,7 +104,7 @@ class DomainLoginSSO(DirectoryService):
         return problems + ca_problems(values, taken)
 
     def save_problems(self, settings: Mapping[str, object]) -> list[Problem]:
-        return address_problems(self.with_defaults(settings))
+        return address_problems(self.with_defaults(settings)) + server_save_problems(settings)
 
     def scope_problems(self, settings: Mapping[str, object], scope: Scope) -> list[Problem]:
         return []
