@@ -82,7 +82,8 @@ class FakeConnection(Connection):
     def check(self):
         pass
 
-    def request(self, csr):
+    def request(self, csr, key):
+        assert key.is_file()
         self.world.requests += 1
         self.world.csr = x509.load_der_x509_csr(csr)
         return self.world.answer()

@@ -302,6 +302,23 @@ class EnrollmentPasswordMissing(EnrollmentFailed):
     )
 
 
+class EnrollmentToolMissing(EnrollmentFailed):
+    """What pardus-connector needs to ask this kind of server isn't installed (#121). Values: ``source``, ``package``."""
+
+    code = "enrollment-tool-missing"
+    template = N_("no certificate can be requested from {source} without the package {package}. Install it, and then try again")
+
+
+class EnrollmentServerUntrusted(EnrollmentFailed):
+    """A SCEP server has no certificate that the request may be encrypted for, so nothing was sent (#121). Values: ``source``."""
+
+    code = "enrollment-server-untrusted"
+    template = N_(
+        "nothing was sent to {source}: it has no certificate for requests that the issuing CA vouches for. If it uses "
+        "one of its own, an administrator has to give it in the profile"
+    )
+
+
 class NoTicket(PardusConnectorError):
     """Somebody who is logged in has no valid Kerberos ticket to ask the CA with (#116). Values: ``user``.
 
@@ -340,6 +357,19 @@ class CertificateRequestRefused(PardusConnectorError):
 
     code = "certificate-request-refused"
     template = N_("{source} refused the certificate request: {reason}")
+
+
+class ScepRequestRefused(CertificateRequestRefused):
+    """The same from a SCEP server, whose answer doesn't tell a wrong password from other reasons (#121).
+
+    Values: ``source``, ``reason``.
+    """
+
+    code = "scep-request-refused"
+    template = N_(
+        "{source} refused the certificate request: {reason}. That can also mean that the password is missing, wrong or "
+        "already used. An administrator can enter another one, with `pardus-connector change PROFILE --ask-password`"
+    )
 
 
 class CertificateRequestWaiting(PardusConnectorError):

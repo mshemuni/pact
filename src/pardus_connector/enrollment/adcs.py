@@ -108,7 +108,7 @@ class AdcsConnection(Connection):
             self._account, full_name(self._account), self._settings.controller, self._cache, self._run
         )
 
-    def request(self, csr: bytes) -> Answer:
+    def request(self, csr: bytes, key: Path | None) -> Answer:
         exchange = self._exchange(csr=base64.b64encode(csr).decode(), template=self._settings.template)
         if not exchange.sent:
             raise EnrollmentFailed(source=self._source.name, reason=exchange.reason)

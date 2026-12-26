@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-26 10:36+0300\n"
+"POT-Creation-Date: 2026-12-26 12:37+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -894,6 +894,14 @@ msgid "must be an existing file"
 msgstr ""
 
 #: src/pardus_connector/connectors/ca.py
+msgid "Issuing CA's certificate"
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
+msgid "The CA's own certificate, in PEM or DER."
+msgstr ""
+
+#: src/pardus_connector/connectors/ca.py
 msgid "CA host"
 msgstr ""
 
@@ -926,14 +934,6 @@ msgid "The host name of a domain controller, such as dc1.example.org."
 msgstr ""
 
 #: src/pardus_connector/connectors/ca.py
-msgid "Issuing CA's certificate"
-msgstr ""
-
-#: src/pardus_connector/connectors/ca.py
-msgid "The CA's own certificate, in PEM or DER."
-msgstr ""
-
-#: src/pardus_connector/connectors/ca.py
 msgid "Key size"
 msgstr ""
 
@@ -949,7 +949,9 @@ msgstr ""
 msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
 msgstr ""
 
-#: src/pardus_connector/connectors/ca.py src/pardus_connector/connectors/est.py
+#: src/pardus_connector/connectors/ca.py
+#: src/pardus_connector/connectors/enrolled.py
+#: src/pardus_connector/connectors/est.py
 #, python-brace-format
 msgid "must be a host name, such as {example}"
 msgstr ""
@@ -968,6 +970,7 @@ msgid "must be more than 0 and less than 100"
 msgstr ""
 
 #: src/pardus_connector/connectors/ca.py src/pardus_connector/connectors/est.py
+#: src/pardus_connector/connectors/scep.py
 #: src/pardus_connector/connectors/server.py
 msgid "not a certificate: use PEM or DER"
 msgstr ""
@@ -1076,6 +1079,14 @@ msgid "The name to log in with. Leave it empty for host/ and the machine's full 
 msgstr ""
 
 #: src/pardus_connector/connectors/enrolled.py
+msgid "DNS name"
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "The machine's name in the certificate. Leave it empty for the machine's full name."
+msgstr ""
+
+#: src/pardus_connector/connectors/enrolled.py
 msgid "Certificate requested by pardus-connector"
 msgstr ""
 
@@ -1129,14 +1140,6 @@ msgid "It stays on this PC, readable only by root, to request a new certificate 
 msgstr ""
 
 #: src/pardus_connector/connectors/est.py
-msgid "DNS name"
-msgstr ""
-
-#: src/pardus_connector/connectors/est.py
-msgid "The machine's name in the certificate. Leave it empty for the machine's full name."
-msgstr ""
-
-#: src/pardus_connector/connectors/est.py
 msgid "must be one part of a web address, such as machines"
 msgstr ""
 
@@ -1183,6 +1186,43 @@ msgstr ""
 
 #: src/pardus_connector/connectors/password.py
 msgid "Sent unencrypted instead of the username, before the encrypted tunnel is set up. Leave it empty to send the username."
+msgstr ""
+
+#: src/pardus_connector/connectors/scep.py
+msgid "Certificate from a SCEP server"
+msgstr ""
+
+#: src/pardus_connector/connectors/scep.py
+msgid "SCEP server"
+msgstr ""
+
+#: src/pardus_connector/connectors/scep.py
+msgid "The server's web address, such as http://ca.example.org/certsrv/mscep/mscep.dll."
+msgstr ""
+
+#: src/pardus_connector/connectors/scep.py
+msgid "Password at the SCEP server"
+msgstr ""
+
+#: src/pardus_connector/connectors/scep.py
+msgid "Also called challenge password. Leave it empty if the server needs none. It stays on this PC, readable only by root, to request a new certificate once the old one has expired."
+msgstr ""
+
+#: src/pardus_connector/connectors/scep.py
+msgid "SCEP server's own certificate"
+msgstr ""
+
+#: src/pardus_connector/connectors/scep.py
+msgid "In PEM or DER. Only needed if pardus-connector says that the issuing CA doesn't vouch for the server."
+msgstr ""
+
+#: src/pardus_connector/connectors/scep.py
+#, python-brace-format
+msgid "must be a web address, such as {example}"
+msgstr ""
+
+#: src/pardus_connector/connectors/scep.py
+msgid "can't have both ' and \" in it"
 msgstr ""
 
 #: src/pardus_connector/connectors/server.py
@@ -1408,6 +1448,16 @@ msgstr ""
 
 #: src/pardus_connector/errors.py
 #, python-brace-format
+msgid "no certificate can be requested from {source} without the package {package}. Install it, and then try again"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "nothing was sent to {source}: it has no certificate for requests that the issuing CA vouches for. If it uses one of its own, an administrator has to give it in the profile"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
 msgid "{user} has no valid Kerberos ticket, so no certificate was requested. Unlocking the screen while the domain can be reached gets one"
 msgstr ""
 
@@ -1424,6 +1474,11 @@ msgstr ""
 #: src/pardus_connector/errors.py
 #, python-brace-format
 msgid "{source} refused the certificate request: {reason}"
+msgstr ""
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{source} refused the certificate request: {reason}. That can also mean that the password is missing, wrong or already used. An administrator can enter another one, with `pardus-connector change PROFILE --ask-password`"
 msgstr ""
 
 #: src/pardus_connector/errors.py

@@ -1,7 +1,7 @@
 """The base class of every enrollment source, and the steps of a request (todo.md 1.6).
 
-A source knows one way to ask a CA for a certificate: AD CS or EST, and SCEP
-later. ``enroll()`` is the same for all of them. It makes the key and keeps
+A source knows one way to ask a CA for a certificate: AD CS, EST or SCEP.
+``enroll()`` is the same for all of them. It makes the key and keeps
 it in the certificate store (``begin()``), asks the CA, and decides from its
 answer what becomes of the request (``settle()``):
 
@@ -67,8 +67,11 @@ class Connection(ABC):
         """Raise a ``PardusConnectorError`` if a certificate requested now couldn't be used."""
 
     @abstractmethod
-    def request(self, csr: bytes) -> Answer:
+    def request(self, csr: bytes, key: Path | None) -> Answer:
         """Request a certificate. ``csr`` is a DER certificate request.
+
+        ``key`` is the file with the key it was made with, for SCEP. A program in a
+        user's session has ``None``, as the daemon keeps the key.
 
         Raises ``EnrollmentFailed`` only if the request surely never reached the
         CA. When in doubt, the answer is ``UNCLEAR``.
@@ -139,13 +142,18 @@ class EnrollmentSource(ABC):
         with self.connect(store.current()) as connection:
             connection.check()
             csr = self.begin(store, dns_name)
+            key = store.pending().private_key  # type: ignore[union-attr]
             try:
-                answer = connection.request(csr)
+                answer = connection.request(csr, key)
             except EnrollmentFailed:
                 store.cancel()
                 raise
             # Before logging out, so that nothing that fails then can lose the answer.
             return self.settle(store, answer, dns_name)
+
+    def refusal(self, reason: str) -> CertificateRequestRefused:
+        """The error for a request that the CA refused, with ``reason`` in the CA's words."""
+        return CertificateRequestRefused(source=self.name, reason=reason)
 
     def begin(self, store: CertificateStore, name: str) -> bytes:
         """Make a key, and note in the store that a certificate is requested with it. Return the request, in DER.
@@ -165,7 +173,7 @@ class EnrollmentSource(ABC):
             return store.finish(answer.certificate, self.issuer, name)
         if answer.outcome is Outcome.REFUSED:
             store.cancel()
-            raise CertificateRequestRefused(source=self.name, reason=answer.reason)
+            raise self.refusal(answer.reason)
         if answer.outcome is Outcome.WAITING and answer.request_id:
             store.wait(answer.request_id)
             raise CertificateRequestWaiting(source=self.name, request=answer.request_id)

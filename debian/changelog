@@ -44,6 +44,10 @@ pardus-connector (0.3.0) unstable; urgency=medium
     than Active Directory Certificate Services. It needs no domain. The
     password for the server stays on the PC, readable only by root, so that
     the PC can get another certificate after the old one has expired.
+  * New connector scep-certificate (#121): the same with a SCEP server, such as
+    the Network Device Enrollment Service of Active Directory Certificate
+    Services. It needs strongswan-pki and libstrongswan-extra-plugins, which
+    are only suggested.
   * Don't refuse a new certificate because the PC's clock is a little behind
     the CA's (#120).
   * Removing the package takes it out of PAM first, and deletes the password of

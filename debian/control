@@ -50,10 +50,12 @@ Recommends:
  python3-tdb,
 Suggests:
  adcli,
+ libstrongswan-extra-plugins,
  pardus-connector-gui,
  pardus-connector-tui,
  samba-common-bin,
  sssd-tools,
+ strongswan-pki,
 Conflicts:
  pardus-8021x,
 Breaks:
@@ -69,7 +71,8 @@ Description: 802.1X network authentication for Pardus
  Authentication methods are pluggable connectors: none, a username and
  password, an account in a directory such as Active Directory, which can be the
  machine's own, a certificate, and a machine certificate that pardus-connector
- requests from Active Directory Certificate Services itself and renews in time.
+ requests itself and renews in time, from Active Directory Certificate Services
+ or from an EST or SCEP server.
  Users of a domain can also be logged in to the network with the name and
  password they give at the login screen, or with a certificate that
  pardus-connector requests for them.

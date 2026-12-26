@@ -90,7 +90,7 @@ class UserEnrollment:
                 if self._stopping():  # the daemon may have had something to finish first
                     raise _NotAsked(Trouble.UNREACHABLE, "the user logged out")
                 log.info("requesting a certificate from %s for %s", task.ca_host, user_name)
-                self._ask(task, lambda: connection.request(csr))
+                self._ask(task, lambda: connection.request(csr, None))
         except _NotAsked as error:
             self._end(task, error.trouble, reason=error.reason)
 

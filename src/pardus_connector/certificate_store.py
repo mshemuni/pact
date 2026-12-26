@@ -277,7 +277,8 @@ class CertificateStore:
             if any(getattr(request, name) != value for name, value in noted.items()):
                 _write_record(request.directory, _record(request) | noted)
                 sync_directory(request.directory)
-            log.info("the certificate request to %s waits for approval, as number %s", request.source, request_id or "-")
+            number = f", as number {request_id}" if request_id else ""  # EST and SCEP give none
+            log.info("the certificate request to %s waits for approval%s", request.source, number)
             return _read_enrollment(request.directory)
 
     def cancel(self) -> None:
