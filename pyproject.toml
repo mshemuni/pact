@@ -37,6 +37,7 @@ directory-service = "pardus_connector.connectors.directory:DirectoryService"
 certificate = "pardus_connector.connectors.certificate:Certificate"
 domain-login = "pardus_connector.connectors.domain_login:DomainLoginSSO"
 enrolled-certificate = "pardus_connector.connectors.enrolled:EnrolledCertificateSSO"
+est-certificate = "pardus_connector.connectors.est:EstCertificate"
 
 [project.optional-dependencies]
 # Pardus 25 ships python3-textual 2.1.2, and the terminal view is written for it (Q24).

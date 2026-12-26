@@ -26,7 +26,7 @@ from pardus_connector.backends import utils as backends_utils
 from pardus_connector.backends.utils import State, TargetKind
 from pardus_connector.connectors import Connector, Login, Problem
 from pardus_connector.connectors.directory import DirectoryService
-from pardus_connector.connectors.enrolled import EnrolledCertificateSSO
+from pardus_connector.connectors.enrolled import EnrolledCertificateSSO, RequestedCertificate
 from pardus_connector.connectors.utils import FieldKind, Scope
 from pardus_connector.daemon import utils
 from pardus_connector.daemon.access import Access, Caller, account_name, is_account, is_local, same_user, user_id
@@ -383,7 +383,8 @@ class Service:
 
         With ``due``, which is the daily run, the profiles that use the
         computer account get its password too, if it has changed (Q82). And
-        users' expired certificates are deleted (Q103).
+        users' expired certificates are deleted (Q103), and stored passwords
+        that no profile uses any more (Q98).
 
         A user's certificate can only be requested in their session. So they
         get another one the next time they are at the screen (#116).
@@ -410,7 +411,7 @@ class Service:
                 if certificate.current() is not None:
                     log.error(
                         "the certificate from %s has expired. If the network lets in only machines with a valid one, "
-                        "pardus-connector can't renew it there: connect this PC to another network that reaches the domain",
+                        "pardus-connector can't renew it there: connect this PC to another network that reaches the CA",
                         certificate.source.name,
                     )
                 continue
@@ -432,8 +433,9 @@ class Service:
             except PardusConnectorError as error:
                 errors.append(error)
         if due:
-            with self._changing:  # so nobody's login is being put to use, and no request is begun
+            with self._changing:  # so nobody's login is being put to use, no request is begun, and no profile is saved
                 self._users.delete_expired(self._clock_is_set)
+                self._profiles.forget_passwords()  # those of profiles that somebody deleted by hand
         self._users.renew(due)
         self._changed()
         if errors:
@@ -539,7 +541,7 @@ class Service:
         """The domain controller of the first profile, by name, that names one."""
         for profile in self._profiles.all():
             connector = self._enrolled_connector(profile)
-            if connector is not None and not connector.validate(profile.settings):
+            if isinstance(connector, EnrolledCertificateSSO) and not connector.validate(profile.settings):
                 return str(connector.with_defaults(profile.settings)["controller"])
         raise NoDomainController
 
@@ -583,9 +585,9 @@ class Service:
             enrolled.share = min(enrolled.share, share)
         return list(found.values())
 
-    def _enrolled_connector(self, profile: Profile) -> EnrolledCertificateSSO | None:
+    def _enrolled_connector(self, profile: Profile) -> RequestedCertificate | None:
         cls = self._profiles.connectors.get(profile.connector)
-        return cls() if cls is not None and issubclass(cls, EnrolledCertificateSSO) else None
+        return cls() if cls is not None and issubclass(cls, RequestedCertificate) else None
 
     # --- for the daemon itself ----------------------------------------------------------------------
 
@@ -1058,6 +1060,7 @@ def _describe(enrolled: Enrolled) -> CertificateInfo:
         problem=attempt.problem if attempt is not None else None,
         requested=pending.requested if pending is not None else "",
         request_id=pending.request_id if pending is not None and pending.waiting else "",
+        waiting=pending is not None and pending.waiting,
         refused=refused,
         previous_expires=before.end.isoformat(timespec="seconds") if before is not None else "",
         untested=untested,

@@ -197,8 +197,8 @@ def test_a_failed_logout_doesnt_lose_the_certificate(source, store, monkeypatch)
     connect = source.connect
 
     @contextlib.contextmanager
-    def failing():
-        with connect() as connection:
+    def failing(current):
+        with connect(current) as connection:
             yield connection
         raise OSError("can't delete the ticket")
 

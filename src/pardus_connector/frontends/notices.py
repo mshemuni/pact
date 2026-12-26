@@ -26,7 +26,7 @@ def certificate(texts: Texts, info: CertificateInfo) -> tuple[str, list[str]]:
     elif info.expired:
         lines.append(_(N_("Expired: {time}"), time=time(info.expires)))
         if not info.user:
-            lines.append(_(N_("If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the domain.")))  # fmt: skip
+            lines.append(_(N_("If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the CA.")))  # fmt: skip
     else:
         lines.append(_(N_("Expires: {time}"), time=time(info.expires)))
         lines.append(_(N_("Renewal: from {time}"), time=time(info.renewal)))
@@ -42,6 +42,8 @@ def certificate(texts: Texts, info: CertificateInfo) -> tuple[str, list[str]]:
         lines.append(_(N_("Last attempt: {time}: {result}"), time=time(info.attempted), result=result))
     if info.request_id:
         lines.append(_(N_("Request: waiting for approval at the CA, as number {request}"), request=info.request_id))
+    elif info.waiting:
+        lines.append(_(N_("Request: waiting for approval at the CA. pardus-connector asks for it again every day.")))
     elif info.requested and info.user:
         lines.append(_(N_("Request: it isn't known what became of it. Look at the CA, then use `pardus-connector certificate clear --user {user}`."), user=info.user))  # fmt: skip
     elif info.requested:

@@ -97,6 +97,17 @@ def full_name(account: Account) -> str:
     return (name if "." in name else f"{name}.{account.domain}").lower()
 
 
+def machine_name(run: Runner = run_tool) -> str:
+    """The machine's full name for a CA that needs no domain (#120): its host name, with the domain's if it joined one."""
+    name = _host_name().lower()
+    if "." in name:
+        return name
+    try:
+        return full_name(machine_account(run))
+    except MachineAccountMissing:
+        return name
+
+
 @contextlib.contextmanager
 def ticket(account: Account, run: Runner = run_tool) -> Iterator[str]:
     """Log the machine in with its keytab. Gives the ticket cache's path, which is deleted with the ``with`` block."""

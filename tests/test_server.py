@@ -98,7 +98,7 @@ def test_the_connectors_that_check_the_server():
 @pytest.mark.parametrize("cls", WITH_SERVER.values(), ids=WITH_SERVER)
 def test_every_connector_only_stops_saving(cls, tmp_path):
     (tmp_path / "ca").write_bytes(b"x")
-    settings = {"ca_cert": str(tmp_path / "ca"), "server_name": "radius.example.org"}
+    settings = {"ca_cert": str(tmp_path / "ca"), "server_name": "radius.example.org", "password": "x"}  # est-certificate wants one
     assert server_problems(settings) == []
     assert "ca_cert" not in [problem.field for problem in cls().validate(settings)]
     assert [(problem.field, problem.message()) for problem in cls().save_problems(settings)] == [("ca_cert", TEXT)]

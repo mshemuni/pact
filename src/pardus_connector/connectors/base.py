@@ -25,6 +25,7 @@ from pardus_connector.connectors.utils import (
 )
 from pardus_connector.errors import NoLogin, PardusConnectorError
 from pardus_connector.i18n import N_, translate
+from pardus_connector.passwords import StoredPassword
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +43,7 @@ class Field:
     versions that check a user's access refuse it in a named user's
     connection (CVE-2025-9615, #83).
 
-    A secret is only kept in the backend's profile, as ``EapSettings`` has it.
+    A secret is only kept in the backend's profile, as ``EapSettings`` has it, but for ``Connector.own_password``.
     So it needs the same name as there (``utils.SECRET_NAMES``), and ``build``
     has to pass it on unchanged: the next ``apply`` gets it back from there.
     """
@@ -279,6 +280,13 @@ class Connector(ABC):
         never used again for changed settings.
         """
         return True
+
+    def own_password(self, settings: Mapping[str, object]) -> StoredPassword | None:
+        """Where ``password`` is kept, for a connector whose connections don't use it (Q98). It gets no other secret back.
+
+        ``None`` for all others: the backend's profile has their secrets.
+        """
+        return None
 
     def private_settings(self, settings: Mapping[str, object]) -> list[str]:
         """The settings that make a connection use a private key, which only root can read (Q59).

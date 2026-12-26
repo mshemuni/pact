@@ -282,6 +282,26 @@ class EnrollmentFailed(PardusConnectorError):
     template = N_("{source} couldn't be asked for the certificate: {reason}")
 
 
+class EnrollmentPasswordRefused(EnrollmentFailed):
+    """The server refused the password for requesting a certificate (#120). Values: ``source``, ``user``."""
+
+    code = "enrollment-password-refused"
+    template = N_(
+        "{source} refused the password of {user}. It isn't sent again until an administrator enters one, "
+        "with `pardus-connector change PROFILE --ask-password`"
+    )
+
+
+class EnrollmentPasswordMissing(EnrollmentFailed):
+    """The server wants a password, and there is none (#120). Values: ``source``, ``user``."""
+
+    code = "enrollment-password-missing"
+    template = N_(
+        "{source} asks for the password of {user}, and pardus-connector has none. An administrator can enter it, "
+        "with `pardus-connector change PROFILE --ask-password`"
+    )
+
+
 class NoTicket(PardusConnectorError):
     """Somebody who is logged in has no valid Kerberos ticket to ask the CA with (#116). Values: ``user``.
 
@@ -327,6 +347,13 @@ class CertificateRequestWaiting(PardusConnectorError):
 
     code = "certificate-request-waiting"
     template = N_("the certificate request is waiting for approval at {source}, as number {request}")
+
+
+class CertificateRequestWaitingUnnumbered(CertificateRequestWaiting):
+    """The same, for a CA that gives such a request no number (#120). Values: ``source``."""
+
+    code = "certificate-request-waiting-unnumbered"
+    template = N_("the certificate request is waiting for approval at {source}")
 
 
 class CertificateOutcomeUnknown(PardusConnectorError):

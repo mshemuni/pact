@@ -263,7 +263,8 @@ class CertificateInfo:
     attempted: str = ""  # when pardus-connector last tried to get, renew or use it
     problem: Problem | None = None  # why that failed. Its field is the profile's name, if it is about one
     requested: str = ""  # when the request whose result isn't known yet was made
-    request_id: str = ""  # the CA's number for it, if it waits for approval; otherwise an administrator must look
+    waiting: bool = False  # whether it waits for approval; otherwise an administrator must look
+    request_id: str = ""  # the CA's number for it while it waits, if the CA gives one
     refused: tuple[str, ...] = ()  # the profiles whose network refused it, which use the one before
     previous_expires: str = ""  # when that one expires
     untested: tuple[str, ...] = ()  # the profiles that got it while not in use, and haven't logged in with it yet

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pardus-connector 0.3.0\n"
 "Report-Msgid-Bugs-To: https://github.com/mshemuni/pardus-connector/issues\n"
-"POT-Creation-Date: 2026-12-26 09:59+0300\n"
+"POT-Creation-Date: 2026-12-26 10:20+0300\n"
 "PO-Revision-Date: 2026-12-18 11:52+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: Turkish\n"
@@ -784,8 +784,8 @@ msgstr "{connector} ayarları"
 
 #: src/pardus_connector/cli/settings.py src/pardus_connector/connectors/base.py
 #: src/pardus_connector/connectors/directory.py
-#: src/pardus_connector/daemon/wire.py src/pardus_connector/frontends/form.py
-#: src/pardus_connector/profiles.py
+#: src/pardus_connector/connectors/est.py src/pardus_connector/daemon/wire.py
+#: src/pardus_connector/frontends/form.py src/pardus_connector/profiles.py
 msgid "required"
 msgstr "zorunlu"
 
@@ -949,7 +949,7 @@ msgstr "Yenileme eşiği"
 msgid "The share of the certificate's lifetime, in percent, after which it is renewed. More than 0 and less than 100; decimals are allowed."
 msgstr "Sertifikanın ömrünün yüzde kaçı geçtikten sonra yenileneceği. 0'dan büyük ve 100'den küçük olmalı; ondalıklı sayılar kullanılabilir."
 
-#: src/pardus_connector/connectors/ca.py
+#: src/pardus_connector/connectors/ca.py src/pardus_connector/connectors/est.py
 #, python-brace-format
 msgid "must be a host name, such as {example}"
 msgstr "{example} gibi bir sunucu adı olmalı"
@@ -967,7 +967,7 @@ msgstr "{min} ile {max} arasında ve 8'in katı olmalı"
 msgid "must be more than 0 and less than 100"
 msgstr "0'dan büyük ve 100'den küçük olmalı"
 
-#: src/pardus_connector/connectors/ca.py
+#: src/pardus_connector/connectors/ca.py src/pardus_connector/connectors/est.py
 #: src/pardus_connector/connectors/server.py
 msgid "not a certificate: use PEM or DER"
 msgstr "sertifika değil: PEM ya da DER kullanın"
@@ -1072,17 +1072,77 @@ msgid "must be a domain's name, such as example.org"
 msgstr "example.org gibi bir etki alanı adı olmalı"
 
 #: src/pardus_connector/connectors/enrolled.py
-msgid "Certificate requested by pardus-connector"
-msgstr "pardus-connector tarafından istenen sertifika"
-
-#: src/pardus_connector/connectors/enrolled.py
 msgid "The name to log in with. Leave it empty for host/ and the machine's full name."
 msgstr "Oturum açılacak ad. host/ ve makinenin tam adı kullanılsın istiyorsanız boş bırakın."
+
+#: src/pardus_connector/connectors/enrolled.py
+msgid "Certificate requested by pardus-connector"
+msgstr "pardus-connector tarafından istenen sertifika"
 
 #: src/pardus_connector/connectors/enrolled.py
 #, python-brace-format
 msgid "is no longer a setting: use {name} instead"
 msgstr "artık bir ayar değil: yerine {name} kullanın"
+
+#: src/pardus_connector/connectors/est.py
+msgid "Certificate from an EST server"
+msgstr "EST sunucusundan alınan sertifika"
+
+#: src/pardus_connector/connectors/est.py
+msgid "EST server"
+msgstr "EST sunucusu"
+
+#: src/pardus_connector/connectors/est.py
+msgid "The server's host name, such as est.example.org, or est.example.org:8443 if its port isn't 443."
+msgstr "Sunucunun ana makine adı, örneğin est.example.org; bağlantı noktası 443 değilse est.example.org:8443."
+
+#: src/pardus_connector/connectors/est.py
+msgid "EST label"
+msgstr "EST etiketi"
+
+#: src/pardus_connector/connectors/est.py
+msgid "An extra part of the server's address, if it has one: machines in /.well-known/est/machines."
+msgstr "Varsa sunucu adresinin ek bölümü: /.well-known/est/machines adresinde machines."
+
+#: src/pardus_connector/connectors/est.py
+msgid "EST server's CA certificate"
+msgstr "EST sunucusunun CA sertifikası"
+
+#: src/pardus_connector/connectors/est.py
+msgid "The certificate of the authority that signed the EST server's own certificate, in PEM or DER."
+msgstr "EST sunucusunun kendi sertifikasını imzalayan sertifika yetkilisinin sertifikası, PEM veya DER biçiminde."
+
+#: src/pardus_connector/connectors/est.py
+msgid "Username at the EST server"
+msgstr "EST sunucusundaki kullanıcı adı"
+
+#: src/pardus_connector/connectors/est.py
+msgid "The name to request the first certificate with."
+msgstr "İlk sertifikanın isteneceği ad."
+
+#: src/pardus_connector/connectors/est.py
+msgid "Password at the EST server"
+msgstr "EST sunucusundaki parola"
+
+#: src/pardus_connector/connectors/est.py
+msgid "It stays on this PC, readable only by root, to request a new certificate once the old one has expired."
+msgstr "Eski sertifikanın süresi dolduğunda yenisini isteyebilmek için bu bilgisayarda kalır; yalnızca root okuyabilir."
+
+#: src/pardus_connector/connectors/est.py
+msgid "DNS name"
+msgstr "DNS adı"
+
+#: src/pardus_connector/connectors/est.py
+msgid "The machine's name in the certificate. Leave it empty for the machine's full name."
+msgstr "Makinenin sertifikadaki adı. Makinenin tam adı kullanılsın istiyorsanız boş bırakın."
+
+#: src/pardus_connector/connectors/est.py
+msgid "must be one part of a web address, such as machines"
+msgstr "bir web adresinin tek bir bölümü olmalı, örneğin machines"
+
+#: src/pardus_connector/connectors/est.py
+msgid "must be one line, without a colon or spaces at its start or end"
+msgstr "tek satır olmalı, iki nokta üst üste içermemeli, başında ve sonunda boşluk bulunmamalı"
 
 #: src/pardus_connector/connectors/none.py
 msgid "No authentication"
@@ -1338,6 +1398,16 @@ msgstr "sertifika için {source} ile görüşülemedi: {reason}"
 
 #: src/pardus_connector/errors.py
 #, python-brace-format
+msgid "{source} refused the password of {user}. It isn't sent again until an administrator enters one, with `pardus-connector change PROFILE --ask-password`"
+msgstr "{source}, {user} kullanıcısının parolasını reddetti. Bir yönetici `pardus-connector change PROFILE --ask-password` ile parola girene kadar yeniden gönderilmez"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "{source} asks for the password of {user}, and pardus-connector has none. An administrator can enter it, with `pardus-connector change PROFILE --ask-password`"
+msgstr "{source}, {user} kullanıcısının parolasını istiyor, ama pardus-connector'da bu parola yok. Bir yönetici parolayı `pardus-connector change PROFILE --ask-password` ile girebilir"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
 msgid "{user} has no valid Kerberos ticket, so no certificate was requested. Unlocking the screen while the domain can be reached gets one"
 msgstr "{user} kullanıcısının geçerli bir Kerberos bileti yok, bu yüzden sertifika istenmedi. Etki alanına erişilebiliyorken ekran kilitlenip açılırsa bilet alınır"
 
@@ -1360,6 +1430,11 @@ msgstr "{source} sertifika isteğini reddetti: {reason}"
 #, python-brace-format
 msgid "the certificate request is waiting for approval at {source}, as number {request}"
 msgstr "sertifika isteği {source} üzerinde onay bekliyor, istek numarası: {request}"
+
+#: src/pardus_connector/errors.py
+#, python-brace-format
+msgid "the certificate request is waiting for approval at {source}"
+msgstr "sertifika isteği {source} üzerinde onay bekliyor"
 
 #: src/pardus_connector/errors.py
 #, python-brace-format
@@ -1683,8 +1758,8 @@ msgid "Expired: {time}"
 msgstr "Süresinin dolduğu zaman: {time}"
 
 #: src/pardus_connector/frontends/notices.py
-msgid "If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the domain."
-msgstr "Ağ yalnızca geçerli sertifikası olan makineleri kabul ediyorsa pardus-connector sertifikayı o ağda yenileyemez. Bu bilgisayarı etki alanına erişebilen başka bir ağa bağlayın."
+msgid "If the network lets in only machines with a valid certificate, pardus-connector can't renew it there. Connect this PC to another network that reaches the CA."
+msgstr "Ağ yalnızca geçerli sertifikası olan makineleri kabul ediyorsa pardus-connector sertifikayı o ağda yenileyemez. Bu bilgisayarı CA'ya erişebilen başka bir ağa bağlayın."
 
 #: src/pardus_connector/frontends/notices.py
 #, python-brace-format
@@ -1714,6 +1789,10 @@ msgstr "Son deneme: {time}: {result}"
 #, python-brace-format
 msgid "Request: waiting for approval at the CA, as number {request}"
 msgstr "İstek: CA'da onay bekliyor, istek numarası: {request}"
+
+#: src/pardus_connector/frontends/notices.py
+msgid "Request: waiting for approval at the CA. pardus-connector asks for it again every day."
+msgstr "İstek: CA'da onay bekliyor. pardus-connector her gün yeniden sorar."
 
 #: src/pardus_connector/frontends/notices.py
 #, python-brace-format

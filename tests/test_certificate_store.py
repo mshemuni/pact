@@ -179,6 +179,15 @@ def test_expired(pki, ca, store):
     assert reason.startswith("certificate: expired on ")
 
 
+def test_the_pcs_clock_may_be_a_little_behind(pki, ca, store):
+    """Some CAs issue certificates that are valid from that very second (seen with Debian's estserver, #120)."""
+    reason = reject(pki, ca, store, lambda key: ca.issue(key, days_before=-1.1))
+    assert reason.startswith("certificate: not valid until ")
+    store.begin("ca", key := pki.key())
+    new = store.finish(ca.issue(key, days_before=-0.9).public_bytes(PEM), ca.file, FQDN)
+    assert new == store.current()
+
+
 def test_not_for_client_authentication(pki, ca, store):
     reason = reject(pki, ca, store, lambda key: ca.issue(key, usage=ExtendedKeyUsageOID.SERVER_AUTH))
     assert reason == "certificate: not made for client authentication"

@@ -119,8 +119,9 @@ class FakeClient:
     def save(self, profile):
         self._called("save")
         self.sent.append(profile)
-        if self._locks(profile):
-            raise InvalidProfile(self._locks(profile), name=profile.name)
+        problems = one_per_field([*self.store.check(profile), *self._locks(profile)])
+        if problems:
+            raise InvalidProfile(problems, name=profile.name)
         return self.store.save(profile)
 
     def apply(self, name):

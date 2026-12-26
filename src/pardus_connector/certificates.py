@@ -25,7 +25,7 @@ user's has their principal name (UPN).
 import os
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from cryptography import x509
@@ -126,9 +126,9 @@ def _load_pkcs12(data: bytes, password: bytes | None):
     return Finding(Part.PASSWORD, N_("wrong password"))
 
 
-def _check_certificate(certificate: x509.Certificate, now: datetime) -> Finding | None:
-    """Today within the validity dates, and client authentication allowed."""
-    if now < certificate.not_valid_before_utc:
+def _check_certificate(certificate: x509.Certificate, now: datetime, behind: timedelta) -> Finding | None:
+    """Today within the validity dates, and client authentication allowed. The PC's clock may be ``behind`` by that much."""
+    if now + behind < certificate.not_valid_before_utc:
         date = certificate.not_valid_before_utc.date().isoformat()
         return Finding(Part.CERTIFICATE, N_("not valid until {date}"), {"date": date})
     if now > certificate.not_valid_after_utc:
@@ -158,13 +158,15 @@ def check_client_certificate(
     private_key: str | os.PathLike | None = None,
     password: str | None = None,
     now: datetime | None = None,
+    behind: timedelta = timedelta(0),
 ) -> list[Finding]:
     """Everything wrong with a client certificate and its key, at most one finding per part.
 
     ``private_key`` is the key's own file, or ``None`` when the certificate
     file holds the key. ``password`` decrypts the key or the PKCS#12 file.
     An empty list means the certificate can be used. Never raises for a bad
-    file; the password never appears in a finding.
+    file; the password never appears in a finding. ``behind`` is how much the
+    PC's clock may be behind, for a certificate that isn't valid yet by it.
     """
     now = now or datetime.now(UTC)
     secret = password.encode() if password else None
@@ -186,10 +188,10 @@ def check_client_certificate(
         key, loaded = result
         if not _same_key(key, loaded):
             return findings + [Finding(Part.CERTIFICATE, N_("the key in the certificate file doesn't match the certificate"))]
-        problem = _check_certificate(loaded, now)
+        problem = _check_certificate(loaded, now, behind)
         return findings + ([problem] if problem else [])
 
-    problem = _check_certificate(loaded, now)
+    problem = _check_certificate(loaded, now, behind)
     if problem:
         findings.append(problem)
 
@@ -227,6 +229,14 @@ def load_issuers(path: str | os.PathLike) -> list[x509.Certificate]:
     if certificate is None:
         raise IssuerUnreadable(path=str(path))
     return [certificate]
+
+
+def holds_certificate(path: object) -> bool:
+    """Whether ``load_issuers()`` finds a certificate in a file."""
+    try:
+        return bool(load_issuers(path))  # type: ignore[arg-type]
+    except IssuerUnreadable:
+        return False
 
 
 def _issued_by(certificate: x509.Certificate, issuer: x509.Certificate, now: datetime) -> bool:
@@ -283,13 +293,14 @@ def check_enrolled_certificate(
     On top of ``check_client_certificate()``: one of ``issuers`` (see
     ``load_issuers()``) signed the certificate itself, and it is for ``name``.
     That is the machine's full name, which must be one of its DNS names, or a
-    user's principal name, which must be one of its principal names.
+    user's principal name, which must be one of its principal names. It may
+    be valid only from a little later than the PC's clock (``utils.CLOCK_BEHIND_MAX``).
     ``private_key`` is the key that pardus-connector made for the request. Never raises
     for a bad certificate or key.
     """
     now = now or datetime.now(UTC)
     try:
-        findings = check_client_certificate(certificate, private_key, now=now)
+        findings = check_client_certificate(certificate, private_key, now=now, behind=utils.CLOCK_BEHIND_MAX)
         if any(f.part is Part.CERTIFICATE for f in findings):
             return findings
         loaded = load_certificate(_read(certificate) or b"")

@@ -65,6 +65,22 @@ RPC_ACCESS_DENIED = "rpc_s_access_denied"
 # The process that talks to the CA. -I: only what is installed, not PYTHON* variables or the current directory.
 ICPR_COMMAND = [sys.executable, "-I", "-m", "pardus_connector.enrollment.icpr"]
 
+# The process that talks to an EST server (#120), and the server's addresses (RFC 7030, 3.2.2): a request for a first
+# certificate, one that renews the certificate it is logged in with, and the CA's certificates, which need no login.
+EST_COMMAND = [sys.executable, "-I", "-m", "pardus_connector.enrollment.est_client"]
+EST_PORT = 443
+EST_PATH = "/.well-known/est"
+EST_ENROLL = "simpleenroll"
+EST_RENEW = "simplereenroll"
+EST_CA_CERTIFICATES = "cacerts"
+EST_ANSWER_MAX = 1024 * 1024  # bytes
+# The ways to log in with a password without sending it, the best first (RFC 7616), and what Python calls them.
+DIGEST_ALGORITHMS = {"SHA-256": "sha256", "MD5": "md5"}
+# What OpenSSL calls the alerts that a server sends only while it checks who connects to it (RFC 8446, 6.2).
+TLS_LOGIN_ALERTS = ("CERTIFICATE", "UNKNOWN_CA", "ACCESS_DENIED", "HANDSHAKE_FAILURE", "DECRYPT_ERROR")
+# How much of what a server says is kept, in characters.
+REASON_MAX = 500
+
 # The interface ICertPassage (MS-ICPR), and the port where a server tells on which port an interface is.
 ICPR_INTERFACE = ("91ae6020-9e3c-11cf-8d7c-00aa00c091be", "0.0")
 ENDPOINT_MAPPER_PORT = 135
@@ -100,6 +116,8 @@ CLIENT_AUTHENTICATION = ("1.3.6.1.5.5.7.3.2", "2.5.29.37.0")
 # RFC 4515: the characters with a meaning in an LDAP filter, and how they are escaped.
 LDAP_FILTER_ESCAPES = str.maketrans({c: f"\\{ord(c):02x}" for c in "\\*()\0"})
 
+# The extra part of an EST server's address: one part of a path, without characters that need escaping (RFC 3986).
+_EST_LABEL = re.compile(r"[A-Za-z0-9._~-]{1,128}")
 _LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 
 
@@ -153,6 +171,28 @@ class Checker(_Checker):
         if not isinstance(value, str) or not 0 < len(value) <= 253:
             return False
         return all(_LABEL.fullmatch(label) for label in value.split("."))
+
+    @staticmethod
+    def is_server(value: object) -> bool:
+        """``True`` for a server's host name, with a port if needed: ``est.example.org`` or ``est.example.org:8443``."""
+        if not isinstance(value, str):
+            return False
+        host, colon, port = value.partition(":")
+        if colon and not (port.isascii() and port.isdigit() and 0 < int(port) < 65536):
+            return False
+        return Checker.is_host_name(host)
+
+    @staticmethod
+    def is_est_label(value: object) -> bool:
+        """``True`` for the extra part of an EST server's address, such as ``machines``. The operations' names can't be one."""
+        if not isinstance(value, str) or value in (".", "..", EST_ENROLL, EST_RENEW, EST_CA_CERTIFICATES):
+            return False
+        return _EST_LABEL.fullmatch(value) is not None
+
+    @staticmethod
+    def is_user_of_server(value: object) -> bool:
+        """``True`` for a name to log in to an EST server with: one line without a colon, which ends the name there."""
+        return Checker.is_ca_text(value) and ":" not in str(value)
 
     @staticmethod
     def is_ip_address(value: object) -> bool:
